@@ -69,6 +69,11 @@ func checkHabits() {
     reader.togglePreview(); wait(nil) { !reader.isLoading && !code.isPreviewing }
     check(window.firstResponder === text && !code.scroll.isHidden, "and comes back to the source")
 
+    // Sidebar
+    let side = (window.contentViewController as! NSSplitViewController).splitViewItems[0]
+    side.isCollapsed = true; reader.showChanged()
+    check(!side.isCollapsed && reader.sidebar.tabs.selectedSegment == 1, "⌘2 brings a hidden sidebar back"); reader.showFiles()
+
     // Text fields
     let edit = app.mainMenu!.item(withTitle: "Edit")!.submenu!
     check(["Undo", "Redo", "Cut", "Copy", "Paste"].allSatisfy { edit.item(withTitle: $0)?.keyEquivalent.isEmpty == false }, "text fields can be edited with the usual shortcuts")
