@@ -11,7 +11,8 @@
    | `CodeLurk-<version>-update.zip` | Copies that update themselves |
    | `update.txt` | Tells those copies about the new version, and is signed |
 
-4. Put all four on a GitHub release with the tag `v<version>`. Without `update.txt`, nobody gets the update.
+4. Put all four on a GitHub release with the tag `v<version>`. Every release needs an `update.txt`, because copies look for it in the
+   newest one. If a release isn't meant for them, attach the `update.txt` of the release before.
 5. Open a copy of the version before, choose **Check for Updates…**, and see that it works.
 
 If something is wrong with a release, delete it on GitHub or mark it as a pre-release. Then nobody is offered it any more, and

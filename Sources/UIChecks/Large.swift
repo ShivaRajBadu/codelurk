@@ -41,7 +41,8 @@ func checkLarge() {
     check(reader.changes.isEmpty && reader.window!.title.hasPrefix("codelurk-ui"), "switching folders leaves nothing behind")
     openAndWait("README.md")
     try! fm.removeItem(atPath: dir)
-    wait("folder deleted while open is handled") { reader.sidebar.rootNode!.children!.isEmpty && reader.changes["README.md"]?.kind == .deleted }
+    wait("a folder that disappears while it is open is noticed") { reader.news?.card.title.stringValue == "Where did it go?" }
+    check(reader.changes.isEmpty && reader.current == "README.md", "nothing in it counts as deleted, and what was on screen stays")
     reader.workspace!.stop(wait: true)
     try? fm.removeItem(atPath: big)
 }
