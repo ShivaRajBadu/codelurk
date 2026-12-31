@@ -82,9 +82,9 @@ extension ReaderWindow {
     func followMoves() {
         guard let root = workspace?.root, !isOneCommit else { return }
         func new(_ path: String) -> String? { var st = stat(); return lstat(root + "/" + path, &st) == 0 ? nil : changes.first { $0.value.movedFrom == path }?.key }
-        for (i, tab) in tabs.enumerated() {
-            guard let path = new(tab.path) else { continue }
-            if tabs.contains(where: { $0.path == path }) { if tab.path != current { close(tab.path) }; return }
+        for tab in tabs {
+            guard let path = new(tab.path), let i = tabs.firstIndex(of: tab) else { continue }
+            if tabs.contains(where: { $0.path == path }) { tabs.remove(at: i); continue }
             tabs[i] = Tab(path: path, kept: tab.kept, line: tab.line)
             previewChoice[path] = previewChoice[tab.path]
         }

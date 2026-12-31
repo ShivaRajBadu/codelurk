@@ -2,12 +2,14 @@ import AppKit
 import ReaderCore
 
 extension Commit {
-    private static let ages: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "en")
-        return f
-    }()
-    var age: String { date.timeIntervalSinceNow > -60 ? "just now" : Self.ages.localizedString(for: date, relativeTo: Date()) }
+    var age: String {
+        let seconds = -date.timeIntervalSinceNow
+        for (size, name) in [(31_557_600.0, "year"), (2_629_800, "month"), (604_800, "week"), (86_400, "day"), (3_600, "hour"), (60, "minute")] where seconds >= size {
+            let n = Int(seconds / size)
+            return "\(n) \(name)\(n == 1 ? "" : "s") ago"
+        }
+        return "just now"
+    }
     /// Everything but the subject.
     var about: String { author.shortened(30) + (agent.map { " with \($0)" } ?? "") + ", \(age), \(short)" }
 }
@@ -38,10 +40,10 @@ extension ReaderWindow {
         let visit = quickOpen.show(QuickList(placeholder: "Looking for commits…", onClose: job.cancel), over: window)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let found = load(job) ?? [], all = Array(found.prefix(Git.maxCommits)), isCut = found.count > all.count
-            let names = all.map { "\($0.commit.subject) \($0.commit.about) \($0.commit.hash)" }
+            let details = all.map(\.commit.about), names = zip(all, details).map { "\($0.commit.subject) \($1) \($0.commit.hash)" }
             DispatchQueue.main.async {
                 self?.quickOpen.update(visit, QuickList(placeholder: all.isEmpty ? none : placeholder + (isCut ? " (newest \(Git.maxCommits.formatted()))" : ""), names: names, keepsOrder: true, limit: Git.maxCommits,
-                                                       row: { i, _ in .init(title: all[i].commit.subject, detail: all[i].commit.about, detailAtEnd: true, tip: all[i].commit.subject) },
+                                                       row: { i, _ in .init(title: all[i].commit.subject, detail: details[i], detailAtEnd: true, tip: all[i].commit.subject) },
                                                        open: { choose(all[$0].commit, all[$0].path) }))
             }
         }

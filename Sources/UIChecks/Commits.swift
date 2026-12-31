@@ -96,6 +96,10 @@ func checkCommits() {
     choose("start"); wait("choosing a commit shows the file there") { settled() && reader.current == "lib/old.ts" && text.string == "a\nb\nc\nd\ne" && shown().count == 4 }
     check(shown().values.allSatisfy { $0 == "added" }, "in the first commit everything is new")
 
+    git("-c", "user.name=x", "commit", "-q", "--allow-empty", "-m", "old", "--date", "2020-01-01T00:00:00Z")
+    check(Git.commits(root: reader.workspace!.root)![0].age.hasSuffix("years ago"), "how long ago a commit was made")
+    git("reset", "-q", "--soft", "HEAD~1")
+
     // Rebased away while it is shown
     pick("One commit"); choose("add a zero"); wait(nil) { settled() && reader.isOneCommit && shown().count == 1 }
     git("commit", "-q", "--amend", "-m", "Say it better")
