@@ -141,7 +141,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         sidebar.onOpen = { [weak self] in self?.open($0) }
         sidebar.onKeep = { [weak self] in self?.keep($0) }
         sidebar.onCompare = { [weak self] in self?.chooseComparison($0) }
-        sidebar.search.onOpen = { [weak self] m, query in self?.open(m.path, position: .match(line: m.line, text: query)) }
+        sidebar.search.onOpen = { [weak self] m, query in self?.openOnDisk(m.path, line: m.line, text: query) }
         sidebar.search.provider = { [weak self] use in
             guard let ws = self?.workspace else { return }
             ws.files { files, partial in use(ws.root, files, partial) }

@@ -48,7 +48,7 @@ final class BlamePopover: NSViewController {
         if blame.commit != nil {
             stack.setCustomSpacing(12, after: labels.last!)
             NSLayoutConstraint.activate([stack.widthAnchor.constraint(equalToConstant: 360), views.last!.widthAnchor.constraint(equalToConstant: 336)])
-        }
+        } else { stack.widthAnchor.constraint(equalTo: labels[0].widthAnchor, constant: 24).isActive = true }
         view = stack
     }
 

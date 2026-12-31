@@ -49,6 +49,8 @@ public final class Workspace {
     private var moves: [String: String] = [:]
     /// The files that were compared last and are not known to have moved, so that nothing is read twice.
     private var compared: [String: Date] = [:]
+    /// Comparing many files takes a while, so next to a file that never stops changing it is done a tenth of the time.
+    private var compareAgain = Date.distantPast, isCompareDue = false
     private var copied = 0
     private var truncated = false
     private let openedAt = Date().timeIntervalSince1970
@@ -537,6 +539,18 @@ public final class Workspace {
         let new = gone.isEmpty ? [:] : changes.filter { $0.value.kind == .added && moves[$0.key] == nil && !isSecret($0.key) }
         let unpaired = new.isEmpty ? [:] : gone.merging(new) { a, _ in a }.mapValues(\.date)
         if unpaired == compared { return }
+        let began = Date()
+        if began < compareAgain {
+            if !isCompareDue {
+                isCompareDue = true
+                queue.asyncAfter(deadline: .now() + compareAgain.timeIntervalSince(began)) { [weak self] in
+                    self?.isCompareDue = false
+                    if self?.isStopping == false { self?.publish([]) }
+                }
+            }
+            return
+        }
+        defer { compareAgain = Date().addingTimeInterval(10 * Date().timeIntervalSince(began)) }
         compared = unpaired
         // Moving a file keeps its size and date, so most are found without reading them. Files from an archive share dates
         // in whole seconds, which prove nothing.

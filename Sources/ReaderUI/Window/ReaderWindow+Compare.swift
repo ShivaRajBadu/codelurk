@@ -10,10 +10,16 @@ extension ReaderWindow {
         fileToOpen = file
         gitProblem = nil
         difference = nil
-        compareRemark = new == .lastRead ? "" : "Comparing…"
+        compareRemark = ""
         gitChanges.cancel()
         if new == .lastRead { show(unread, since: new) } else { refreshGit(after: 0) }
         updateCompare()
+        // Usually git answers sooner, and then saying this would only flicker.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.wanted == new, self.comparison != new else { return }
+            self.compareRemark = "Comparing…"
+            self.updateCompare()
+        }
     }
     @objc func toggleCompare() { compare(with: wanted == .lastCommit ? .lastRead : .lastCommit); revealSidebar(tab: 1) }
 
@@ -45,6 +51,7 @@ extension ReaderWindow {
         case .failure(.gone): fallBack("“\(wanted.commit!.subject.shortened(60))” (\(wanted.commit!.short)) is no longer part of this repository")
         case .failure(.noStart): fallBack("There is no main branch to compare with any more")
         case .failure(let problem):
+            fileToOpen = nil
             // During a rebase git can be busy for a moment. What it said before is better than nothing.
             if case .noAnswer = problem, comparison == wanted { compareRemark = "Git didn’t answer, so this list may be out of date."; break }
             gitProblem = problem
@@ -74,9 +81,7 @@ extension ReaderWindow {
     /// Open files that were moved stay open under their new name.
     func followMoves() {
         guard let root = workspace?.root, !isOneCommit else { return }
-        let to = Dictionary(changes.compactMap { path, c in c.movedFrom.map { ($0, path) } }) { a, _ in a }
-        if to.isEmpty { return }
-        func new(_ path: String) -> String? { var st = stat(); return lstat(root + "/" + path, &st) == 0 ? nil : to[path] }
+        func new(_ path: String) -> String? { var st = stat(); return lstat(root + "/" + path, &st) == 0 ? nil : changes.first { $0.value.movedFrom == path }?.key }
         for (i, tab) in tabs.enumerated() {
             guard let path = new(tab.path) else { continue }
             if tabs.contains(where: { $0.path == path }) { if tab.path != current { close(tab.path) }; return }
@@ -86,6 +91,12 @@ extension ReaderWindow {
         if let current, let path = new(current) { open(path, position: .keep, remember: false) }
     }
     var isOneCommit: Bool { if case .only = comparison { return true }; return false }
+
+    /// Opens a line that was found in the files on disk. Another version may have something else there.
+    func openOnDisk(_ path: String, line: Int32, text: String) {
+        if isOneCommit, changes[path] != nil { compare(with: .lastRead) }
+        open(path, position: .match(line: line, text: text))
+    }
 
     // MARK: Choosing
 
@@ -130,12 +141,13 @@ extension ReaderWindow {
         case nil: break
         }
         if comparison != wanted { return "Comparing…" }
+        let nothing = difference?.hasModules == true ? "Nothing outside submodules" : "Nothing"
         switch comparison {
         case .lastRead: return "No unread changes. Edits made while this folder is open appear here."
-        case .lastCommit: return "Nothing has changed since the last commit."
-        case .branchStart(let name): return "Nothing has changed since this branch left \(name)."
+        case .lastCommit: return nothing + " has changed since the last commit."
+        case .branchStart(let name): return nothing + " has changed since this branch left \(name)."
         case .notPushed(let name): return "Everything on \(name) has been pushed, as far as git knows here."
-        case .since(let c): return "Nothing has changed since \(c.short)."
+        case .since(let c): return nothing + " has changed since \(c.short)."
         case .only(let c): return "\(c.short) changed no files in this folder."
         }
     }

@@ -50,6 +50,7 @@ func checkCommits() {
     for typed in ["claude", String(hash("HEAD~1").prefix(9)), "LOGIN fix"] { reader.quickOpen.field.stringValue = typed; reader.quickOpen.search(); check(reader.quickOpen.results.map { String($0.prefix(9)) } == ["Fix login"], "found by “\(typed)”") }
     choose("fix login")
     wait("what one commit changed") { settled() && shown() == ["app.ts": "modified", "lib/new.ts": "modified < lib/old.ts", "gone.ts": "deleted", "page.html": "modified"] }
+    let fix = reader.comparison
     openAndWait("app.ts")
     check(text.string == "one\ntwo\n2\nthree\nfour" && reader.status.stringValue.hasSuffix("in \(hash("HEAD~1").prefix(7)) Fix login"), "its version is shown, not the one on disk: \(reader.status.stringValue)")
     shot("g4-commit"); shot("g4-commit-dark", dark: true)
@@ -57,6 +58,8 @@ func checkCommits() {
     write("app.ts", "zero\none\n2\nthree\nsix\n"); wait(nil) { reader.unread["app.ts"]?.date != unread["app.ts"]?.date }; spin(0.3)
     check(text.string == "one\ntwo\n2\nthree\nfour" && settled(), "edits on disk don’t touch it")
     openAndWait("fresh.ts"); check(reader.status.stringValue.hasPrefix("Not changed in") && text.string == "new", "a file that isn’t in the commit is shown as it is now")
+    reader.openOnDisk("app.ts", line: 4, text: "six"); wait("a search result shows the file it was found in") { !reader.isLoading && reader.comparison == .lastRead && text.substring(text.selectedRange()) == "six" }
+    reader.compare(with: fix); wait(nil) { settled() }
     openAndWait("gone.ts"); check(text.rows.map(\.kind) == [.removed] && reader.status.stringValue.hasPrefix("Deleted"), "a file that the commit deleted")
     openAndWait("page.html"); reader.togglePreview(); wait(nil) { !reader.isLoading }
     let web = code.preview as! WebPreview; var page = ""
@@ -168,7 +171,7 @@ func checkLines() {
     git("checkout", "-q", "."); git("clean", "-qfd"); pick("Since last commit"); wait(nil) { settled() && reader.changes.isEmpty }
     check(list.remark.isHidden, "no remark without submodules")
     git("-c", "protocol.file.allow=always", "submodule", "add", "-q", other, "part"); commit("Add a part"); write("part/b.ts", "edited\n")
-    wait("a list says when it leaves out submodules") { settled() && reader.changes.isEmpty && list.remark.stringValue == "Edits inside submodules aren’t included." && !list.remark.isHidden }
+    wait("a list says when it leaves out submodules") { settled() && reader.changes.isEmpty && list.remark.stringValue == "Edits inside submodules aren’t included." && !list.remark.isHidden && list.empty.stringValue == "Nothing outside submodules has changed since the last commit." }
     shot("g11-modules")
     closeProject()
     try? fm.removeItem(atPath: other)
