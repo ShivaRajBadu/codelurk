@@ -140,6 +140,12 @@ extension Git {
         return (head, files)
     }
 
+    /// Whether git keeps other repositories in the opened folder. Looking into them would use settings of theirs.
+    static func hasModules(_ root: String, _ job: Job?) -> Bool {
+        guard let list = run(root, ["ls-files", "--stage", "-z", "--", "."], job: job) else { return false }
+        return list.starts(with: Data("160000 ".utf8)) || list.range(of: Data("\0160000 ".utf8)) != nil
+    }
+
     /// Of the files that git lists, those that hold exactly what they did, such as an edit that was undone.
     private static func unchanged(_ root: String, _ files: [Entry], _ job: Job?) -> [String] {
         var links: [(path: String, id: String)] = [], ordinary = links, out: [String] = []

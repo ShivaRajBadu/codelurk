@@ -26,6 +26,8 @@ extension Git {
         public let total: Int
         /// The history was cut off before this commit, so everything in it looks new.
         public var isCutOff = false
+        /// There are repositories inside this one, and edits in them aren't listed.
+        public var hasModules = false
     }
     public enum Problem: Error { case notInstalled, notRepository, noAnswer, noStart, gone }
 
@@ -36,10 +38,12 @@ extension Git {
         guard let prefix = prefix(root, job) else { return .failure(folder(of: root) == nil ? .notRepository : .noAnswer) }
         if let commit = comparison.commit, checksHistory, !isKept(root, commit.hash, job) { return .failure(.gone) }
         func answer(_ changes: [String: Change]?, _ comparison: Comparison) -> Result<Difference, Problem> {
+            var hasModules = false
+            if case .only = comparison {} else { hasModules = self.hasModules(root, job) }
             guard let changes else { return .failure(comparison.commit.map { !isKept(root, $0.hash, job) } == true ? .gone : .noAnswer) }
-            if changes.count <= maxChanges { return .success(Difference(comparison: comparison, changes: changes, total: changes.count)) }
+            if changes.count <= maxChanges { return .success(Difference(comparison: comparison, changes: changes, total: changes.count, hasModules: hasModules)) }
             let newest = changes.sorted { $0.value.date != $1.value.date ? $0.value.date > $1.value.date : $0.key < $1.key }.prefix(maxChanges)
-            return .success(Difference(comparison: comparison, changes: Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) }), total: changes.count))
+            return .success(Difference(comparison: comparison, changes: Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) }), total: changes.count, hasModules: hasModules))
         }
         switch comparison {
         case .lastRead: return .failure(.noAnswer)

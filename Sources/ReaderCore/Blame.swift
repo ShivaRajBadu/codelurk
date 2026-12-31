@@ -27,11 +27,11 @@ extension Git {
         if !file.stored.mode.hasPrefix("100") { return nil }
         let number = lineNumber(Int(line), in: text)
         func ask(_ settings: [String]) -> Data? {
-            let what = settings + ["blame", "--porcelain", "-L", "\(number),\(number)", "--no-textconv"]
+            let what = ["blame", "--porcelain", "-L", "\(number),\(number)", "--no-textconv"] + settings
             return shown == nil ? run(root, what + ["--contents", "-", "--", name], readsFiles: true, input: text, job: job) : run(root, what + [commit, "--", name], job: job)
         }
         // Commits that only tidied up can be on a list to skip. Git gives up if a person's settings name one that isn't here.
-        guard let answer = ask([]) ?? ask(["-c", "blame.ignoreRevsFile="]) else { return nil }
+        guard let answer = ask([]) ?? ask(["--no-ignore-revs-file"]) else { return nil }
         // "<commit> <line there> <line here> 1", then details, and the text of the line after a tab
         let lines = String(decoding: answer, as: UTF8.self).components(separatedBy: "\n"), first = lines[0].split(separator: " ").map(String.init), label = "filename "
         guard first.count >= 3, isHash(first[0]), let there = Int32(first[1]) else { return nil }

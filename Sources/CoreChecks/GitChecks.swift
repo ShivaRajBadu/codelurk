@@ -223,6 +223,8 @@ private func checkSpecialFiles() {
         expect(compared(repo, .since(first)), short(one), "the same since the commit before")
         check(before(repo, compared(repo, .since(first))?["mod"]) == "Subproject commit \(ids[0])\n" && after(repo, "mod", compared(repo, .since(first))?["mod"]) == "Subproject commit \(ids[1])\n", "a submodule isn’t read from the disk")
 
+        check((try? Git.compare(root: repo, .lastCommit).get().hasModules) == true && (try? Git.compare(root: repo + "/mod", .lastCommit).get().hasModules) == false, "says when there are submodules, whose edits aren’t listed")
+
         // An edit in the submodule, a repository that git doesn’t know, a file that can’t be read, a folder in place of a file
         script(repo, "echo x >> mod/m.txt; g init -q other; echo o > other/o.txt; echo no > locked.txt; chmod 000 locked.txt; rm void; mkdir void; echo i > void/in.txt; rm crlf.txt; ln -s mode.sh crlf.txt")
         expect(compared(repo, .lastCommit), ["locked.txt": "added", "void": "deleted", "void/in.txt": "added", "crlf.txt": "modified"], "repositories inside are left alone, and a file can become a folder or a link")
@@ -292,7 +294,7 @@ private func checkOddRepositories() {
         script(repo, "g checkout -qf main")
 
         // Only the newest commits are here
-        script(root, "git clone -q --depth 2 file://\(repo) shallow 2>/dev/null")
+        script(root, "git clone -q --depth 1 file://\(repo) shallow 2>/dev/null")
         let shallow = root + "/shallow", last = Git.commits(root: shallow)?.last
         let cut = last.flatMap { try? Git.compare(root: shallow, .only($0)).get() }, full = try? Git.compare(root: repo, .only(one)).get()
         check(cut?.isCutOff == true && full?.isCutOff == false, "says when the history was cut off, but not at the real first commit \(String(describing: last)) \(String(describing: cut?.isCutOff)) \(String(describing: full?.isCutOff))")
@@ -360,10 +362,11 @@ private func checkCommits() {
 
     inFolder("history") { root in
         script(root, """
-            g init -q; mkdir sub; printf '1\\n2\\n3\\n4\\n5\\n' > sub/first.txt; g add -A; g commit -qm 'Add it'
-            echo other > other.txt; g add -A; g commit -qm 'Something else'
-            g mv sub/first.txt "$(printf 'odd\\nname "x".txt')"; g commit -qm 'Rename it'
-            echo 6 >> "$(printf 'odd\\nname "x".txt')"; g commit -qam 'Edit it' -m 'Why it was done.' -m 'Co-Authored-By: Claude <noreply@anthropic.com>'
+            n=0; late() { n=$((n+1)); export GIT_COMMITTER_DATE="170000000$n +0000"; }
+            late; g init -q; mkdir sub; printf '1\\n2\\n3\\n4\\n5\\n' > sub/first.txt; g add -A; g commit -qm 'Add it'; late
+            echo other > other.txt; g add -A; g commit -qm 'Something else'; late
+            g mv sub/first.txt "$(printf 'odd\\nname "x".txt')"; g commit -qm 'Rename it'; late
+            echo 6 >> "$(printf 'odd\\nname "x".txt')"; g commit -qam 'Edit it' -m 'Why it was done.' -m 'Co-Authored-By: Claude <noreply@anthropic.com>'; late
             g mv "$(printf 'odd\\nname "x".txt')" ./-last.txt; g commit -qm 'Rename: again'
             """)
         let all = Git.commits(root: root)!

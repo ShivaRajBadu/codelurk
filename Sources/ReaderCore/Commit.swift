@@ -72,7 +72,7 @@ extension Git {
     }
 
     private static func log(_ root: String, _ arguments: [String], _ job: Job?) -> Data? {
-        run(root, ["log", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--no-color", "--encoding=UTF-8", "-z", "--format=" + Commit.format] + arguments, job: job)
+        run(root, ["log", "--root", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--no-color", "--encoding=UTF-8", "-z", "--format=" + Commit.format] + arguments, job: job)
     }
 
     /// The newest commits of the current branch. One more than `maxCommits` when there are more.
