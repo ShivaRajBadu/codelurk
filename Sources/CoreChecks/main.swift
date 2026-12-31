@@ -163,6 +163,7 @@ check(words!.map(\.line) == [0, 4], "whole words only")
 // Notes for an agent
 let note = AgentNote(path: "src/a b.ts", first: 3, last: 4, code: "x\n```", comment: " fix this \n", removed: false)
 check(note.text == "src/a b.ts:3-4\n````\nx\n```\n````\nfix this", "note text")
+check(AgentNote(path: "a", first: 1, last: 1, code: "x", comment: "", removed: false, commit: "1a2b3c4").place == "a:1 in commit 1a2b3c4", "a note on an earlier version says which")
 check(AgentNote.text([note, note]).hasPrefix("Please address these 2 review comments:\n\n1. src/a b.ts:3-4") , "several notes")
 check(!AgentNote(path: "a", first: 1, last: 90, code: String(repeating: "x\n", count: 89), comment: "c", removed: false).text.contains("```"), "long selection sends only the place")
 
@@ -324,7 +325,18 @@ ws.baseline(".env") { if case .unavailable = $0 { DispatchQueue.main.async { sec
 wait("secret file never copied") { secret }
 try! fm.removeItem(atPath: dir + "/b.txt"); wait("delete detected") { latest["b.txt"]?.kind == .deleted }
 try! fm.moveItem(atPath: dir + "/sub", toPath: dir + "/moved")
-wait("folder rename detected") { latest["sub/c.txt"]?.kind == .deleted && latest["moved/c.txt"]?.kind == .added }
+wait("a renamed folder shows its files as moved") { latest["moved/c.txt"]?.movedFrom == "sub/c.txt" && latest["sub/c.txt"] == nil }
+write("long.txt", "1\n2\n3\n4\n"); wait("a file to move") { latest["long.txt"] != nil }
+ws.markRead("long.txt", shown: Data("1\n2\n3\n4\n".utf8)); wait("which was read") { latest["long.txt"] == nil }
+unlink(dir + "/long.txt"); write("other.txt", "1\n2\n3\nfour\n"); write("unlike.txt", "x\ny\nz\n")
+wait("a file that was moved and edited is one change") { latest["other.txt"]?.movedFrom == "long.txt" && latest["long.txt"] == nil && latest["unlike.txt"]?.kind == .added && latest["unlike.txt"]?.movedFrom == nil }
+var old = ""
+ws.baseline("other.txt") { if case .content(let d) = $0 { let s = String(decoding: d, as: UTF8.self); DispatchQueue.main.async { old = s } } }
+wait("and is compared with the old file") { old == "1\n2\n3\n4\n" }
+ws.markRead("other.txt", shown: Data("1\n2\n3\nfour\n".utf8)); wait("marking it as read accepts the old path too") { latest["other.txt"] == nil && latest["long.txt"] == nil }
+write("long.txt", "1\n"); wait("a file that comes back to the old path is new") { latest["long.txt"]?.kind == .added }
+try! fm.moveItem(atPath: dir + "/moved", toPath: dir + "/sub"); wait("a move that is undone clears itself") { latest["sub/c.txt"] == nil && latest["moved/c.txt"] == nil }
+try! fm.moveItem(atPath: dir + "/sub", toPath: dir + "/moved"); wait("moved again") { latest["moved/c.txt"]?.movedFrom == "sub/c.txt" }
 write("a.txt", "one\n"); wait("undone edit clears itself") { latest["a.txt"] == nil }
 write("a.txt", "three\n"); wait("edited again") { latest["a.txt"] != nil }
 ws.markRead("a.txt", shown: Data("two\n".utf8))

@@ -12,8 +12,9 @@ extension NSTextField {
     }
 }
 
-/// A table row with one centred line of text.
+/// A table row with one centred line of text, and maybe a quieter one at its end.
 final class LabelCell: NSTableCellView {
+    let end = NSTextField(labelWithString: "")
     static func reuse(in table: NSTableView) -> LabelCell {
         let id = NSUserInterfaceItemIdentifier("label")
         if let c = table.makeView(withIdentifier: id, owner: nil) as? LabelCell { return c }
@@ -21,10 +22,16 @@ final class LabelCell: NSTableCellView {
         c.identifier = id
         l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         l.translatesAutoresizingMaskIntoConstraints = false
+        c.end.font = .systemFont(ofSize: 12)
+        c.end.textColor = .secondaryLabelColor
+        c.end.setContentHuggingPriority(.required, for: .horizontal)
+        c.end.translatesAutoresizingMaskIntoConstraints = false
         c.addSubview(l)
+        c.addSubview(c.end)
         c.textField = l
         NSLayoutConstraint.activate([
-            l.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 2), l.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -4),
+            l.leadingAnchor.constraint(equalTo: c.leadingAnchor, constant: 2), l.trailingAnchor.constraint(equalTo: c.end.leadingAnchor),
+            c.end.trailingAnchor.constraint(equalTo: c.trailingAnchor, constant: -4), c.end.centerYAnchor.constraint(equalTo: c.centerYAnchor),
             l.centerYAnchor.constraint(equalTo: c.centerYAnchor),
         ])
         return c
@@ -71,7 +78,8 @@ enum Theme {
     static func badge(_ kind: Change.Kind) -> String {
         switch kind { case .added: return "A"; case .modified: return "M"; case .deleted: return "D" }
     }
-    static func label(_ kind: Change.Kind) -> String {
-        switch kind { case .added: return "New file"; case .modified: return "Modified"; case .deleted: return "Deleted" }
+    static func label(_ change: Change) -> String {
+        if let old = change.movedFrom { return "Moved from \(old)" }
+        switch change.kind { case .added: return "New file"; case .modified: return "Modified"; case .deleted: return "Deleted" }
     }
 }

@@ -11,7 +11,7 @@ public enum Comparison: Equatable {
     /// What one commit changed. Both versions come from git, so the files on disk don't matter.
     case only(Commit)
 
-    var commit: Commit? { switch self { case .since(let c), .only(let c): return c; default: return nil } }
+    public var commit: Commit? { switch self { case .since(let c), .only(let c): return c; default: return nil } }
 }
 
 extension Git {
@@ -32,15 +32,14 @@ extension Git {
     public enum Problem: Error { case notInstalled, notRepository, noAnswer, noStart, gone }
 
     /// Everything that differs, for any comparison except with the last read, which git knows nothing about.
-    /// - Parameter checksHistory: Also look whether a commit is still part of the repository. Slow in a long history.
-    public static func compare(root: String, _ comparison: Comparison, checksHistory: Bool = false, job: Job? = nil) -> Result<Difference, Problem> {
+    public static func compare(root: String, _ comparison: Comparison, job: Job? = nil) -> Result<Difference, Problem> {
         if !isInstalled { return .failure(.notInstalled) }
         guard let prefix = prefix(root, job) else { return .failure(folder(of: root) == nil ? .notRepository : .noAnswer) }
-        if let commit = comparison.commit, checksHistory, !isKept(root, commit.hash, job) { return .failure(.gone) }
+        if let commit = comparison.commit, !isKept(root, commit.hash, job) { return .failure(.gone) }
         func answer(_ changes: [String: Change]?, _ comparison: Comparison) -> Result<Difference, Problem> {
             var hasModules = false
             if case .only = comparison {} else { hasModules = self.hasModules(root, job) }
-            guard let changes else { return .failure(comparison.commit.map { !isKept(root, $0.hash, job) } == true ? .gone : .noAnswer) }
+            guard let changes else { return .failure(.noAnswer) }
             if changes.count <= maxChanges { return .success(Difference(comparison: comparison, changes: changes, total: changes.count, hasModules: hasModules)) }
             let newest = changes.sorted { $0.value.date != $1.value.date ? $0.value.date > $1.value.date : $0.key < $1.key }.prefix(maxChanges)
             return .success(Difference(comparison: comparison, changes: Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) }), total: changes.count, hasModules: hasModules))

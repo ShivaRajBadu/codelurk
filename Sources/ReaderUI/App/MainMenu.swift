@@ -45,11 +45,13 @@ enum MainMenu {
         return [
             item("New Window", #selector(AppDelegate.openNewWindow), "n"),
             item("Open Folder…", #selector(AppDelegate.openFolder), "o"),
+            item("Open Worktree…", #selector(ReaderWindow.showWorktrees)),
             recent,
             line,
             item("Find File by Name…", #selector(ReaderWindow.showQuickOpen), "p"),
             line,
             item("Copy Path", #selector(ReaderWindow.copyPath), "c", [.command, .option]),
+            item("Copy Link to Line", #selector(ReaderWindow.copyLink), "c", [.command, .shift]),
             item("Show in Finder", #selector(ReaderWindow.revealInFinder), "r", [.command, .option]),
             line,
             item("Close Tab", #selector(ReaderWindow.closeTab), "w"),
@@ -97,6 +99,9 @@ enum MainMenu {
         line,
         item("Definition", #selector(ReaderWindow.goToDefinitionAtCursor), "j", [.command, .control]),
         item("Find Uses", #selector(ReaderWindow.findUsesAtCursor), "u", [.command, .control]),
+        line,
+        item("History of This File…", #selector(ReaderWindow.showHistory), "h", [.command, .control]),
+        item("Who Changed This Line", #selector(ReaderWindow.showBlame), "b", [.command, .control]),
     ] }
 
     private static var changes: [NSMenuItem] { [
@@ -106,6 +111,7 @@ enum MainMenu {
         item("Mark as Read", #selector(ReaderWindow.markRead), "k"),
         item("Mark All as Read", #selector(ReaderWindow.markAllRead), "k", [.command, .shift]),
         line,
+        item("Compare With…", #selector(ReaderWindow.showComparisons), "d", [.command, .shift]),
         item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]),
         item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"),
         item("Side by Side", #selector(ReaderWindow.toggleSideBySide), "s", [.command, .option]),

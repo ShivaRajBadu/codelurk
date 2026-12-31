@@ -81,6 +81,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     func newWindow() -> ReaderWindow {
         let r = ReaderWindow()
         r.onClose = { [weak self] in self?.closed($0) }
+        r.onOpenFolder = { [weak self] in self?.open($0) }
         // The first window comes back where it was. Others open just below the one in use.
         if let front = reader?.window, let window = r.window {
             window.setFrame(front.frame, display: false)

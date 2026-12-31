@@ -281,12 +281,12 @@ private func checkOddRepositories() {
         // Rebased away: git still has the commit for a while, but nothing leads to it.
         script(repo, "g checkout -qfb topic main; echo topic > t.txt; g add t.txt; g commit -qm topic")
         let topic = Git.commit(root: repo, script(repo, "git rev-parse HEAD"))!
-        func isGone(_ c: Comparison, _ checksHistory: Bool) -> Bool { if case .failure(.gone) = Git.compare(root: repo, c, checksHistory: checksHistory) { return true } else { return false } }
-        check(!isGone(.since(topic), true) && !isGone(.only(topic), true), "a commit on the current branch isn’t gone")
+        func isGone(_ c: Comparison) -> Bool { if case .failure(.gone) = Git.compare(root: repo, c) { return true } else { return false } }
+        check(!isGone(.since(topic)) && !isGone(.only(topic)), "a commit on the current branch isn’t gone")
         script(repo, "g commit -q --amend -m 'topic again'")
-        check(isGone(.since(topic), true) && isGone(.only(topic), true), "a commit that was replaced is gone")
+        check(isGone(.since(topic)) && isGone(.only(topic)), "a commit that was replaced is gone")
         script(repo, "git reflog expire --expire=now --all; git gc -q --prune=now")
-        check(isGone(.since(topic), false) && isGone(.only(topic), false), "so is one that git has deleted")
+        check(isGone(.since(topic)) && isGone(.only(topic)), "so is one that git has deleted")
 
         // A new branch without any commit, compared with an old one
         script(repo, "g checkout -q --orphan fresh; g rm -rqf --cached .; rm -rf t.txt sub; echo a > a.txt")
@@ -305,7 +305,7 @@ private func checkOddRepositories() {
         // Files that are left out of the folder on purpose
         script(repo, "git sparse-checkout set --no-cone /a.txt")
         expect(compared(repo, .lastCommit), [:], "files left out on purpose aren’t deleted")
-        check(after(repo, "sub/b.txt", compared(repo, .since(Git.commit(root: repo, script(repo, "g commit-tree -m none $(git mktree </dev/null)"))!))?["sub/b.txt"]) == "b\n", "and are read from git")
+        check(after(repo, "sub/b.txt", compared(repo, .since(Git.commit(root: repo, script(repo, "g update-ref refs/heads/none $(g commit-tree -m none $(git mktree </dev/null)); git rev-parse none"))!))?["sub/b.txt"]) == "b\n", "and are read from git")
     }
 }
 
@@ -571,7 +571,6 @@ private func checkTraps() {
         for c in Git.commits(root: root) ?? [] {
             for comparison in [Comparison.lastCommit, .branchStart(name: "main"), .since(c), .only(c)] {
                 for (path, change) in compared(root, comparison) ?? [:] { _ = Git.earlier(root: root, change); _ = Git.later(root: root, path, change) }
-                _ = Git.compare(root: root, comparison, checksHistory: true)
             }
             _ = Git.blame(root: root, ["a.txt"], line: 0, of: Data("a\n".utf8), in: c)
         }

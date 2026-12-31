@@ -3,43 +3,166 @@ import ReaderCore
 
 /// What the code is compared with, and showing both versions side by side.
 extension ReaderWindow {
-    func setSinceCommit(_ on: Bool) {
+    /// Starts comparing with something else. The list and the code change together, once git has answered.
+    func compare(with new: Comparison, thenOpen file: (path: String, position: CodeView.Position)? = nil) {
         guard workspace != nil else { return }
-        sinceCommit = on
-        sidebar.setCompare(sinceCommit: on, isRepository: true)
-        if on { refreshGit() } else {
-            gitRequest += 1
-            isCheckingGit = false
-            apply(unread)
+        wanted = new
+        fileToOpen = file
+        gitProblem = nil
+        difference = nil
+        compareRemark = new == .lastRead ? "" : "Comparing…"
+        gitChanges.cancel()
+        if new == .lastRead { show(unread, since: new) } else { refreshGit(after: 0) }
+        updateCompare()
+    }
+    @objc func toggleCompare() { compare(with: wanted == .lastCommit ? .lastRead : .lastCommit); revealSidebar(tab: 1) }
+
+    /// The commit that the open file is shown from. Nil when it is the file on disk.
+    var shownCommit: Commit? { if case .only(let c) = comparison, shownChange != nil { return c }; return nil }
+
+    /// Asks git again what has changed.
+    func refreshGit(after delay: Double = 0.15) {
+        guard wanted != .lastRead, let root = workspace?.root else { return }
+        let comparison = wanted
+        gitChanges.ask(after: delay) { [weak self] job in
+            let answer = Git.compare(root: root, comparison, job: job)
+            return { self?.received(answer) }
         }
     }
-    @objc func toggleCompare() { setSinceCommit(!sinceCommit); revealSidebar(tab: 1) }
 
-    private func apply(_ new: [String: Change]) {
+    private func received(_ answer: Result<Git.Difference, Git.Problem>) {
+        switch answer {
+        case .success(let d):
+            gitProblem = nil
+            difference = d
+            wanted = d.comparison
+            var remarks: [String] = []
+            if d.total > d.changes.count { remarks.append("Showing the newest \(d.changes.count.formatted()) of \(d.total.formatted()) files.") }
+            if d.isCutOff { remarks.append("The history here starts with this commit, so every file looks new.") }
+            if d.hasModules { remarks.append("Edits inside submodules aren’t included.") }
+            compareRemark = remarks.joined(separator: " ")
+            show(d.changes, since: d.comparison)
+        case .failure(.gone): fallBack("“\(wanted.commit!.subject.shortened(60))” (\(wanted.commit!.short)) is no longer part of this repository")
+        case .failure(.noStart): fallBack("There is no main branch to compare with any more")
+        case .failure(let problem):
+            // During a rebase git can be busy for a moment. What it said before is better than nothing.
+            if case .noAnswer = problem, comparison == wanted { compareRemark = "Git didn’t answer, so this list may be out of date."; break }
+            gitProblem = problem
+            compareRemark = ""
+            show([:], since: wanted)
+        }
+        updateCompare()
+    }
+    private func fallBack(_ reason: String) {
+        compare(with: .lastRead)
+        compareRemark = reason + ", so this shows changes since you last read each file."
+        revealSidebar(tab: 1)
+    }
+
+    private func show(_ new: [String: Change], since other: Comparison) {
+        let isOther = other != comparison
+        comparison = other
         changes = new
         sidebar.update(changes: new, folders: [])
-        reload()
+        followMoves()
+        if let file = fileToOpen { fileToOpen = nil; open(file.path, position: file.position); return }
+        // Git doesn't list files that it ignores, so an edit of one only shows up as unread.
+        if let current, isOther || changes[current] != shownChange || (changes[current] == nil && unread[current] != shownUnread) { reload() }
         updateHeader()
     }
 
-    /// Waits for a quiet moment, so a burst of edits asks git once.
-    func refreshGit() {
-        guard sinceCommit, let root = workspace?.root else { return }
-        gitRequest += 1
-        isCheckingGit = true
-        let id = gitRequest
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self, id == self.gitRequest else { return }
-            DispatchQueue.global(qos: .userInitiated).async {
-                let found = Git.changes(root: root)
-                DispatchQueue.main.async {
-                    guard id == self.gitRequest else { return }
-                    self.isCheckingGit = false
-                    self.sidebar.setCompare(sinceCommit: true, isRepository: found != nil)
-                    // The committed side can change without the file changing, so always redraw a listed file.
-                    if found ?? [:] != self.changes || self.current.map({ found?[$0] != nil }) == true { self.apply(found ?? [:]) }
-                }
-            }
+    /// Open files that were moved stay open under their new name.
+    func followMoves() {
+        guard let root = workspace?.root, !isOneCommit else { return }
+        let to = Dictionary(changes.compactMap { path, c in c.movedFrom.map { ($0, path) } }) { a, _ in a }
+        if to.isEmpty { return }
+        func new(_ path: String) -> String? { var st = stat(); return lstat(root + "/" + path, &st) == 0 ? nil : to[path] }
+        for (i, tab) in tabs.enumerated() {
+            guard let path = new(tab.path) else { continue }
+            if tabs.contains(where: { $0.path == path }) { if tab.path != current { close(tab.path) }; return }
+            tabs[i] = Tab(path: path, kept: tab.kept, line: tab.line)
+            previewChoice[path] = previewChoice[tab.path]
+        }
+        if let current, let path = new(current) { open(path, position: .keep, remember: false) }
+    }
+    var isOneCommit: Bool { if case .only = comparison { return true }; return false }
+
+    // MARK: Choosing
+
+    /// The choices, in the order they are listed. The one in use is among them.
+    private var choices: [(title: String, comparison: Comparison?, choose: () -> Void)] {
+        var all: [Comparison] = [.lastRead, .lastCommit]
+        if let start = place?.start { all.append(start) }
+        if !all.contains(wanted) { all.append(wanted) }
+        var out = all.map { c in (title: Self.title(c), comparison: Optional(c), choose: { [weak self] in if let self { self.compare(with: c) } }) }
+        if place?.commit != nil {
+            out.append(("Since a commit…", nil, { [weak self] in self?.chooseCommit("Compare the files here with a commit") { .since($0) } }))
+            out.append(("One commit…", nil, { [weak self] in self?.chooseCommit("See what one commit changed") { .only($0) } }))
+        }
+        return out
+    }
+    private static func title(_ c: Comparison) -> String {
+        switch c {
+        case .lastRead: return "Since you last read"
+        case .lastCommit: return "Since last commit"
+        case .branchStart(let name): return "Since branch started (\(name))"
+        case .notPushed: return "Not yet pushed"
+        case .since(let c): return "Since \(c.short) \(c.subject.shortened(60))"
+        case .only(let c): return "In \(c.short) \(c.subject.shortened(60))"
+        }
+    }
+    /// For the line above the code.
+    var comparisonName: String {
+        switch comparison {
+        case .lastRead: return ""
+        case .lastCommit: return "since last commit"
+        case .branchStart(let name): return "since \(name)"
+        case .notPushed: return "not yet pushed"
+        case .since(let c): return "since \(c.short) \(c.subject.shortened(60))"
+        case .only(let c): return "in \(c.short) \(c.subject.shortened(60))"
+        }
+    }
+    private var emptyText: String {
+        switch gitProblem {
+        case .notInstalled?: return "Git isn’t installed, so there is no commit to compare with. It comes with Apple’s Command Line Tools."
+        case .notRepository?: return "This folder isn’t in a git repository, so there is no commit to compare with."
+        case .some: return "Git didn’t answer. Choose this again to retry."
+        case nil: break
+        }
+        if comparison != wanted { return "Comparing…" }
+        switch comparison {
+        case .lastRead: return "No unread changes. Edits made while this folder is open appear here."
+        case .lastCommit: return "Nothing has changed since the last commit."
+        case .branchStart(let name): return "Nothing has changed since this branch left \(name)."
+        case .notPushed(let name): return "Everything on \(name) has been pushed, as far as git knows here."
+        case .since(let c): return "Nothing has changed since \(c.short)."
+        case .only(let c): return "\(c.short) changed no files in this folder."
+        }
+    }
+
+    /// Shows what is compared above the list of changes.
+    func updateCompare() {
+        let all = choices
+        sidebar.setCompare(all.map(\.title), selected: all.firstIndex { $0.comparison == wanted }!, empty: emptyText, remark: compareRemark)
+    }
+    func chooseComparison(_ i: Int) {
+        let all = choices
+        if all.indices.contains(i) { all[i].choose() }
+        updateCompare() // Choosing a commit is still ahead, and can be called off.
+    }
+    @objc func showComparisons() {
+        guard let window, workspace != nil else { return }
+        let all = choices, used = wanted
+        quickOpen.show(QuickList(placeholder: "Compare with…", names: all.map(\.title), row: { i, _ in .init(title: all[i].title, detail: all[i].comparison == used ? "In use" : "", detailAtEnd: true) }, open: { i in
+            all[i].choose()
+            if all[i].comparison != nil { self.revealSidebar(tab: 1) }
+        }), over: window)
+    }
+    private func chooseCommit(_ placeholder: String, _ make: @escaping (Commit) -> Comparison) {
+        guard let root = workspace?.root else { return }
+        showCommits(placeholder, none: "There are no commits here yet", load: { job in Git.commits(root: root, job: job)?.map { ($0, nil) } }) { [weak self] commit, _ in
+            self?.compare(with: make(commit))
+            self?.revealSidebar(tab: 1)
         }
     }
 
@@ -87,9 +210,15 @@ extension ReaderWindow {
 
     func validateCompare(_ item: NSMenuItem) -> Bool? {
         switch item.action {
-        case #selector(toggleCompare): item.state = sinceCommit ? .on : .off; return workspace != nil
+        case #selector(toggleCompare): item.state = wanted == .lastCommit ? .on : .off; return workspace != nil
+        case #selector(showComparisons): return workspace != nil
         case #selector(toggleSideBySide): item.state = sideBySide ? .on : .off; return true
         default: return nil
         }
     }
+}
+
+extension String {
+    /// Cut to a number of characters, with a sign that there is more.
+    func shortened(_ most: Int) -> String { count > most ? prefix(most - 1).trimmingCharacters(in: .whitespaces) + "…" : self }
 }

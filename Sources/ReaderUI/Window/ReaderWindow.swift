@@ -31,10 +31,19 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     /// Changes since each file was last read, kept while comparing with something else.
     var unread: [String: Change] = [:]
     var shownChange: Change?
-    /// Compare with the last commit instead of the last time you read each file.
-    var sinceCommit = false
-    var gitRequest = 0
-    var isCheckingGit = false
+    /// The unread change of the open file when it was loaded.
+    var shownUnread: Change?
+    /// What `changes` are since, and what was asked for, which differs while git is still looking.
+    var comparison = Comparison.lastRead, wanted = Comparison.lastRead
+    var difference: Git.Difference?
+    var gitProblem: Git.Problem?
+    var compareRemark = ""
+    /// Opened as soon as the comparison is ready.
+    var fileToOpen: (path: String, position: CodeView.Position)?
+    let gitChanges = GitQuestion(), gitPlace = GitQuestion()
+    var isCheckingGit: Bool { gitChanges.isWaiting }
+    /// The branch, and what it can be compared with. Nil without a repository.
+    var place: Git.Place?
     private(set) var follow = false
     private var lastFollowed = Date.distantPast
     private(set) var showChanges = true
@@ -51,6 +60,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     var review: [AgentNote] = []
     var note: NotePopover?
     var definitionJob: FileSearch?
+    /// Who changed a line, and a link that is being made.
+    var blame: BlamePopover?
+    var lineJob: Git.Job?
+    /// Opens another folder in its own window.
+    var onOpenFolder: ((URL) -> Void)?
 
     // Around the code
     let tabBar = TabBar()
@@ -85,6 +99,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         status.font = .systemFont(ofSize: 12)
         status.textColor = .secondaryLabelColor
+        status.lineBreakMode = .byTruncatingTail
+        status.setContentCompressionResistancePriority(.init(400), for: .horizontal)
         openButton.controlSize = .large
         for b in [formatButton, markButton] { b.controlSize = .small }
         let spacer = NSView()
@@ -124,7 +140,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         for (button, action) in [(markButton, #selector(markRead)), (formatButton, #selector(togglePreview))] { button.target = self; button.action = action }
         sidebar.onOpen = { [weak self] in self?.open($0) }
         sidebar.onKeep = { [weak self] in self?.keep($0) }
-        sidebar.onCompare = { [weak self] in self?.setSinceCommit($0) }
+        sidebar.onCompare = { [weak self] in self?.chooseComparison($0) }
         sidebar.search.onOpen = { [weak self] m, query in self?.open(m.path, position: .match(line: m.line, text: query)) }
         sidebar.search.provider = { [weak self] use in
             guard let ws = self?.workspace else { return }
@@ -152,14 +168,16 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         }
     }
 
-    func windowDidBecomeKey(_ n: Notification) { refreshGit() }
+    func windowDidBecomeKey(_ n: Notification) { gitChanged() }
 
     /// Lets go of everything the window holds, so closing one of several gives its memory back.
     func windowWillClose(_ n: Notification) {
         workspace?.stop()
         definitionJob?.cancel()
+        for q in [gitChanges, gitPlace] { q.cancel() }
         generation += 1
         note?.popover.close()
+        endLineJob()
         onClose?(self)
     }
 
@@ -171,9 +189,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         workspace = ws
         changes = [:]
         unread = [:]
-        sinceCommit = false
-        gitRequest += 1
-        isCheckingGit = false
+        current = nil
+        compare(with: .lastRead)
+        place = nil
+        window?.subtitle = ""
+        gitPlace.cancel()
         definitionJob?.cancel()
         note?.popover.close()
         review = []
@@ -188,11 +208,13 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         sidebar.search.reset()
         code.host.root = ws.root
         showNothing()
+        updateCompare()
+        gitChanged()
         ws.onChange = { [weak self, weak ws] changes, folders in
             guard let self, let ws, ws === self.workspace else { return }
             self.received(changes, folders)
         }
-        ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.refreshGit() } }
+        ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
         ws.start()
         if let file { open(file) }
     }
@@ -201,9 +223,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         // A page may use the style sheet, script or picture that was just edited.
         if new != unread { code.preview?.filesChanged() }
         unread = new
-        if sinceCommit { sidebar.update(changes: changes, folders: folders); refreshGit() }
-        else { changes = new; sidebar.update(changes: new, folders: folders) }
-        if follow, let newest = new.filter({ $0.value.kind != .deleted }).max(by: { $0.value.date < $1.value.date })?.key, new[newest]!.date > lastFollowed {
+        if comparison == .lastRead { changes = new }
+        sidebar.update(changes: changes, folders: folders)
+        if !isOneCommit { refreshGit() }
+        if comparison == .lastRead { followMoves() }
+        if follow, !isOneCommit, let newest = new.filter({ $0.value.kind != .deleted }).max(by: { $0.value.date < $1.value.date })?.key, new[newest]!.date > lastFollowed {
             lastFollowed = new[newest]!.date
             open(newest, position: .firstChange)
             return
@@ -234,7 +258,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         current = rel
         workspace.follow(rel)
         shownChange = change
+        shownUnread = unread[rel]
         generation += 1
+        endLineJob()
         isLoading = true
         let target = position, id = generation
         var request = DocumentRequest(root: workspace.root, rel: rel)
@@ -242,8 +268,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         request.showChanges = showChanges
         request.sideBySide = sideBySide
         request.previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
-        earlier(rel) { [weak self] version in
-            request.earlier = version
+        versions(rel) { [weak self] earlier, later in
+            request.earlier = earlier
+            request.later = later
             DispatchQueue.global(qos: .userInitiated).async {
                 let doc = Document.load(request)
                 DispatchQueue.main.async {
@@ -261,12 +288,12 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         updateHeader()
     }
 
-    /// The version a file is compared with, on any queue. Nothing for a file without changes.
-    func earlier(_ rel: String, _ done: @escaping (Workspace.Baseline?) -> Void) {
-        guard let workspace, changes[rel] != nil else { done(nil); return } // Opens at once, even while a big folder is being indexed.
-        if !sinceCommit { workspace.baseline(rel, done); return }
+    /// The version a file is compared with, and the one to show if that isn't the file on disk. On any queue. Nothing for a file without changes.
+    private func versions(_ rel: String, _ done: @escaping (_ earlier: Workspace.Baseline?, _ later: FileContents?) -> Void) {
+        guard let workspace, let change = changes[rel] else { done(nil, nil); return } // Opens at once, even while a big folder is being indexed.
+        if comparison == .lastRead { workspace.baseline(rel) { done($0, nil) }; return }
         let root = workspace.root
-        DispatchQueue.global(qos: .userInitiated).async { done(Git.committed(root: root, path: rel).map { .content($0) } ?? .newFile) }
+        DispatchQueue.global(qos: .userInitiated).async { done(Git.earlier(root: root, change), Git.later(root: root, rel, change)) }
     }
 
     /// Back to no file, with a hint about what to do.
@@ -276,6 +303,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         current = nil
         workspace?.follow(nil)
         shownChange = nil
+        endLineJob()
         showOld(Document())
         code.show(message: "Choose a file on the left, or press ⌘P to find one by name.")
         updateHeader()
@@ -297,16 +325,19 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         path.stringValue = current ?? ""
         path.toolTip = current
         guard let current, let change = changes[current] else {
-            status.stringValue = ""
+            if current != nil, case .only(let c) = comparison { status.stringValue = "Not changed in \(c.short). This is the current file" } else { status.stringValue = "" }
+            status.toolTip = nil
             markButton.isHidden = true
             return
         }
-        var s = Theme.label(change.kind)
+        var s = Theme.label(change)
         let doc = code.document
         if !isLoading, doc.added + doc.removed > 0 { s += "  +\(doc.added) −\(doc.removed)" }
-        if sinceCommit { s += "  since last commit" }
+        else if !isLoading, showChanges, change.kind == .modified, change.movedFrom == nil, !doc.rows.isEmpty { s += "  no lines changed" }
+        if comparison != .lastRead { s += "  " + comparisonName }
         status.stringValue = s
-        markButton.isHidden = sinceCommit
+        status.toolTip = s
+        markButton.isHidden = comparison != .lastRead
         markButton.isEnabled = !isLoading
     }
 
@@ -321,7 +352,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     // MARK: Commands
 
     @objc func markRead() {
-        guard let current, changes[current] != nil, !isLoading, !sinceCommit else { return }
+        guard let current, changes[current] != nil, !isLoading, comparison == .lastRead else { return }
         switch code.document.marking {
         case .content(let d): workspace?.markRead(current, shown: d)
         case .deleted: workspace?.markRead(current, shown: nil)
@@ -364,9 +395,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     /// Whether a menu command applies now. Each group of commands answers for its own, and nil means it isn't one of them.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        for answer in [validateCompare, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
+        for answer in [validateCompare, validateHistory, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
         switch item.action {
-        case #selector(markRead): return !sinceCommit && current.map { changes[$0] != nil } ?? false
+        case #selector(markRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
         case #selector(nextChange), #selector(previousChange): return code.textView.rows.contains { $0.kind != .same }
         case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true

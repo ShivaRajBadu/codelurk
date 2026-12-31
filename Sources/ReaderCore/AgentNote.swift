@@ -9,13 +9,15 @@ public struct AgentNote: Equatable {
     public let comment: String
     /// The selected lines no longer exist, so `first` is only where they used to be.
     public let removed: Bool
+    /// The short name of the commit the lines come from, if they aren't those on disk.
+    public let commit: String?
     static let maxLines = 40
 
-    public init(path: String, first: Int, last: Int, code: String, comment: String, removed: Bool) {
-        self.path = path; self.first = first; self.last = last; self.code = code; self.comment = comment; self.removed = removed
+    public init(path: String, first: Int, last: Int, code: String, comment: String, removed: Bool, commit: String? = nil) {
+        self.path = path; self.first = first; self.last = last; self.code = code; self.comment = comment; self.removed = removed; self.commit = commit
     }
 
-    public var place: String { removed ? "\(path) (deleted lines near \(first))" : first == last ? "\(path):\(first)" : "\(path):\(first)-\(last)" }
+    public var place: String { (removed ? "\(path) (deleted lines near \(first))" : first == last ? "\(path):\(first)" : "\(path):\(first)-\(last)") + (commit.map { " in commit \($0)" } ?? "") }
 
     public var text: String {
         var parts = [place]

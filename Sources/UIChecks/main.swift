@@ -8,6 +8,8 @@ let parts: [(name: String, run: () -> Void)] = [
     ("large", checkLarge),
     ("tools", checkTools),
     ("git", checkGitCompare),
+    ("commits", checkCommits),
+    ("lines", checkLines),
     ("tabs", checkTabs),
     ("sides", checkSides),
     ("markdown", checkMarkdown),

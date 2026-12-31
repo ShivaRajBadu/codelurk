@@ -8,6 +8,8 @@ struct DocumentRequest {
     var change: Change?
     /// The version to compare with.
     var earlier: Workspace.Baseline?
+    /// What to show, if that isn't the file on disk.
+    var later: FileContents?
     var showChanges = true
     var sideBySide = false
     /// The size of ordinary text in a preview. Nil shows the source.
@@ -47,8 +49,16 @@ struct Document {
         let language = Language.forFile(name)
         doc.isProse = language?.isProse == true || ["txt", "text", "rst", "adoc", "org", "tex"].contains((name as NSString).pathExtension.lowercased())
 
-        var st = stat()
-        guard stat(path, &st) == 0 else {
+        var st = stat(), data = Data()
+        var isGone = false
+        switch request.later {
+        case .data(let d)?: data = d
+        case .tooLarge(let size)?: doc.message = tooLarge(size); return doc
+        case .lost?: doc.message = "Git doesn’t have this version of the file here."; return doc
+        case .missing?: isGone = true
+        case nil: isGone = stat(path, &st) != 0
+        }
+        if isGone {
             if change?.kind == .deleted {
                 doc.marking = .deleted
                 guard let old else { doc.message = "This file was deleted."; return doc }
@@ -58,18 +68,15 @@ struct Document {
             } else { doc.message = "This file can’t be found. It may have been moved or deleted." }
             return doc
         }
-        // Reading a pipe or device could block forever.
-        guard st.st_mode & S_IFMT == S_IFREG else { doc.message = "This isn’t a regular file, so it can’t be shown."; return doc }
-        guard st.st_size <= maxOpenSize else {
-            doc.message = "This file is too large to show (\(ByteCountFormatter.string(fromByteCount: st.st_size, countStyle: .file)))."
-            return doc
-        }
-        guard let data = FileManager.default.contents(atPath: path) else {
-            doc.message = "You don’t have permission to read this file."
-            return doc
+        if request.later == nil {
+            // Reading a pipe or device could block forever.
+            guard st.st_mode & S_IFMT == S_IFREG else { doc.message = "This isn’t a regular file, so it can’t be shown."; return doc }
+            guard st.st_size <= maxOpenSize else { doc.message = tooLarge(Int(st.st_size)); return doc }
+            guard let found = FileManager.default.contents(atPath: path) else { doc.message = "You don’t have permission to read this file."; return doc }
+            data = found
         }
         doc.marking = .content(data)
-        let size = ByteCountFormatter.string(fromByteCount: st.st_size, countStyle: .file)
+        let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
         if Picture.extensions.contains((name as NSString).pathExtension.lowercased()), let (image, pixels) = Picture.decode(data) {
             doc.image = image
             doc.message = "\(Int(pixels.width)) × \(Int(pixels.height)) pixels, \(size)"
@@ -104,6 +111,8 @@ struct Document {
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
         return doc
     }
+
+    private static func tooLarge(_ size: Int) -> String { "This file is too large to show (\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)))." }
 
     /// Joins the text of all rows, and moves the colours and the marked words along. `rest` is the number of rows left out at the end.
     private mutating func compose(new: SourceText, old: SourceText?, language: Language?, words: [Range<Int>] = [], oldWords: [Range<Int>] = [], rest: Int = 0) {
