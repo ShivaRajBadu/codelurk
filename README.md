@@ -43,7 +43,7 @@ let your agent work, and read along.
 | Open a file of 60,000 lines | 0.07 s |
 | Search all 20,000 files | 0.26 s |
 | An agent’s edit, from disk to screen | 0.05 s |
-| Memory with that folder open | 95 MB |
+| Memory with that folder open | 105 MB |
 
 <sub>Measured on a Mac with an M5 chip. Run them yourself: `scripts/numbers.sh`.</sub>
 

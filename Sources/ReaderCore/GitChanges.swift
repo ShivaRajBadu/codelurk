@@ -112,7 +112,7 @@ extension Git {
     private static func status(_ root: String, _ prefix: String, _ job: Job?) -> (head: String?, files: [Entry])? {
         // Repositories inside this one bring settings of their own, so they aren't looked into.
         guard let data = run(root, ["status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=all", "--", "."], readsFiles: true, job: job) else { return nil }
-        var head: String?, files: [Entry] = []
+        var head: String?, files: [Entry] = [], doubtful: Set<String> = []
         for line in parts(data) {
             var path = "", old: Stored?, new: Stored?, isUnsure = false
             switch line.first {
@@ -124,6 +124,7 @@ extension Git {
                 let f = line.split(separator: " ", maxSplits: 8)
                 guard f.count == 9 else { continue }
                 (old, new, path) = (Stored(mode: f[3], id: f[6]), Stored(mode: f[5], id: ""), String(f[8]))
+                if f[1] == ".D", emptyFiles.contains(String(f[6])), path.hasPrefix(prefix) { doubtful.insert(String(path.dropFirst(prefix.count))) }
                 isUnsure = !f[1].contains(".") // Staged, and edited again after that
             case "u": // u XY sub mode1 mode2 mode3 modeOnDisk id1 id2 id3 path, where 2 is the current commit
                 let f = line.split(separator: " ", maxSplits: 10)
@@ -137,8 +138,16 @@ extension Git {
             if path.hasSuffix("/") || !path.hasPrefix(prefix) || old?.isModule == true || new?.isModule == true { continue }
             files.append(Entry(path: String(path.dropFirst(prefix.count)), old: old, new: new, isUnsure: isUnsure))
         }
-        return (head, files)
+        // After `git add -N` and deleting the file, git says that the last commit has an empty one. It may never have had any.
+        let all = Array(doubtful)
+        for start in stride(from: 0, to: head == nil ? 0 : all.count, by: 500) {
+            guard let there = run(root, ["ls-tree", "-z", "--name-only", head!, "--"] + all[start..<min(start + 500, all.count)], job: job) else { return nil }
+            doubtful.subtract(parts(there))
+        }
+        return (head, doubtful.isEmpty ? files : files.filter { !doubtful.contains($0.path) })
     }
+    /// How git names a file without content, in both kinds of repositories.
+    private static let emptyFiles: Set<String> = ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391", "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813"]
 
     /// Whether git keeps other repositories in the opened folder. Looking into them would use settings of theirs.
     static func hasModules(_ root: String, _ job: Job?) -> Bool {

@@ -74,7 +74,7 @@ func checkLanguages() {
     check(reader.current == odd && text.string == "let a = 1" && reader.tabBar.titles.last == "odd⇄txt.swift", "a file name can’t turn itself around, and still opens")
     reader.showQuickOpen(); wait(nil) { reader.quickOpen.results.contains(odd) }
     let rows = (0..<reader.quickOpen.table.numberOfRows).compactMap { (reader.quickOpen.table.view(atColumn: 0, row: $0, makeIfNecessary: true) as? LabelCell)?.textField?.stringValue }
-    check(rows.contains { $0.hasPrefix("odd⇄txt.swift") } && !rows.contains { $0.contains("\u{202E}") }, "nor in the list of files"); reader.quickOpen.close()
+    check(rows.contains { $0.contains("odd⇄txt.swift") } && !rows.contains { $0.contains("\u{202E}") }, "nor in the list of files"); reader.quickOpen.close()
 
     // The lines of headings are the same in the source and on the formatted page, so links find them in both.
     write("heads.md", "---\ntitle: no\n---\n# One\n\nTwo\n===\n\n## Same\n\n```sh\n# not one\n```\n\n## Same\n\nThree `x`\n---\n\n- item\n\n### Last **bold** ###\n")

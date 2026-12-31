@@ -76,7 +76,7 @@ private func checkRandomComparisons() {
     }
     func content(_ s: String) -> String { String(s[s.index(after: s.firstIndex(of: " ")!)...]) }
     /// Nil if the list is right, and otherwise what is wrong.
-    func mistake(_ root: String, _ got: [String: Change]?, _ old: Files, _ new: Files, isOnDisk: Bool) -> String? {
+    func mistake(_ root: String, _ got: [String: Change]?, _ old: Files, _ new: Files, isOnDisk: Bool, committed: Files) -> String? {
         guard let got else { return "no answer" }
         var added: Set<String> = [], deleted: Set<String> = [], modified: Set<String> = []
         for (path, c) in got {
@@ -88,7 +88,8 @@ private func checkRandomComparisons() {
             let was = old[c.movedFrom ?? path], now = new[path]
             if before(root, c) != was.map(content) { return "wrong earlier version of \(path)" }
             if isOnDisk && now?.hasPrefix("link ") != true ? after(root, path, c) != nil : after(root, path, c) != now.map(content) { return "wrong later version of \(path)" }
-            if let from = c.movedFrom {
+            // A file that moved in a commit may have been rewritten since.
+            if let from = c.movedFrom, !isOnDisk || committed[path] == nil || committed[path] == now {
                 let a = content(old[from]!).split(separator: "\n"), b = content(new[path]!).split(separator: "\n")
                 if content(old[from]!) != content(new[path]!), Double(a.filter(b.contains).count) < Double(max(a.count, b.count)) * 0.3 { return "\(from) and \(path) have little in common" }
             }
@@ -140,7 +141,7 @@ private func checkRandomComparisons() {
                 let got = compared(root, c)
                 checked += 1
                 moved += got?.values.filter { $0.movedFrom != nil }.count ?? 0
-                if let m = mistake(root, got, old, new, isOnDisk: isOnDisk) { wrong = "round \(round), \(name): \(m)\n\(script(root, "git status --short; git log --stat"))" }
+                if let m = mistake(root, got, old, new, isOnDisk: isOnDisk, committed: commits.last!.files) { wrong = "round \(round), \(name): \(m)\n\(script(root, "git status --short; git log --stat"))" }
             }
             test("last commit", .lastCommit, commits.last!.files, now, isOnDisk: true)
             for (i, c) in commits.enumerated() {
@@ -233,6 +234,13 @@ private func checkSpecialFiles() {
 }
 
 private func checkOddRepositories() {
+    inFolder("announced") { root in
+        script(root, "g init -q; mkdir sub; echo n > sub/-new; g add -N .; rm sub/-new")
+        expect(compared(root, .lastCommit), [:], "a file that was announced and deleted before the first commit isn’t listed")
+        script(root, "g rm -q --cached sub/-new; mkdir -p sub; touch sub/empty; echo k > sub/kept; g add -A; g commit -qm one; echo n > sub/-new; g add -N .; rm sub/-new sub/empty")
+        expect(compared(root, .lastCommit), ["sub/empty": "deleted"], "nor after it, and an empty file that was committed is")
+        expect(compared(root + "/sub", .lastCommit), ["empty": "deleted"], "also when a folder inside is open")
+    }
     inFolder("odd") { root in
         check(Git.place(root: root) == nil && { if case .failure(.notRepository) = Git.compare(root: root, .lastCommit) { return true } else { return false } }(), "no repository")
         script(root, "g init -q -b trunk repo; echo a > repo/a.txt; mkdir repo/sub; echo b > repo/sub/b.txt")
