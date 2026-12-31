@@ -26,13 +26,14 @@ let your agent work, and read along.
 
 ## Why you’ll like it
 
-- **It knows what you’ve read.** Every file is compared with the last time *you* looked at it, not only with the last commit. It
-  works without git too.
+- **It knows what you’ve read.** Every file is compared with the last time *you* looked at it, not only with the last commit.
+  Close it, let your agent work all night, and in the morning you’ll see what changed. It works without git too.
 - **It’s live.** Edits show up while your agent is still typing. ⌘L follows along from file to file.
 - **It talks back to your agent.** Comment on lines with ⌘E, then ⇧⌘E copies the whole review with file names and line numbers,
   ready to paste into Claude Code, Codex, Cursor or any other.
 - **It can’t break anything.** There is no way to edit, and it never writes to your folder.
-- **It’s private.** No account and no tracking. Previews can’t reach the network.
+- **It’s private.** No account and no tracking, and previews can’t reach the network. It goes online for one thing only: to ask
+  GitHub for a newer version of itself, once a day, if you say yes.
 
 ## Fast, with numbers
 
@@ -134,10 +135,14 @@ CodeLurk shows and counts them.
 
 ## Install
 
-1. Download `CodeLurk-0.2.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
+1. Download `CodeLurk-0.3.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
 2. Drag CodeLurk to Applications.
 3. Open it, and choose between your editors and us. **The first time, macOS will say that it can’t check the app**, because it isn’t registered with Apple yet. Close
    that message, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+
+You only do this once. CodeLurk asks if it may keep itself up to date, and then new versions move in by themselves when you quit.
+They’re signed, so nobody else can slip you one. To look right away, choose **CodeLurk > Check for Updates…**. Versions 0.1.0
+and 0.2.0 can’t do this yet, so please replace those by hand.
 
 To open folders from Terminal, choose **CodeLurk > Set Up Terminal Command** and paste the line it copies. Then:
 
@@ -158,7 +163,8 @@ scripts/build-app.sh
 open dist/CodeLurk.app
 ```
 
-`scripts/test.sh` runs all checks. They use the real window, so you’ll see it for a moment. `scripts/package.sh` makes the download.
+`scripts/test.sh` runs all checks. They use the real window, so you’ll see it for a moment. What you build yourself doesn’t update
+itself, so your own changes are safe. How we make a release is in [docs/releasing.md](docs/releasing.md).
 
 </details>
 
@@ -227,7 +233,7 @@ open dist/CodeLurk.app
 - Definitions and symbols come from the shape of the code, not from a language server. That needs no setup in any language, but
   it can miss unusual code.
 - If you try to type, the app will tell you no. Politely, most of the time.
-- What you’ve read is forgotten when you close the app. Remembering it is next on the list.
+- What you’ve read is remembered for a month after you last opened a folder. **File > Open Recent > Clear Menu** forgets it.
 - Files that usually hold secrets, such as `.env`, are never copied.
 
 More in [How it works](docs/details.md).

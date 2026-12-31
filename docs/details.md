@@ -18,9 +18,19 @@ opens as source.
 
 ## How changes are tracked
 
-When a folder opens, each file is cloned into `~/Library/Caches/CodeLurk`. On APFS disks clones share
-storage with the original, so they take almost no space. Clones are deleted when the app closes, so unread
-changes are not remembered between launches.
+When a folder opens for the first time, each file is cloned into `~/Library/Caches/CodeLurk`. On APFS disks clones share
+storage with the original, so they take almost no space. When you mark a file as read, its clone is replaced.
+
+The clones stay when the app closes, so next time it can show what changed since you last read each file. A clone holds on to
+the space of the old version once the file changes or goes, so there are limits:
+
+- Files over 2 MB aren't kept, and neither is anything above 200 MB in one folder. Changes to those are still listed later, but
+  without a comparison.
+- A folder is forgotten when it's gone from your disk, a month after you last opened it, or when 20 others came after it.
+  **File > Open Recent > Clear Menu** forgets all folders that aren't open.
+- If the same folder is open in two copies of the app, only the first one remembers.
+
+And in general:
 
 - `.env*`, `.pem`, `.key`, `.p12` and `.pfx` files are never copied. Changes to them are listed without a comparison.
 - Files over 20 MB are listed when they change, but not displayed.
@@ -50,3 +60,24 @@ first match on each line, up to 5,000 lines. Results are not updated as files ch
 ⇧⌥⌘[ collapses functions and leaves classes open, so a file turns into its own table of contents. A collapsed function says
 how many lines in it have changed, and Next Change stops there. Lines with hidden characters are never collapsed or left out.
 Going to a line or searching the file opens what is in the way.
+
+## Comments
+
+Comments that you added to the review but didn't copy yet are kept for a month, for each folder. Those on files that usually
+hold secrets are gone when the app closes, because they contain lines from them.
+
+## Updates
+
+CodeLurk asks once if it may look for new versions. If you say no, it never goes online by itself. You can change your mind in
+the menu of the gear, or look yourself with **Check for Updates…**.
+
+- About once a day it gets one small file from this project's releases on GitHub. It sends no cookies, no version, and nothing
+  about you, your Mac or your code. GitHub sees your IP address, as it does with every download, and counts how often a file was
+  downloaded.
+- That file is signed with a key that isn't on GitHub. CodeLurk only takes a version that is newer, comes with a valid signature,
+  and matches it byte for byte.
+- A new version is fetched in the background and waits. When you quit, it changes places with the old one in a single step, so
+  there is never half an app.
+- It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. Then it tells you, and
+  you do it by hand.
+- What you build yourself doesn't look for updates at all.

@@ -68,7 +68,7 @@ func checkUpdates() {
     check(u.page?.absoluteString == "https://example.invalid/new", "with the page about it")
     let time = wait(nil) { true }, start = Date(); _ = time
     check(u.install() && version() == "0.4.0" && words() == "0.4.0" && AppSwap.fingerprint(of: app, id: id, version: v("0.4.0")) != nil, "when the app quits, it moves in (\(version() ?? "nothing"))"); print(String(format: "      moving in took %.1f ms", Date().timeIntervalSince(start) * 1000))
-    let p = Process(); p.executableURL = app.appendingPathComponent("Contents/MacOS/Made"); try! p.run(); p.waitUntilExit(); check(p.terminationStatus == 7, "and runs")
+    let p = Process(); p.executableURL = app.appendingPathComponent("Contents/MacOS/Made"); try! p.runToEnd(); check(p.terminationStatus == 7, "and runs")
     check((try? fm.contentsOfDirectory(atPath: home + "/Applications")) == ["CodeLurk.app"], "alone in its folder"); wait("nothing is left behind") { !fm.fileExists(atPath: own) }
     check(reopened.isEmpty && !u.install(), "once, and the app stays closed")
     u = fresh(); _ = look(u, .ready(v("0.4.0"))); u.restart(); check(quits == 1 && version() == "0.3.0", "to restart, it quits first"); u.install(); check(version() == "0.4.0" && reopened == [app], "and the new one opens")

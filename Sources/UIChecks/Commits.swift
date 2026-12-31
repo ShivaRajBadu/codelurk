@@ -9,9 +9,9 @@ private func hash(_ rev: String) -> String {
     p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
     p.arguments = ["-C", dir, "rev-parse", rev]
     p.standardOutput = out
-    try! p.run()
+    let waitForEnd = try! p.begin()
     let d = out.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
+    waitForEnd()
     return String(decoding: d, as: UTF8.self).trimmingCharacters(in: .newlines)
 }
 private func commit(_ message: String) { git("add", "-A"); git("commit", "-q", "-m", message) }

@@ -1,7 +1,7 @@
 import Foundation
 @testable import ReaderCore
 
-// Everything the app asks git, in throwaway repositories. Run only these with: CoreChecks --git
+// Everything the app asks git, in throwaway repositories.
 
 let commitAll = "git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x"
 
@@ -14,9 +14,9 @@ func script(_ dir: String, _ text: String) -> String {
     p.currentDirectoryURL = URL(fileURLWithPath: dir)
     p.standardOutput = out
     p.standardError = FileHandle.nullDevice
-    try! p.run()
+    let waitForEnd = try! p.begin()
     let data = out.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
+    waitForEnd()
     return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
 }
 
@@ -39,21 +39,16 @@ func after(_ root: String, _ path: String, _ c: Change?) -> String? { if let c, 
 func short(_ changes: [String: Change]?) -> [String: String] { (changes ?? ["no answer": Change(kind: .added, date: Date())]).mapValues { "\($0.kind)" + ($0.movedFrom.map { " < " + $0 } ?? "") } }
 func expect(_ got: [String: Change]?, _ want: [String: String], _ name: String) { check(short(got) == want, name + (short(got) == want ? "" : " \(short(got))")) }
 
-func checkGit() {
-    // The person's own settings would make these differ from Mac to Mac.
-    setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1)
-    checkRandomComparisons()
-    if CommandLine.arguments.contains("--random") { return } // Only these, to repeat them often.
-    checkComparisons()
-    checkSpecialFiles()
-    checkOddRepositories()
-    checkLimits()
-    checkCommits()
-    checkBlame()
-    checkLinks()
-    checkMovedFiles()
-    checkTraps()
-    unsetenv("GIT_CONFIG_GLOBAL")
+let gitParts: [(name: String, run: () -> Void)] = [
+    ("git-random", checkRandomComparisons), ("git-comparisons", checkComparisons), ("git-special", checkSpecialFiles), ("git-odd", checkOddRepositories),
+    ("git-limits", checkLimits), ("git-commits", checkCommits), ("git-blame", checkBlame), ("git-links", checkLinks), ("git-moved", checkMovedFiles), ("git-traps", checkTraps),
+].map { name, run in
+    (name, {
+        // The person's own settings would make these differ from Mac to Mac.
+        setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1)
+        run()
+        unsetenv("GIT_CONFIG_GLOBAL")
+    })
 }
 
 // MARK: Comparisons
@@ -101,7 +96,7 @@ private func checkRandomComparisons() {
 
     let names = ["a.txt", "b c.txt", "-dash", "new\nline", "sub/d.txt", "sub/deep/e.txt", ":(top)x", "é😀.txt", "sub/\"q\".txt", "tab\there"]
     var wrong: String?, checked = 0, moved = 0
-    for round in 0..<8 where wrong == nil {
+    for round in 0..<24 where wrong == nil {
         inFolder("random") { root in
             script(root, "g init -q")
             var commits: [(hash: String, files: Files)] = []

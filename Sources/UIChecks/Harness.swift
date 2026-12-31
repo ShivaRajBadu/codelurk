@@ -90,8 +90,7 @@ func run(_ tool: String, _ arguments: [String]) {
     p.arguments = arguments
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
-    try! p.run()
-    p.waitUntilExit()
+    try! p.runToEnd()
 }
 /// Runs git in the test folder, without the person's own name or settings.
 func git(_ a: String...) { run("/usr/bin/git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a) }

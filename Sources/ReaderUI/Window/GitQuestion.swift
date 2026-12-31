@@ -20,9 +20,9 @@ final class GitQuestion {
             guard let self, job === self.job else { return }
             let work = self.next ?? work, began = Date()
             self.next = nil
-            DispatchQueue.global(qos: .userInitiated).async {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let answer = work(job)
-                DispatchQueue.main.async { [weak self] in
+                DispatchQueue.main.async {
                     guard let self, job === self.job else { return }
                     self.job = nil
                     let next = self.next

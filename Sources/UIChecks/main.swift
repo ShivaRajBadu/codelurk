@@ -1,6 +1,7 @@
 import Foundation
 
 // Usage: UIChecks [--list | --<part>...] [folder for screenshots]. Runs every part by default.
+// --list --timed gives only the parts with tight time limits. Other programs would slow those down, so they run alone.
 // To add a part, put its function in a new file and list it here.
 let parts: [(name: String, run: () -> Void)] = [
     ("welcome", checkWelcome), // First, for it needs a window that never had a file open.
@@ -30,10 +31,11 @@ let parts: [(name: String, run: () -> Void)] = [
     ("updates", checkUpdates),
     ("return", checkReturn),
 ]
+let timed: Set = ["text", "large", "steps"]
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
 if arguments.contains("--numbers") { takeNumbers(); finish() }
 if arguments.contains("--pictures") { _ = window; takePictures(); finish() } // For the README. Not a check, so it isn’t in the list.
-if arguments.contains("--list") { for p in parts { print(p.name) } } else {
+if arguments.contains("--list") { for p in parts where timed.contains(p.name) || !arguments.contains("--timed") { print(p.name) } } else {
     _ = window // Made first, so no part counts the time it takes.
     let chosen = parts.filter { arguments.contains("--" + $0.name) }
     for p in chosen.isEmpty ? parts : chosen { p.run() }

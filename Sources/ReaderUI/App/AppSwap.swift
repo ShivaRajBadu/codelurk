@@ -72,8 +72,6 @@ enum AppSwap {
         p.arguments = arguments
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return false }
-        p.waitUntilExit()
-        return p.terminationStatus == 0
+        return (try? p.runToEnd()) != nil && p.terminationStatus == 0
     }
 }

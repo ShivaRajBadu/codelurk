@@ -135,7 +135,7 @@ public enum Git {
         p.standardInput = FileHandle.nullDevice
         let into = input.map { _ in Pipe() }
         if let into { p.standardInput = into }
-        guard (try? p.run()) != nil else { return nil }
+        guard let waitForEnd = try? p.begin() else { return nil }
         if let input, let into {
             let handle = into.fileHandleForWriting
             // Git may stop reading early. By default, writing on would then end the app.
@@ -152,7 +152,7 @@ public enum Git {
             if n <= 0 { break }
             data.append(buffer, count: n)
         }
-        p.waitUntilExit()
+        waitForEnd()
         return p.terminationStatus == 0 ? data : nil
     }
 }
