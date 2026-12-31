@@ -9,7 +9,7 @@ Your AI writes. You lurk.
 
 [**Download for Mac**](https://github.com/ShivaRajBadu/codelurk/releases/latest) · [Shortcuts](#shortcuts) · [How it works](docs/details.md)
 
-macOS 13 or later · Apple chips and Intel · 3 MB
+macOS 13 or later · Apple chips and Intel · 3.5 MB
 
 </div>
 

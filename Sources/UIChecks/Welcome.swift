@@ -32,7 +32,7 @@ func checkWelcome() {
     card.main.performClick(nil); check(tour.step == .watch, "he starts to write"); at(.walk, "and is done by himself"); wait("his three files are listed as changed") { reader.changes.count == 3 }
     let main = card.superview!; window.layoutIfNeeded(); check(main.bounds.contains(card.frame) && card.text.frame.height > 20 && !card.other.frame.intersects(card.main.isHidden ? .zero : card.main.frame), "the card fits in the window")
     picture("tour-3"); for _ in 0..<3 { wait(nil) { !reader.isLoading }; reader.nextChange() }; at(.comment, "going through the changes leads to the odd line")
-    wait(nil) { reader.current == "login.js" && !reader.isLoading }; let here = code.selectedLines(); check(here?.code == Tour.oops, "which is selected (\(here?.code ?? "nothing"))"); spin(0.3); picture("tour-4")
+    wait(nil) { reader.current == "login.js" && !reader.isLoading }; let here = code.selectedLines(); check(here?.code == Tour.oops && text.accessibilitySelectedText() == Tour.oops.trimmingCharacters(in: .whitespaces), "which is selected (\(here?.code ?? "nothing"))"); spin(0.3); picture("tour-4")
     check(card.eyes.mood == .wide, "the eyes go wide"); reader.writeNote(); reader.note!.view.layoutSubtreeIfNeeded(); reader.note!.field.stringValue = "No."; reader.note!.addNote(); at(.read, "a comment moves on")
     wait("and Kevin fixes it") { (try? String(contentsOfFile: tour.folder + "/login.js", encoding: .utf8)) == Tour.fixed && !reader.isLoading && reader.shownChange == reader.changes["login.js"] }
     reader.open("login.js"); wait(nil) { !reader.isLoading }; reader.markRead(); at(.type, "marking it as read moves on")

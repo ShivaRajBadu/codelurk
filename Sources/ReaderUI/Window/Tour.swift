@@ -124,7 +124,7 @@ final class Tour {
         case .comment:
             card.eyes.mood = .wide
             let line = Self.after[1].text.components(separatedBy: "\n").firstIndex(of: Self.oops) ?? 0
-            reader.open("login.js", position: .match(line: Int32(line), text: ""))
+            reader.open("login.js", position: .match(line: Int32(line), text: Self.oops.trimmingCharacters(in: .whitespaces)))
             say("Hold on. Read that line again.", "Kevin just made everybody an admin. The line is selected: press ⌘E, tell him what you think, and choose Add to Review.", nil, "Do it for me")
         case .read:
             card.eyes.mood = .happy
