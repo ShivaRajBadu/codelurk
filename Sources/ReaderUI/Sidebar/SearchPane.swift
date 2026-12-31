@@ -38,6 +38,8 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
         table.rowHeight = 21
         table.dataSource = self
         table.delegate = self
+        table.target = self
+        table.action = #selector(clicked)
         table.setAccessibilityLabel("Search results")
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -169,9 +171,11 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
     func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool { if case .match = items[row] { return true }; return false }
 
     func tableViewSelectionDidChange(_ n: Notification) {
-        guard opening, items.indices.contains(table.selectedRow), case .match(let m) = items[table.selectedRow] else { return }
-        onOpen?(m, query)
+        // With the mouse, `clicked` opens it, also when it was selected already.
+        if opening, !(table.window?.currentEvent.map { [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains($0.type) && $0.window === table.window } ?? false) { open(row: table.selectedRow) }
     }
+    @objc private func clicked() { open(row: table.clickedRow) }
+    func open(row: Int) { if items.indices.contains(row), case .match(let m) = items[row] { onOpen?(m, query) } }
 
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cell = LabelCell.reuse(in: t)

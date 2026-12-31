@@ -6,7 +6,7 @@ private final class BackgroundView: NSView {
 }
 
 /// One window, showing one folder. Opening files and laying out the window are here.
-/// Each group of commands has its own file: ReaderWindow+Compare, +Tabs, +Previews, +Navigate and +Review.
+/// Each group of commands has its own file: ReaderWindow+Compare, +History, +Steps, +Tabs, +Previews, +Navigate and +Review.
 final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDelegate {
     let sidebar = Sidebar()
     let code = CodeView()
@@ -71,6 +71,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     private var tabHeight: NSLayoutConstraint!
     private let path = NSTextField(labelWithString: "")
     let status = NSTextField(labelWithString: "")
+    var notice: String?
     private var noticeID = 0
     let formatButton = NSButton(title: "Show Preview", target: nil, action: nil)
     let markButton = NSButton(title: "Mark as Read", target: nil, action: nil)
@@ -162,7 +163,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             code.updateFontSize()
             oldCode?.updateFontSize()
             reload()
-        case Settings.sideBySide.key: reload()
+        case Settings.sideBySide.key, Settings.ignoreSpaces.key: reload()
         case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
         default: break
         }
@@ -215,13 +216,18 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             self.received(changes, folders)
         }
         ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
-        ws.start()
+        ws.start { [weak self, weak ws] in
+            // An edit while the folder was still being copied is in the copy too. What was on screen is what was read.
+            guard let self, let ws, ws === self.workspace, !self.isLoading, !self.isOneCommit, let current = self.current, case .content(let shown) = self.code.document.marking,
+                  FileManager.default.contents(atPath: ws.root + "/" + current) != shown else { return }
+            ws.markRead(current, shown: shown)
+        }
         if let file { open(file) }
     }
 
     private func received(_ new: [String: Change], _ folders: Set<String>) {
         // A page may use the style sheet, script or picture that was just edited.
-        if new != unread { code.preview?.filesChanged() }
+        if Set(new.keys).union(unread.keys).contains(where: { new[$0] != unread[$0] && $0 != current && PreviewFiles.isPagePart($0) }) { code.preview?.filesChanged() }
         unread = new
         if comparison == .lastRead { changes = new }
         sidebar.update(changes: changes, folders: folders)
@@ -241,8 +247,10 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     func open(_ rel: String, position requested: CodeView.Position? = nil, remember: Bool = true) {
         guard let workspace else { return }
         let change = changes[rel]
-        let remembered = tabs.first { $0.path == rel }?.line ?? 0
-        var position = requested ?? (rel == current ? .keep : change?.kind == .modified ? .firstChange : remembered > 0 ? .restore(line: remembered) : .top)
+        let tab = tabs.first { $0.path == rel && $0.wasLeft }, isSame = rel == current
+        // Back where you were, unless it has changed since.
+        let usual: CodeView.Position = change?.kind == .modified && tab?.seen != change ? .firstChange : tab.map { .restore(line: $0.line) } ?? .top
+        var position = requested ?? (isSame ? .keep : usual)
         // A line number only means something in the source.
         if case .match = position { previewChoice[rel] = false }
         showInTab(rel)
@@ -255,6 +263,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         }
         if case .keep = position, isLoading, rel == current, let loadingPosition { position = loadingPosition }
         loadingPosition = position
+        if !isSame { notice = nil }
         current = rel
         workspace.follow(rel)
         shownChange = change
@@ -267,6 +276,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         request.change = change
         request.showChanges = showChanges
         request.sideBySide = sideBySide
+        request.ignoreSpaces = Settings.ignoreSpaces.value
+        if isSame, case .content(let d) = code.document.marking { request.shown = d }
         request.previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
         versions(rel) { [weak self] earlier, later in
             request.earlier = earlier
@@ -284,13 +295,15 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
                 }
             }
         }
-        sidebar.reveal(rel)
+        if !isSame { sidebar.reveal(rel) } // An edit must not open folders that were closed by hand.
         updateHeader()
     }
 
     /// The version a file is compared with, and the one to show if that isn't the file on disk. On any queue. Nothing for a file without changes.
     private func versions(_ rel: String, _ done: @escaping (_ earlier: Workspace.Baseline?, _ later: FileContents?) -> Void) {
         guard let workspace, let change = changes[rel] else { done(nil, nil); return } // Opens at once, even while a big folder is being indexed.
+        var st = stat()
+        if !isOneCommit, stat(workspace.root + "/" + rel, &st) == 0, st.st_size > Document.maxOpenSize { done(nil, nil); return } // Won't be shown anyway.
         if comparison == .lastRead { workspace.baseline(rel) { done($0, nil) }; return }
         let root = workspace.root
         DispatchQueue.global(qos: .userInitiated).async { done(Git.earlier(root: root, change), Git.later(root: root, rel, change)) }
@@ -302,6 +315,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         isLoading = false
         current = nil
         workspace?.follow(nil)
+        sidebar.reveal(nil)
+        notice = nil
         shownChange = nil
         endLineJob()
         showOld(Document())
@@ -314,8 +329,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     // MARK: Header
 
     func updateHeader() {
+        defer { if let notice { status.stringValue = notice } }
         openButton.isHidden = workspace != nil
-        noticeID += 1
         tabBar.update(tabs, current: current, changes: changes)
         tabHeight.constant = tabs.isEmpty ? 0 : 30
         tabBar.isHidden = tabs.isEmpty
@@ -333,7 +348,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         var s = Theme.label(change)
         let doc = code.document
         if !isLoading, doc.added + doc.removed > 0 { s += "  +\(doc.added) −\(doc.removed)" }
-        else if !isLoading, showChanges, change.kind == .modified, change.movedFrom == nil, !doc.rows.isEmpty { s += "  no lines changed" }
+        else if !isLoading, showChanges, change.kind == .modified, change.movedFrom == nil, doc.hiddenChanges == 0, !doc.rows.isEmpty { s += "  no lines changed" }
+        if !isLoading, doc.hiddenChanges > 0 { s += "  \(doc.hiddenChanges.formatted()) whitespace \(doc.hiddenChanges == 1 ? "change" : "changes") hidden" }
+        if let i = sidebar.ordered.firstIndex(of: current), sidebar.ordered.count > 1 { s += "  \((i + 1).formatted()) of \(sidebar.ordered.count.formatted())" }
         if comparison != .lastRead { s += "  " + comparisonName }
         status.stringValue = s
         status.toolTip = s
@@ -343,30 +360,32 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     /// Shows a short message next to the file name, then puts the usual text back.
     func notify(_ text: String) {
+        notice = text
+        noticeID += 1
         updateHeader()
-        status.stringValue = text
         let id = noticeID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if let self, id == self.noticeID { self.updateHeader() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if let self, id == self.noticeID { self.notice = nil; self.updateHeader() } }
     }
 
     // MARK: Commands
 
+    /// Marks what is on screen as read, and goes on to the next file that isn't.
     @objc func markRead() {
         guard let current, changes[current] != nil, !isLoading, comparison == .lastRead else { return }
+        let next = nextUnread(after: current)
         switch code.document.marking {
         case .content(let d): workspace?.markRead(current, shown: d)
         case .deleted: workspace?.markRead(current, shown: nil)
         case .fromDisk: workspace?.markReadFromDisk(current)
         }
+        if let next { open(next, position: .firstChange) } else { notify("Everything is read") }
     }
     @objc func markAllRead() { workspace?.markAllRead() }
-    @objc func nextChange() { code.jumpToChange(forward: true) }
-    @objc func previousChange() { code.jumpToChange(forward: false) }
     @objc func toggleChanges() { showChanges.toggle(); reload() }
     @objc func toggleFollow() { follow.toggle(); lastFollowed = Date() }
 
-    @objc func showFiles() { sidebar.showTab(0) }
-    @objc func showChanged() { sidebar.showTab(1) }
+    @objc func showFiles() { revealSidebar(tab: 0) }
+    @objc func showChanged() { revealSidebar(tab: 1) }
     func revealSidebar(tab: Int) {
         if let side = (window?.contentViewController as? NSSplitViewController)?.splitViewItems.first, side.isCollapsed { side.isCollapsed = false }
         sidebar.showTab(tab)
@@ -395,11 +414,10 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     /// Whether a menu command applies now. Each group of commands answers for its own, and nil means it isn't one of them.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        for answer in [validateCompare, validateHistory, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
+        for answer in [validateCompare, validateHistory, validateSteps, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
         switch item.action {
         case #selector(markRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
-        case #selector(nextChange), #selector(previousChange): return code.textView.rows.contains { $0.kind != .same }
         case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true
         case #selector(toggleFollow): item.state = follow ? .on : .off; return workspace != nil
         case #selector(copyPath): return current != nil

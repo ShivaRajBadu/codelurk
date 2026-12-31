@@ -8,7 +8,7 @@ Native Swift and AppKit, with no third-party packages.
 - Shows exactly what changed since you last read a file, with or without git
 - Compare with your last commit too, including work done while the app was closed
 - Comment on lines and copy the comment, with file and line numbers, for your coding agent
-- Changes shown inline or side by side
+- Changes shown inline or side by side, with the changed words marked and all places shown beside the scroll bar
 - Tabs
 - Previews: Markdown, HTML, SVG, PDF, CSV and TSV tables, and images
 - Go to definition, find uses, symbols in a file, back and forward
@@ -47,10 +47,13 @@ Choose CodeLurk > Set Up Terminal Command. It copies one line to paste into Term
 | ⇧⌘E | Copy all comments added to the review |
 | ⌥⌘D | Compare with the last commit, or the last read |
 | ⌥⌘C / ⌥⌘R | Copy path / show in Finder |
-| ⌥⌘↓ / ⌥⌘↑ | Next / previous change |
-| ⌘K / ⇧⌘K | Mark as read / mark all as read |
+| ⌥⌘↓ / ⌥⌘↑ | Next / previous change, going on to the next file |
+| ⌃⌘↓ / ⌃⌘↑ | Next / previous changed file |
+| ⌘K / ⇧⌘K | Mark as read and open the next changed file / mark all as read |
 | ⌘D | Show or hide changes in the code |
 | ⌥⌘S | Side by side |
+| ⌃⌘W | Ignore changes in spaces and tabs |
+| ⌥Z | Wrap long lines |
 | ⇧⌘M | Preview or source |
 | ⌥⌘B | Open the page in your browser |
 | ⌘T | Keep this tab open (or double-click it) |

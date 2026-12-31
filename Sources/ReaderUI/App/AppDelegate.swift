@@ -152,7 +152,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     @objc func copyTerminalSetup() {
         guard let script = Bundle.main.path(forResource: "lurk", ofType: nil), let reader else { return }
-        reader.copy("sudo ln -sf '" + script.replacingOccurrences(of: "'", with: "'\\''") + "' /usr/local/bin/lurk")
+        reader.copy("sudo mkdir -p /usr/local/bin && sudo ln -sf '" + script.replacingOccurrences(of: "'", with: "'\\''") + "' /usr/local/bin/lurk")
         reader.notify("Copied. Paste it into Terminal, then use: lurk .")
     }
 }

@@ -37,12 +37,21 @@ public final class Workspace {
     private let queue = DispatchQueue(label: "codelurk.workspace", qos: .userInitiated)
     private let store: String
     private var known: Set<String> = []
+    /// `known` by lower case names. Made when needed, and only good for one batch of events.
+    private var knownByLower: [String: String]?
     private var ignoreRules: [String: [IgnoreRule]] = [:]
     /// Git worktrees inside this folder, which agents like to make. They repeat every file, so they are left out like `node_modules`.
     private var worktrees: Set<String> = []
     /// Where git keeps this folder's state. Outside the folder itself for a worktree, or for part of a repository.
     private lazy var gitFolder = Git.folder(of: root)
-    private var readAt: [String: Double] = [:]
+    /// What files without a copy, such as secrets, looked like when they were last read.
+    private var stamps: [String: Stamp] = [:]
+    private struct Stamp: Hashable {
+        let size: off_t, seconds: Int, nanoseconds: Int
+        init(_ s: stat) { size = s.st_size; seconds = s.st_mtimespec.tv_sec; nanoseconds = s.st_mtimespec.tv_nsec }
+        /// Never equal to a real file.
+        static let unknown: Stamp = { var s = stat(); s.st_size = -1; return Stamp(s) }()
+    }
     /// Files that were moved are in here twice, as deleted and as new. `moves` says which belong together.
     private var changes: [String: Change] = [:]
     /// The old path for each new one.
@@ -162,7 +171,10 @@ public final class Workspace {
 
     public func baseline(_ rel: String, _ completion: @escaping (Baseline) -> Void) {
         queue.async { [self] in
-            if let d = FileManager.default.contents(atPath: copyPath(moves[rel] ?? rel)) { completion(.content(d)) }
+            var st = stat()
+            let copy = copyPath(moves[rel] ?? rel)
+            if lstat(copy, &st) == 0, st.st_size > Self.maxCompareSize { completion(.unavailable); return } // Too large to compare, so don't fill the memory with it.
+            if let d = FileManager.default.contents(atPath: copy) { completion(.content(d)) }
             else { completion(changes[rel]?.kind == .added ? .newFile : .unavailable) }
         }
     }
@@ -174,12 +186,13 @@ public final class Workspace {
             removeCopy(rel)
             if let shown {
                 known.insert(rel)
-                if !isSecret(rel) {
-                    makeParent(rel)
-                    FileManager.default.createFile(atPath: copyPath(rel), contents: shown, attributes: [.posixPermissions: 0o600])
+                if !isSecret(rel) { makeParent(rel) }
+                if isSecret(rel) || !FileManager.default.createFile(atPath: copyPath(rel), contents: shown, attributes: [.posixPermissions: 0o600]) {
+                    var st = stat()
+                    let path = root + "/" + rel
+                    stamps[rel] = lstat(path, &st) == 0 && FileManager.default.contents(atPath: path) == shown ? Stamp(st) : .unknown
                 }
             } else { known.remove(rel) }
-            readAt[rel] = Date().timeIntervalSince1970
             changes[rel] = nil
             evaluate(rel)
             publish([])
@@ -196,6 +209,7 @@ public final class Workspace {
         guard let old = moves[rel] else { return }
         removeCopy(old)
         known.remove(old)
+        stamps[old] = nil
         changes[old] = nil
         evaluate(old)
     }
@@ -211,7 +225,6 @@ public final class Workspace {
         removeCopy(rel)
         var st = stat()
         if lstat(root + "/" + rel, &st) == 0 { known.insert(rel); makeParent(rel); keepCopy(rel) } else { known.remove(rel) }
-        readAt[rel] = Date().timeIntervalSince1970
         changes[rel] = nil
     }
 
@@ -233,19 +246,19 @@ public final class Workspace {
     }
 
     private func keepCopy(_ rel: String) {
-        guard !isSecret(rel) else { return }
         let src = root + "/" + rel, dst = copyPath(rel)
         var st = stat()
-        guard lstat(src, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { return }
+        guard lstat(src, &st) == 0 else { return }
+        guard !isSecret(rel), st.st_mode & S_IFMT == S_IFREG else { stamps[rel] = Stamp(st); return }
         if clonefile(src, dst, UInt32(CLONE_NOFOLLOW)) != 0 {
             // Not APFS, or another volume: make real copies of small files, within a budget.
             guard st.st_size <= 2_000_000, copied + Int(st.st_size) <= Self.maxCopyBudget,
-                  copyfile(src, dst, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_STAT)) == 0 else { return }
+                  copyfile(src, dst, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_STAT)) == 0 else { stamps[rel] = Stamp(st); return }
             copied += Int(st.st_size)
         }
     }
 
-    private func removeCopy(_ rel: String) { try? FileManager.default.removeItem(atPath: copyPath(rel)) }
+    private func removeCopy(_ rel: String) { stamps[rel] = nil; try? FileManager.default.removeItem(atPath: copyPath(rel)) }
 
     /// Cloning a whole folder is one call and over ten times faster than cloning its files.
     /// Folders holding anything that must not be copied are cloned piece by piece instead.
@@ -427,6 +440,7 @@ public final class Workspace {
 
     private func handle(_ paths: [String], _ flags: [FSEventStreamEventFlags]) {
         let before = changes
+        knownByLower = nil
         var gitChanged = false
         var folders: Set<String> = [], toRescan: Set<String> = []
         let moved = kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagMustScanSubDirs
@@ -454,10 +468,11 @@ public final class Workspace {
             folders.insert(parent)
             if has(kFSEventStreamEventFlagItemIsDir) || has(kFSEventStreamEventFlagMustScanSubDirs) {
                 // A moved folder is a single event that says nothing about the files inside.
-                if has(moved), !isIgnoredFolder(rel, name: name) { toRescan.insert(rel) }
+                if has(moved), !isIgnoredFolder(rel, name: name) { toRescan.insert(rel); toRescan.insert(Self.spelling(rel, in: root)) }
             } else {
                 if name == ".gitignore" { ignoreRules[parent] = IgnoreRule.read(path) }
                 evaluate(rel)
+                if has(kFSEventStreamEventFlagItemRenamed), known.contains(rel) { let now = Self.spelling(rel, in: root); if now != rel { evaluate(now) } }
                 if rel == followedPath, followed == nil { watchFollowed(tries: 1) } // It came back.
             }
         }
@@ -497,17 +512,38 @@ public final class Workspace {
 
     /// Cheap check: a clone keeps the original's size and modification time.
     private func unchangedOnDisk(_ rel: String) -> Bool {
-        guard changes[rel] == nil else { return false }
+        guard changes[rel] == nil, known.contains(rel) else { return false }
         var a = stat(), b = stat()
         guard lstat(root + "/" + rel, &a) == 0, lstat(copyPath(rel), &b) == 0 else { return false }
-        return Self.sameStamp(a, b)
+        return Stamp(a) == Stamp(b)
     }
 
-    private struct Stamp: Hashable {
-        let size: off_t, seconds: Int, nanoseconds: Int
-        init(_ st: stat) { size = st.st_size; seconds = st.st_mtimespec.tv_sec; nanoseconds = st.st_mtimespec.tv_nsec }
+    /// How a path is written on disk, which may differ in capitals from how it was asked for.
+    private static func spelling(_ rel: String, in folder: String) -> String {
+        let fd = open(folder + "/" + rel, O_EVTONLY | O_NONBLOCK | O_SYMLINK)
+        if fd < 0 { return rel }
+        defer { close(fd) }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(fd, F_GETPATH, &buffer) == 0 else { return rel }
+        let found = String(String(cString: buffer).suffix(rel.count))
+        return found.lowercased() == rel.lowercased() ? found : rel // A file with two names may answer with the other one.
     }
-    private static func sameStamp(_ a: stat, _ b: stat) -> Bool { Stamp(a) == Stamp(b) }
+
+    /// A path not seen before may be one we know, with other capitals. Returns false if the path isn't written like this on disk.
+    private func learnSpelling(_ rel: String) -> Bool {
+        if Self.spelling(rel, in: root) != rel { return false }
+        var st = stat()
+        guard stamps[rel] != nil || lstat(copyPath(rel), &st) == 0 || isSecret(rel) else { return true } // Simply new.
+        if knownByLower == nil { knownByLower = Dictionary(known.map { ($0.lowercased(), $0) }, uniquingKeysWith: { a, _ in a }) }
+        if let old = knownByLower?[rel.lowercased()], known.contains(old), Self.spelling(old, in: root) != old {
+            known.remove(old)
+            known.insert(rel)
+            knownByLower?[rel.lowercased()] = rel
+            stamps[rel] = stamps.removeValue(forKey: old)
+            changes[old] = nil
+        }
+        return true
+    }
 
     private func evaluate(_ rel: String) {
         let path = root + "/" + rel
@@ -515,13 +551,20 @@ public final class Workspace {
         var kind: Change.Kind?
         if lstat(path, &st) == 0 {
             if st.st_mode & S_IFMT == S_IFDIR { return }
+            if !known.contains(rel) {
+                if !learnSpelling(rel) { changes[rel] = nil; return }
+                // Made while its folder was being copied, so it is in the copy but nobody has read it.
+                if !known.contains(rel) { removeCopy(rel) }
+            }
             var copy = stat()
             if lstat(copyPath(rel), &copy) == 0, copy.st_mode & S_IFMT == S_IFREG {
-                let same = copy.st_size == st.st_size && (Self.sameStamp(st, copy)
+                let same = copy.st_size == st.st_size && (Stamp(st) == Stamp(copy)
                     || (st.st_size <= Self.maxCompareSize && st.st_mode & S_IFMT == S_IFREG && FileManager.default.contentsEqual(atPath: path, andPath: copyPath(rel))))
                 if !same { kind = .modified }
+            } else if let stamp = stamps[rel] {
+                if stamp != Stamp(st) { kind = .modified }
             } else if known.contains(rel) || truncated {
-                if Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9 > readAt[rel] ?? openedAt { kind = .modified }
+                if Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9 > openedAt { kind = .modified }
             } else { kind = .added }
         } else if known.contains(rel) { kind = .deleted }
         if let kind {

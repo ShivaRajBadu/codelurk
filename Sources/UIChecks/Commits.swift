@@ -38,7 +38,7 @@ func checkCommits() {
     openAndWait("app.ts")
 
     pick("Since branch"); wait("everything since the branch started") { settled() && shown() == ["app.ts": "modified", "lib/new.ts": "modified < lib/old.ts", "gone.ts": "deleted", "page.html": "modified", "fresh.ts": "added"] }
-    check(reader.status.stringValue == "Modified  +3 −2  since main" && reader.markButton.isHidden, "the header says so: \(reader.status.stringValue)")
+    check(reader.status.stringValue.hasPrefix("Modified  +3 −2") && reader.status.stringValue.hasSuffix("since main") && reader.markButton.isHidden, "the header says so: \(reader.status.stringValue)")
     openAndWait("lib/new.ts"); check(reader.status.stringValue.hasPrefix("Moved from lib/old.ts  +1 −1") && text.rows.map(\.kind).filter { $0 != .same } == [.removed, .added], "a moved file is compared with the old one")
     list.showTab(1); shot("g1-branch"); shot("g1-branch-dark", dark: true)
 

@@ -83,10 +83,10 @@ func checkReading() {
     }
     clip.scroll(to: .zero)
     reader.previousChange(); check(landed(0), "previous change from the top")
-    reader.previousChange(); check(landed(2), "previous change wraps to the last")
-    reader.nextChange(); check(landed(0), "next change wraps to the first")
+    reader.previousChange(); check(landed(0) && reader.status.stringValue == "That was the first change", "and it says that was the first")
     reader.nextChange(); check(landed(1), "next change")
     reader.nextChange(); check(landed(2), "next change again")
+    reader.nextChange(); check(landed(2) && reader.status.stringValue == "That was the last change", "and it says that was the last")
     reader.previousChange(); check(landed(1), "previous change")
     clip.scroll(to: NSPoint(x: 0, y: text.y(ofRow: 750))); reader.nextChange(); check(landed(2), "next change continues from where you scrolled")
     clip.scroll(to: NSPoint(x: 0, y: text.y(ofRow: 612))); code.scroll.reflectScrolledClipView(clip)
@@ -105,7 +105,7 @@ func checkReading() {
 
     openAndWait("gone.txt"); check(text.rows.map(\.kind) == [.removed, .removed], "deleted file still readable"); shot("5-deleted")
     reader.markRead(); wait("deleted file marked read") { reader.changes["gone.txt"] == nil }
-    openAndWait("src/main.ts"); reader.markRead()
+    openAndWait("src/main.ts"); reader.markRead(); openAndWait("src/main.ts")
     wait("mark as read clears highlights") { reader.changes["src/main.ts"] == nil && !text.rows.contains { $0.kind != .same } }
     write("src/main.ts", edited + "// later\n")
     wait("only newer edits shown afterwards") { code.document.added == 1 && code.document.removed == 0 }

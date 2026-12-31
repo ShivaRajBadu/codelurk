@@ -85,7 +85,7 @@ extension ReaderWindow {
         for tab in tabs {
             guard let path = new(tab.path), let i = tabs.firstIndex(of: tab) else { continue }
             if tabs.contains(where: { $0.path == path }) { tabs.remove(at: i); continue }
-            tabs[i] = Tab(path: path, kept: tab.kept, line: tab.line)
+            tabs[i] = Tab(path: path, kept: tab.kept, line: tab.line, seen: tab.seen, wasLeft: tab.wasLeft)
             previewChoice[path] = previewChoice[tab.path]
         }
         if let current, let path = new(current) { open(path, position: .keep, remember: false) }
@@ -184,6 +184,7 @@ extension ReaderWindow {
         let split = !doc.oldRows.isEmpty && doc.preview == nil
         if split, oldCode == nil, let parent = code.superview {
             let v = CodeView()
+            v.showsMarks = false
             v.gutter.numbersRemoved = true
             v.textView.setAccessibilityLabel("Earlier version")
             v.textView.onNameClick = code.textView.onNameClick
@@ -219,11 +220,13 @@ extension ReaderWindow {
     }
 
     @objc func toggleSideBySide() { Settings.sideBySide.value.toggle() }
+    @objc func toggleSpaces() { Settings.ignoreSpaces.value.toggle() }
 
     func validateCompare(_ item: NSMenuItem) -> Bool? {
         switch item.action {
         case #selector(toggleCompare): item.state = wanted == .lastCommit ? .on : .off; return workspace != nil
         case #selector(showComparisons): return workspace != nil
+        case #selector(toggleSpaces): item.state = Settings.ignoreSpaces.value ? .on : .off; return true
         case #selector(toggleSideBySide): item.state = sideBySide ? .on : .off; return true
         default: return nil
         }

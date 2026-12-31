@@ -12,8 +12,11 @@ struct DocumentRequest {
     var later: FileContents?
     var showChanges = true
     var sideBySide = false
+    var ignoreSpaces = false
     /// The size of ordinary text in a preview. Nil shows the source.
     var previewSize: CGFloat?
+    /// The contents on screen now, if the same file is loaded again.
+    var shown: Data?
 }
 
 /// Everything needed to display one file. Built off the main thread.
@@ -32,7 +35,14 @@ struct Document {
     var isProse = false
     var added = 0
     var removed = 0
+    /// Lines that differ from the earlier version only in spaces, and are shown as unchanged.
+    var hiddenChanges = 0
+    /// The last row only says how many more there are.
+    var isCut = false
     var marking = Marking.fromDisk
+    /// Where each line of the text that was on screen is now. Empty if none has moved.
+    var moved: [Int32] = []
+    func newLine(of line: Int32) -> Int32 { moved.isEmpty ? line : moved[min(Int(line), moved.count - 1)] }
 
     static let maxOpenSize = 20_000_000
     static let maxHighlightUnits = 1_500_000
@@ -90,15 +100,21 @@ struct Document {
             if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
             return doc
         }
+        if let shown = request.shown, shown != data, let before = SourceText(data: shown), before.units.count + new.units.count <= 2 * maxHighlightUnits {
+            var next: Int32 = 0
+            for r in LineDiff.rows(old: before, new: new) { if r.kind != .added { doc.moved.append(next) }; if r.kind != .removed { next += 1 } }
+        }
         var words = WordDiff.Marks()
         if request.showChanges, let old {
-            doc.rows = LineDiff.rows(old: old, new: new)
+            doc.rows = LineDiff.rows(old: old, new: new, ignoringSpaces: request.ignoreSpaces)
+            if request.ignoreSpaces { doc.hiddenChanges = LineDiff.differences(doc.rows, old: old, new: new) }
             let blocks = LineDiff.blocks(doc.rows)
             for b in blocks { doc.added += b.new.count; doc.removed += b.old.count }
             words = WordDiff.marks(blocks, old: old, new: new)
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
         let rest = max(0, doc.rows.count - maxRows)
         doc.rows.removeLast(rest)
+        doc.isCut = rest > 0
         if request.sideBySide, doc.added + doc.removed > 0, let old {
             let sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
             var left = Document()

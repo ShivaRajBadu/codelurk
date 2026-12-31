@@ -80,6 +80,7 @@ extension ReaderWindow {
             DispatchQueue.main.async {
                 guard let self, job === self.lineJob else { return }
                 self.lineJob = nil
+                self.notice = nil
                 self.updateHeader()
                 use(answer)
             }

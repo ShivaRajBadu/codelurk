@@ -376,6 +376,7 @@ let quiet = latest; write("new.txt", "unseen\n"); RunLoop.main.run(until: Date()
 check(latest == quiet, "closed file is no longer watched")
 alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
+checkWatching()
 
 print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

@@ -20,6 +20,12 @@ enum MainMenu {
         i.tag = tag
         return i
     }
+    private static func hidden(_ title: String, _ action: Selector, _ key: String) -> NSMenuItem {
+        let i = item(title, action, key)
+        i.isHidden = true
+        i.allowsKeyEquivalentWhenHidden = true
+        return i
+    }
     private static func find(_ title: String, _ action: NSFindPanelAction, _ key: String, _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
         item(title, #selector(ReaderWindow.findInFile(_:)), key, modifiers, tag: Int(action.rawValue))
     }
@@ -60,7 +66,12 @@ enum MainMenu {
     }
 
     private static var edit: [NSMenuItem] { [
+        item("Undo", Selector(("undo:")), "z"),
+        item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+        line,
+        item("Cut", #selector(NSText.cut(_:)), "x"),
         item("Copy", #selector(NSText.copy(_:)), "c"),
+        item("Paste", #selector(NSText.paste(_:)), "v"),
         item("Select All", #selector(NSText.selectAll(_:)), "a"),
         line,
         find("Find in File…", .showFindPanel, "f"),
@@ -80,6 +91,7 @@ enum MainMenu {
         line,
         item("Wrap Lines", #selector(ReaderWindow.toggleWrapping), "z", .option),
         item("Bigger Text", #selector(ReaderWindow.biggerText), "+"),
+        hidden("Bigger Text", #selector(ReaderWindow.biggerText), "="), // The same key without Shift.
         item("Smaller Text", #selector(ReaderWindow.smallerText), "-"),
         item("Default Text Size", #selector(ReaderWindow.defaultText), "0"),
         line,
@@ -107,6 +119,8 @@ enum MainMenu {
     private static var changes: [NSMenuItem] { [
         item("Next Change", #selector(ReaderWindow.nextChange), down, [.command, .option]),
         item("Previous Change", #selector(ReaderWindow.previousChange), up, [.command, .option]),
+        item("Next Changed File", #selector(ReaderWindow.nextChangedFile), down, [.command, .control]),
+        item("Previous Changed File", #selector(ReaderWindow.previousChangedFile), up, [.command, .control]),
         line,
         item("Mark as Read", #selector(ReaderWindow.markRead), "k"),
         item("Mark All as Read", #selector(ReaderWindow.markAllRead), "k", [.command, .shift]),
@@ -115,6 +129,7 @@ enum MainMenu {
         item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]),
         item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"),
         item("Side by Side", #selector(ReaderWindow.toggleSideBySide), "s", [.command, .option]),
+        item("Ignore Whitespace", #selector(ReaderWindow.toggleSpaces), "w", [.command, .control]),
         line,
         item("Follow Live Edits", #selector(ReaderWindow.toggleFollow), "l"),
     ] }

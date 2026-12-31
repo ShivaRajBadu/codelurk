@@ -16,6 +16,11 @@ final class CodeView: NSView {
     private(set) lazy var findBar = FindBar(textView)
     private var barHeight: NSLayoutConstraint!
     private let barPlace = NSView()
+    /// Where the changes are in the whole file.
+    let marks = MarkStrip()
+    private var marksWidth: NSLayoutConstraint!
+    /// Off for the earlier version, which scrolls along with the current one.
+    var showsMarks = true
 
     override init(frame: NSRect) {
         fontSize = Settings.textSize
@@ -40,14 +45,18 @@ final class CodeView: NSView {
             imageView.setContentHuggingPriority(.init(1), for: p)
         }
         barHeight = barPlace.heightAnchor.constraint(equalToConstant: 0)
-        for v in [barPlace, gutter, scroll, message, imageView] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
+        for v in [barPlace, gutter, scroll, marks, message, imageView] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         messageCenter = message.centerYAnchor.constraint(equalTo: centerYAnchor)
         messageBottom = message.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16)
+        marksWidth = marks.widthAnchor.constraint(equalToConstant: 0)
+        marks.textView = textView
+        marks.onClick = { [weak self] in self?.go(toMark: $0, y: $1) }
         gutterWidth = gutter.widthAnchor.constraint(equalToConstant: 44)
         NSLayoutConstraint.activate([
             barPlace.topAnchor.constraint(equalTo: topAnchor), barPlace.leadingAnchor.constraint(equalTo: leadingAnchor), barPlace.trailingAnchor.constraint(equalTo: trailingAnchor), barHeight,
             gutter.leadingAnchor.constraint(equalTo: leadingAnchor), gutter.topAnchor.constraint(equalTo: barPlace.bottomAnchor), gutter.bottomAnchor.constraint(equalTo: bottomAnchor), gutterWidth,
-            scroll.leadingAnchor.constraint(equalTo: gutter.trailingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.leadingAnchor.constraint(equalTo: gutter.trailingAnchor), scroll.trailingAnchor.constraint(equalTo: marks.leadingAnchor),
+            marks.trailingAnchor.constraint(equalTo: trailingAnchor), marks.topAnchor.constraint(equalTo: scroll.topAnchor), marks.bottomAnchor.constraint(equalTo: scroll.bottomAnchor), marksWidth,
             scroll.topAnchor.constraint(equalTo: barPlace.bottomAnchor), scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             message.centerXAnchor.constraint(equalTo: centerXAnchor), messageCenter,
             imageView.topAnchor.constraint(equalTo: topAnchor, constant: 20), imageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20), imageView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
@@ -63,7 +72,7 @@ final class CodeView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     var onScroll: (() -> Void)?
-    @objc private func scrolled() { textView.fit(); gutter.needsDisplay = true; onScroll?() }
+    @objc private func scrolled() { textView.fit(); gutter.needsDisplay = true; marks.update(); onScroll?() }
 
     /// Moves to the same height as another view, for reading two versions side by side.
     func match(scrollOf other: CodeView) {
@@ -80,7 +89,7 @@ final class CodeView: NSView {
 
     /// Text wraps from the start, code only when asked to.
     static func wrapping(_ doc: Document) -> Setting<Bool> { doc.isProse ? Settings.wrapText : Settings.wrapCode }
-    func updateWrapping() { textView.wraps = Self.wrapping(document).value }
+    func updateWrapping() { textView.wraps = Self.wrapping(document).value; marks.update() }
 
     /// Takes the text size from the settings.
     func updateFontSize() {
@@ -105,32 +114,48 @@ final class CodeView: NSView {
         barHeight.constant = 0
         scroll.isHidden = true
         gutter.isHidden = true
+        marks.isHidden = true
     }
 
-    enum Position { case top, firstChange, keep, match(line: Int32, text: String), restore(line: Int32) }
+    enum Position { case top, firstChange, lastChange, keep, match(line: Int32, text: String), restore(line: Int32) }
 
     func show(_ doc: Document, position: Position) {
         if let m = doc.message { show(message: m, image: doc.image); document = doc; return }
         show(image: nil)
+        let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true && !isFinding
         if case .keep = position { show(preview: doc.preview, isSameFile: true) } else { show(preview: doc.preview, isSameFile: false) }
         var anchor: (line: Int32, offset: CGFloat)?
-        if case .keep = position { anchor = topAnchorLine() }
+        var selection: (from: Spot, to: Spot, isJump: Bool)?
+        if case .keep = position {
+            anchor = topAnchorLine().map { (doc.newLine(of: $0.line), $0.offset) }
+            let s = textView.selectedRange()
+            if textView.showsCursorLine, let from = spot(at: s.location, doc), let to = spot(at: NSMaxRange(s), doc) { selection = (from, to, selectedRow != nil) }
+        }
         let x = scroll.contentView.bounds.minX
         document = doc
         message.isHidden = !doc.rows.isEmpty || preview != nil
-        message.stringValue = "This file is empty."
-        scroll.isHidden = doc.rows.isEmpty
-        gutter.isHidden = doc.rows.isEmpty
+        message.stringValue = message.isHidden ? "" : "This file is empty."
+        // Under a preview the source is hidden, or the keyboard and VoiceOver would still reach it.
+        scroll.isHidden = doc.rows.isEmpty || preview != nil
+        gutter.isHidden = scroll.isHidden
         selectedRow = nil
         textView.isProse = doc.isProse
         textView.show(doc.rows, doc.text)
+        marks.marks = showsMarks ? changeMarks(doc) : []
+        marks.isHidden = scroll.isHidden || marks.marks.isEmpty
+        marksWidth.constant = marks.isHidden ? 0 : MarkStrip.width
         updateWrapping()
         let digits = CGFloat(max(3, String(doc.rows.count).count))
         gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + 24
         layoutSubtreeIfNeeded()
         switch position {
         case .top: scroll(toRow: 0, offset: 0)
-        case .firstChange: scroll(toRow: hunks.first ?? 0, offset: hunks.isEmpty ? 0 : scroll.contentView.bounds.height / 4)
+        case .firstChange, .lastChange:
+            let all = hunks
+            var row = all.first
+            if case .lastChange = position { row = all.last }
+            scroll(toRow: row ?? 0, offset: row == nil ? 0 : scroll.contentView.bounds.height / 4)
+            selectedRow = row // Next Change goes on from here.
         case .match(let line, let query):
             // The file may have been edited since the search, so the line can be gone.
             guard let row = textView.row(ofLine: line) ?? doc.rows.indices.last else { break }
@@ -141,9 +166,33 @@ final class CodeView: NSView {
         case .keep:
             if let anchor, let row = textView.row(ofLine: anchor.line) { scroll(toRow: row, offset: anchor.offset, x: x) }
         }
+        if let selection, let from = index(of: selection.from), let to = index(of: selection.to) {
+            textView.setSelectedRange(NSRange(location: min(from, to), length: abs(to - from)))
+            if selection.isJump { selectedRow = textView.row(at: from) }
+        }
+        if hadFocus { window?.makeFirstResponder(preview.flatMap(Self.focusable) ?? (scroll.isHidden ? nil : textView)) }
         gutter.needsDisplay = true
         // The same search goes on in the new text.
         if isFinding { findBar.search(jump: false) }
+    }
+
+    /// A place in the text that can be found again after an edit.
+    private struct Spot { let kind: Row.Kind, line: Int32, column: Int }
+    private func spot(at index: Int, _ new: Document) -> Spot? {
+        guard !textView.rows.isEmpty else { return nil }
+        let i = textView.row(at: index), row = textView.rows[i]
+        return row.kind == .filler ? nil : Spot(kind: row.isCurrent ? .same : .removed, line: row.isCurrent ? new.newLine(of: row.line) : row.line, column: index - textView.characters(ofRow: i).location)
+    }
+    private func index(of s: Spot) -> Int? {
+        guard let i = s.kind == .same ? textView.row(ofLine: s.line) : textView.rows.firstIndex(where: { $0.kind == .removed && $0.line == s.line }) else { return nil }
+        let r = textView.characters(ofRow: i)
+        return r.location + min(s.column, r.length)
+    }
+    /// The part of a preview that takes the keyboard.
+    private static func focusable(_ v: NSView) -> NSView? {
+        if v.acceptsFirstResponder, !(v is NSScrollView) { return v }
+        for s in v.subviews { if let found = focusable(s) { return found } }
+        return nil
     }
 
     /// The first current line on screen, so lines added above it don't move what you are reading.
@@ -166,13 +215,23 @@ final class CodeView: NSView {
     var topLine: Int32 { topAnchorLine()?.line ?? 0 }
 
     /// The selected lines, or the line with the cursor, as they are numbered in the current file.
-    func selectedLines() -> (first: Int, last: Int, code: String, removed: Bool)? {
+    /// The earlier version, beside the current one, gives the rows of that one: both have equally many.
+    func selectedLines(beside right: [Row]? = nil) -> (first: Int, last: Int, code: String, removed: Bool)? {
         let rows = textView.rows, range = textView.selectedRange()
         guard !rows.isEmpty, document.message == nil else { return nil }
-        let a = textView.row(at: range.location)
+        // Without a cursor, what counts is the first line on screen.
+        let visible = textView.rowRange(in: scroll.contentView.bounds)
+        let a = textView.showsCursorLine ? textView.row(at: range.location) : visible.first { rows[$0].isCurrent } ?? visible.lowerBound
         // Dragging to the start of the next line doesn't include that line.
         let b = range.length == 0 ? a : textView.row(at: NSMaxRange(range) - 1)
         func code(_ some: [Int]) -> String { some.map { textView.substring(textView.characters(ofRow: $0)) }.joined(separator: "\n") }
+        if let other = right {
+            guard other.count == rows.count else { return nil }
+            let some = (a...b).filter { rows[$0].kind != .filler }
+            if let first = some.first, let last = some.last, some.allSatisfy({ rows[$0].kind == .same }) { return (Int(other[first].line) + 1, Int(other[last].line) + 1, code(some), false) }
+            let near = other[...a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
+            return some.isEmpty ? nil : (near, near, code(some), true)
+        }
         let current = (a...b).filter { rows[$0].isCurrent }
         if let first = current.first, let last = current.last { return (Int(rows[first].line) + 1, Int(rows[last].line) + 1, code(current), false) }
         let near = rows[..<a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
@@ -194,16 +253,34 @@ final class CodeView: NSView {
         return rows.indices.filter { rows[$0].kind != .same && ($0 == 0 || rows[$0 - 1].kind == .same) }
     }
 
-    func jumpToChange(forward: Bool) {
-        let all = hunks
-        guard !all.isEmpty else { NSSound.beep(); return }
-        let quarter = scroll.contentView.bounds.height / 4
+    /// Goes to the next or previous change. Returns false if there are no more in this file.
+    func jumpToChange(forward: Bool) -> Bool {
+        if scroll.isHidden { return false }
+        let all = hunks, quarter = scroll.contentView.bounds.height / 4
         // After scrolling away by hand, continue from what is on screen instead of the last jump.
         let caret = selectedRow.flatMap { textView.rowRange(in: scroll.contentView.bounds).contains($0) ? $0 : nil }
         let here = caret ?? textView.row(atY: scroll.contentView.bounds.minY + quarter)
-        let target = forward ? all.first { $0 > here } ?? all[0] : all.last { $0 < here } ?? all[all.count - 1]
+        guard let target = forward ? all.first(where: { $0 > here }) : all.last(where: { $0 < here }) else { return false }
         scroll(toRow: target, offset: quarter)
         selectRow(target)
+        return true
+    }
+
+    private func changeMarks(_ doc: Document) -> [MarkStrip.Mark] {
+        let rows = doc.isCut ? doc.rows.dropLast() : doc.rows[...]
+        var out: [MarkStrip.Mark] = []
+        for (i, r) in rows.enumerated() where r.kind != .same {
+            // Beside the earlier version, an empty row stands for a removed line.
+            let kind: MarkStrip.Kind = r.kind == .added ? .added : .removed
+            if let last = out.last, last.kind == kind, last.rows.upperBound == i { out[out.count - 1].rows = last.rows.lowerBound..<i + 1 } else { out.append(.init(rows: i..<i + 1, kind: kind)) }
+        }
+        return out
+    }
+    private func go(toMark row: Int?, y: CGFloat) {
+        if let row { scroll(toRow: row, offset: scroll.contentView.bounds.height / 4); selectRow(row); return }
+        let clip = scroll.contentView
+        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: clip.bounds.minX, y: y - clip.bounds.height / 2), size: clip.bounds.size)).origin)
+        scroll.reflectScrolledClipView(clip)
     }
 
     /// Finds text in what is on screen. Returns whether that is possible.

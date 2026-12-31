@@ -78,12 +78,14 @@ final class CodeTextView: NSView {
     private var widest: CGFloat = 0
 
     func setFont(_ font: NSFont) {
-        self.font = font
-        lineHeight = (font.pointSize * 1.5).rounded()
-        baseline = ((lineHeight - font.ascender + font.descender) / 2 + font.ascender).rounded()
-        column = ("0" as NSString).size(withAttributes: [.font: font]).width
-        styles = nil
-        layOut()
+        keepingPlace {
+            self.font = font
+            lineHeight = (font.pointSize * 1.5).rounded()
+            baseline = ((lineHeight - font.ascender + font.descender) / 2 + font.ascender).rounded()
+            column = ("0" as NSString).size(withAttributes: [.font: font]).width
+            styles = nil
+            layOut()
+        }
     }
 
     private var room: NSSize { enclosingScrollView?.contentView.bounds.size ?? .zero }
@@ -150,6 +152,7 @@ final class CodeTextView: NSView {
     // MARK: Rows
 
     func y(ofRow row: Int) -> CGFloat { Self.margin.height + CGFloat(tops.map { Int($0[row]) } ?? row) * lineHeight }
+    var textHeight: CGFloat { rows.isEmpty ? 0 : y(ofRow: rows.count) + Self.margin.height }
     func height(ofRow row: Int) -> CGFloat { y(ofRow: row + 1) - y(ofRow: row) }
     /// The row at a height, or the nearest one.
     func row(atY y: CGFloat) -> Int {
