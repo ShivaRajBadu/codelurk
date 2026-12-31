@@ -63,6 +63,7 @@ check(valid((0..<5000).map { "a\($0)" }, (0..<5000).map { "b\($0)" }), "huge rew
 let scattered = (0..<9000).map { String($0 % 3 == 0 ? $0 : $0 % 7) }
 check(valid(scattered, scattered.enumerated().map { $0 % 4 == 1 ? "new \($0)" : $1 }) && valid(scattered, Array(scattered.reversed())), "more changes than are looked at in one go")
 checkChanges()
+checkMarkdownText()
 
 // Long lines
 func wrapped(_ t: String, _ columns: Int, prose: Bool = false) -> [String] {
@@ -379,6 +380,7 @@ alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
 checkWatching()
 checkLanguages()
+checkPartialRead()
 
 print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

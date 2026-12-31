@@ -41,6 +41,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     /// Opened as soon as the comparison is ready.
     var fileToOpen: (path: String, position: CodeView.Position)?
     let gitChanges = GitQuestion(), gitPlace = GitQuestion()
+    let lineCounter = LineCounter()
     var isCheckingGit: Bool { gitChanges.isWaiting }
     /// The branch, and what it can be compared with. Nil without a repository.
     var place: Git.Place?
@@ -149,6 +150,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         sidebar.onOpen = { [weak self] in self?.open($0) }
         sidebar.onKeep = { [weak self] in self?.keep($0) }
         sidebar.onCompare = { [weak self] in self?.chooseComparison($0) }
+        sidebar.onCount = { [weak self] in self?.countLines($0) }
         sidebar.search.onOpen = { [weak self] m, query in self?.openOnDisk(m.path, line: m.line, text: query) }
         sidebar.search.provider = { [weak self] use in
             guard let ws = self?.workspace else { return }
@@ -170,7 +172,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             code.updateFontSize()
             oldCode?.updateFontSize()
             reload()
-        case Settings.sideBySide.key, Settings.ignoreSpaces.key: reload()
+        case Settings.ignoreSpaces.key: forgetCounts(); reload()
+        case Settings.sideBySide.key: reload()
         case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
         default: break
         }
@@ -262,12 +265,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         if case .match = position { previewChoice[rel] = false }
         showInTab(rel)
         // A live edit that lands mid-load must not lose the place this load was heading for.
-        if case .keep = position {} else if remember, let current {
-            let here = Place(path: current, line: code.topLine)
-            if back.last?.path != here.path || back.last?.line != here.line { back.append(here) }
-            if back.count > 200 { back.removeFirst() }
-            forward = []
-        }
+        if case .keep = position {} else if remember { rememberPlace() }
         if case .keep = position, isLoading, rel == current, let loadingPosition { position = loadingPosition }
         loadingPosition = position
         if !isSame { notice = nil }
@@ -286,11 +284,15 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         request.ignoreSpaces = Settings.ignoreSpaces.value
         if isSame, case .content(let d) = code.document.marking { request.shown = d }
         request.previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
+        request.previewWidth = code.bounds.width - (NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)
         versions(rel) { [weak self] earlier, later in
             request.earlier = earlier
             request.later = later
             DispatchQueue.global(qos: .userInitiated).async {
                 let doc = Document.load(request)
+                // A link to a heading of a file that opens as source.
+                var target = target
+                if case .part(let name) = target, doc.preview == nil, let line = Self.line(ofPart: name, in: doc) { target = .match(line: line, text: "") }
                 DispatchQueue.main.async {
                     // A newer request replaces this one, so fast clicking never shows the wrong file.
                     guard let self, id == self.generation else { return }
@@ -306,8 +308,23 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         updateHeader()
     }
 
+    /// Notes where the reader is, for going back.
+    func rememberPlace() {
+        guard let current else { return }
+        let here = Place(path: current, line: code.topLine)
+        if back.last?.path != here.path || back.last?.line != here.line { back.append(here) }
+        if back.count > 200 { back.removeFirst() }
+        forward = []
+    }
+
+    private static func line(ofPart name: String, in doc: Document) -> Int32? {
+        guard case .content(let data) = doc.marking, doc.isProse, let text = SourceText(data: data), text.units.count <= Document.maxHighlightUnits else { return nil }
+        var names = HeadingNames()
+        return Symbol.list(text, Language.forFile("x.md")!).first { names.name(for: $0.name) == name.lowercased() }?.line
+    }
+
     /// The version a file is compared with, and the one to show if that isn't the file on disk. On any queue. Nothing for a file without changes.
-    private func versions(_ rel: String, _ done: @escaping (_ earlier: Workspace.Baseline?, _ later: FileContents?) -> Void) {
+    func versions(_ rel: String, _ done: @escaping (_ earlier: Workspace.Baseline?, _ later: FileContents?) -> Void) {
         guard let workspace, let change = changes[rel] else { done(nil, nil); return } // Opens at once, even while a big folder is being indexed.
         var st = stat()
         if !isOneCommit, stat(workspace.root + "/" + rel, &st) == 0, st.st_size > Document.maxOpenSize { done(nil, nil); return } // Won't be shown anyway.
@@ -427,6 +444,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         for answer in [validateCompare, validateHistory, validateSteps, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
         switch item.action {
         case #selector(markRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
+        case #selector(markChangeRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
         case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true
         case #selector(toggleFollow): item.state = follow ? .on : .off; return workspace != nil

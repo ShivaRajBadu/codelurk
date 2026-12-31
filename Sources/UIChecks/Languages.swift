@@ -76,6 +76,14 @@ func checkLanguages() {
     let rows = (0..<reader.quickOpen.table.numberOfRows).compactMap { (reader.quickOpen.table.view(atColumn: 0, row: $0, makeIfNecessary: true) as? LabelCell)?.textField?.stringValue }
     check(rows.contains { $0.hasPrefix("odd⇄txt.swift") } && !rows.contains { $0.contains("\u{202E}") }, "nor in the list of files"); reader.quickOpen.close()
 
+    // The lines of headings are the same in the source and on the formatted page, so links find them in both.
+    write("heads.md", "---\ntitle: no\n---\n# One\n\nTwo\n===\n\n## Same\n\n```sh\n# not one\n```\n\n## Same\n\nThree `x`\n---\n\n- item\n\n### Last **bold** ###\n")
+    openAndWait("heads.md"); if !code.isPreviewing { reader.togglePreview(); wait(nil) { !reader.isLoading } }
+    let source = SourceText(try! String(contentsOfFile: dir + "/heads.md", encoding: .utf8)), inSource = Symbol.list(source, Language.forFile("heads.md")!)
+    var a = HeadingNames(), b = HeadingNames()
+    let page = (code.preview?.headings ?? []).map { "\(a.name(for: $0.title)) \($0.line)" }, symbols = inSource.map { "\(b.name(for: $0.name)) \($0.line)" }
+    check(page.count == 6 && page == symbols, "headings have the same names and lines in the source and on the page \(page) \(symbols)")
+
     // Definitions
     openAndWait("use.ts"); reader.goToDefinition(of: "save")
     wait("a definition inside a Vue file is found from TypeScript") { reader.current == "Panel.vue" && !reader.isLoading && code.selectedLines()?.first == 6 }

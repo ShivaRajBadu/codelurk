@@ -1,10 +1,11 @@
 # CodeLurk
 
 A small, fast, read-only code viewer for Mac, for reading and checking code that AI agents write.
-Native Swift and AppKit, with no third-party packages.
+Native Swift and AppKit. The only third-party part is the Mermaid script that draws diagrams.
 
 - Folder tree with syntax highlighting
-- Live view of changes: edited files are marked in the tree and listed under Changes, newest first
+- Live view of changes: edited files are marked in the tree and listed under Changes, newest first, with how many
+  lines changed. Lock files and other generated files come last, in a group of their own
 - Shows exactly what changed since you last read a file, with or without git
 - Compare with your last commit, the start of the branch, what isn't pushed yet or any commit, or look at one commit alone
 - See a file's history and who changed a line, including which AI agent helped, and copy a web link to the lines
@@ -13,7 +14,7 @@ Native Swift and AppKit, with no third-party packages.
 - Comment on lines and copy the comment, with file and line numbers, for your coding agent
 - Changes shown inline or side by side, with the changed words marked and all places shown beside the scroll bar
 - Tabs
-- Previews: Markdown, HTML, SVG, PDF, CSV and TSV tables, and images
+- Previews: Markdown, Mermaid diagrams, HTML, SVG, PDF, CSV and TSV tables, and images
 - Go to definition, find uses, symbols in a file, back and forward
 - Find a file by name, or search text across all files
 
@@ -57,6 +58,7 @@ Choose CodeLurk > Set Up Terminal Command. It copies one line to paste into Term
 | ⌥⌘↓ / ⌥⌘↑ | Next / previous change, going on to the next file |
 | ⌃⌘↓ / ⌃⌘↑ | Next / previous changed file |
 | ⌘K / ⇧⌘K | Mark as read and open the next changed file / mark all as read |
+| ⌥⌘K | Mark only the change at the cursor as read |
 | ⌘D | Show or hide changes in the code |
 | ⌥⌘S | Side by side |
 | ⌃⌘W | Ignore changes in spaces and tabs |
@@ -76,6 +78,10 @@ opens as source.
 
 - Previews can't use the network, so opening a file never sends anything out. Pages that load fonts, styles or scripts
   from a CDN will look incomplete: press ⌥⌘B to open them in your browser.
+- Markdown looks as it does on GitHub: task lists, notes, footnotes, tables, links to headings, and front matter as a small
+  table. ⌘E comments on the formatted page too, and names the lines of the source.
+- Mermaid diagrams show in Markdown and in `.mmd` and `.mermaid` files. They are drawn on your Mac by Mermaid, which is part
+  of the app. Click a diagram or picture to zoom with +, − and 0; Escape goes back.
 - HTML pages can use other files in the opened folder, except files that usually hold secrets, such as `.env`.
 - Scripts in HTML pages run on macOS 14 and later. On macOS 13 pages are shown without them.
 - Only finished pages can be previewed. React, Vue or template files need their own dev server.

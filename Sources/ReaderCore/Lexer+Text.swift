@@ -31,8 +31,17 @@ extension Lexer {
             var p = a
             if [45, 42, 43].contains(s[a]), at(a + 1) == 32, a + 1 < e { mark(a, a + 1, .keyword); p = a + 1 }
             else if s[a] &- 48 < 10 { while p < e, s[p] &- 48 < 10 { p += 1 }; if at(p) == 46 || at(p) == 41, at(p + 1) == 32 { p += 1; mark(a, p, .keyword) } else { p = a } }
-            inline(p, e)
+            if p == a, isUnderline(next) { mark(a, e, .heading); add(a, e, "heading", title: string(a, e), level: s[next] == 61 ? 1 : 2) }
+            else { inline(p, e) }
         }
+    }
+    /// Whether a line of "=" or "-" makes the line above it a heading.
+    private func isUnderline(_ from: Int) -> Bool {
+        let sign = at(from)
+        guard sign == 61 || sign == 45, from > i - 1, from < end else { return false }
+        var k = from
+        while at(k) == sign { k += 1 }
+        return k - from > 1 && (skipSpaces(k) == end || at(skipSpaces(k)) == 10)
     }
 
     /// How many signs open a block of code here. "```npm install```" on one line isn't one.

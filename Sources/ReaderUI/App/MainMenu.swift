@@ -123,6 +123,7 @@ enum MainMenu {
         item("Previous Changed File", #selector(ReaderWindow.previousChangedFile), up, [.command, .control]),
         line,
         item("Mark as Read", #selector(ReaderWindow.markRead), "k"),
+        item("Mark This Change as Read", #selector(ReaderWindow.markChangeRead), "k", [.command, .option]),
         item("Mark All as Read", #selector(ReaderWindow.markAllRead), "k", [.command, .shift]),
         line,
         item("Compare With…", #selector(ReaderWindow.showComparisons), "d", [.command, .shift]),
@@ -146,5 +147,7 @@ enum MainMenu {
         item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
     ] }
 
-    private static var help: [NSMenuItem] { [] }
+    private static var help: [NSMenuItem] { [
+        item("Acknowledgements", #selector(AppDelegate.showAcknowledgements)),
+    ] }
 }

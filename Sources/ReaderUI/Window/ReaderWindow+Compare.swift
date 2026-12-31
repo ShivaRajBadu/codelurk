@@ -70,6 +70,7 @@ extension ReaderWindow {
         let isOther = other != comparison
         comparison = other
         changes = new
+        if isOther { forgetCounts() }
         sidebar.update(changes: new, folders: [])
         followMoves()
         if let file = fileToOpen { fileToOpen = nil; open(file.path, position: file.position); return }

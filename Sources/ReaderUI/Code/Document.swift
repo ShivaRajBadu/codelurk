@@ -15,6 +15,8 @@ struct DocumentRequest {
     var ignoreSpaces = false
     /// The size of ordinary text in a preview. Nil shows the source.
     var previewSize: CGFloat?
+    /// The width there is for a preview.
+    var previewWidth: CGFloat = 800
     /// The contents on screen now, if the same file is loaded again.
     var shown: Data?
 }
@@ -94,7 +96,7 @@ struct Document {
         }
         let text = SourceText(data: data)
         if let previewSize = request.previewSize, !data.isEmpty {
-            doc.preview = PreviewType.load(PreviewInput(root: request.root, rel: request.rel, data: data, text: text, size: previewSize))
+            doc.preview = PreviewType.load(PreviewInput(root: request.root, rel: request.rel, data: data, text: text, size: previewSize, width: request.previewWidth))
         }
         guard let new = text else {
             if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }

@@ -92,6 +92,9 @@ private func checkTrickyColours() {
 }
 
 private func checkSymbols() {
+    let titles = "typescript javascript python rust shell bash console ruby golang kotlin csharp c++ objc swift go java sql yaml json html css".split(separator: " ").filter { Language.named(String($0)) == nil }
+    check(titles.isEmpty, "blocks of code in Markdown are known by their usual names \(titles)")
+    same(extents("Title\n=====\ntext\n\nSub `x`\n---\n\n---\n- item\n---\n## Sub ##\n", "a.md"), "heading Title 1-11 | heading Sub `x` 5-10 | heading Sub 11-11", "underlined headings in Markdown")
     same(extents("import os\nclass A:\n    pass\n", "a.py") + extents("import a.b\nclass A {\n}\n", "a.kt") + extents("import UIKit\nclass A {\n}\n", "a.swift"), "class A 2-3class A 2-3class A 2-3", "the first class after the imports")
     same(extents("import { type User, x } from 'y'\nconst total = items.reduce((a, b) => a + b, 0)\n", "a.ts"), "constant total 2-2", "imports aren’t definitions, and a result isn’t a function")
     same(extents("registerRoutes(app)\ntry {\n  go()\n} catch {}\n", "a.js"), "", "a call before a block isn’t a definition")

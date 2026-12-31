@@ -202,7 +202,7 @@ extension Language {
     }
 
     /// Looks up what a block of code in Markdown says it is.
-    static func named(_ title: String) -> Language? {
+    public static func named(_ title: String) -> Language? {
         let title = title.lowercased()
         return index.byTitle[title] ?? index.byEnding[title] ?? index.byName[title]
     }

@@ -6,7 +6,7 @@ swift build -c release --product CodeLurk
 app="dist/CodeLurk.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp Resources/AppIcon.icns Resources/mermaid.js.lzma Resources/Acknowledgements.txt "$app/Contents/Resources/"
 cp scripts/lurk "$app/Contents/Resources/lurk"
 cp .build/release/CodeLurk "$app/Contents/MacOS/CodeLurk"
 strip -x "$app/Contents/MacOS/CodeLurk"

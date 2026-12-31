@@ -12,6 +12,12 @@ extension ReaderWindow {
     }
 
     @objc func showSymbols() {
+        if let window, let all = code.preview?.headings {
+            quickOpen.show(QuickList(placeholder: all.isEmpty ? "No headings found in this file" : "Go to a heading in this file", names: all.map(\.title), limit: 2000, row: { i, isFiltered in
+                .init(title: (isFiltered ? "" : String(repeating: " ", count: (all[i].level - 1) * 3)) + all[i].title, detail: "\(all[i].line + 1)")
+            }, open: { [weak self] in self?.goTo(line: Int32(all[$0].line)) }), over: window)
+            return
+        }
         guard let window, let name = current?.lastComponent, case .content(let data) = code.document.marking, code.document.message == nil else { notify("No symbols to show for this file"); return }
         let visit = quickOpen.show(QuickList(placeholder: "Go to a symbol in this file"), over: window)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -27,7 +33,10 @@ extension ReaderWindow {
     }
     @objc func goToHidden() {
         // A preview doesn't show them, so this goes to the source.
-        if code.isPreviewing, let first = code.document.text.hidden.first { goTo(line: code.document.rows[code.textView.row(at: first.location)].line); return }
+        if code.isPreviewing, let current, let first = code.document.text.hidden.first {
+            open(current, position: .match(line: code.document.rows[code.textView.row(at: first.location)].line, text: ""))
+            return
+        }
         code.textView.goToNextHidden()
         window?.makeFirstResponder(code.textView)
     }
@@ -40,7 +49,12 @@ extension ReaderWindow {
         }), over: window)
     }
     /// Shows a line of the file that is open. The first line is 0.
-    func goTo(line: Int32) { if let current { open(current, position: .match(line: line, text: "")) } }
+    func goTo(line: Int32) {
+        guard let current else { return }
+        // A page that knows its lines stays formatted.
+        if !isLoading, code.preview?.topLine != nil { rememberPlace(); _ = code.preview?.show(line: Int(line), isJump: true); return }
+        open(current, position: .match(line: line, text: ""))
+    }
 
     var nameAtCursor: String? { code.textView.name(at: code.textView.selectedRange().location) }
     @objc func goToDefinitionAtCursor() { if let n = nameAtCursor { goToDefinition(of: n) } else { notify("Click a name first") } }

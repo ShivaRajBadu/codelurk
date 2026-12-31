@@ -199,6 +199,19 @@ public final class Workspace {
         }
     }
 
+    /// Gives the version that was last read, and keeps what comes back in its place. Nil changes nothing.
+    func replaceCopy(of rel: String, _ body: @escaping (Data?) -> Data?) {
+        queue.async { [self] in
+            var st = stat()
+            let isUsable = lstat(copyPath(rel), &st) == 0 && st.st_size <= Self.maxCompareSize && changes[rel] != nil && moves[rel] == nil
+            guard let new = body(isUsable ? FileManager.default.contents(atPath: copyPath(rel)) : nil) else { return }
+            removeCopy(rel)
+            FileManager.default.createFile(atPath: copyPath(rel), contents: new, attributes: [.posixPermissions: 0o600])
+            evaluate(rel)
+            publish([])
+        }
+    }
+
     /// For files that are not displayed (too large, for example): whatever is on disk counts as read.
     public func markReadFromDisk(_ rel: String) {
         queue.async { [self] in forgetOldPath(of: rel); acceptDisk(rel); publish([]) }
