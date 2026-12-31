@@ -112,15 +112,22 @@ final class CodeView: NSView {
     func show(_ doc: Document, position: Position) {
         if let m = doc.message { show(message: m, image: doc.image); document = doc; return }
         show(image: nil)
+        let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true && !isFinding
         if case .keep = position { show(preview: doc.preview, isSameFile: true) } else { show(preview: doc.preview, isSameFile: false) }
         var anchor: (line: Int32, offset: CGFloat)?
-        if case .keep = position { anchor = topAnchorLine() }
+        var selection: (from: Spot, to: Spot, isJump: Bool)?
+        if case .keep = position {
+            anchor = topAnchorLine().map { (doc.newLine(of: $0.line), $0.offset) }
+            let s = textView.selectedRange()
+            if textView.showsCursorLine, let from = spot(at: s.location, doc), let to = spot(at: NSMaxRange(s), doc) { selection = (from, to, selectedRow != nil) }
+        }
         let x = scroll.contentView.bounds.minX
         document = doc
         message.isHidden = !doc.rows.isEmpty || preview != nil
-        message.stringValue = "This file is empty."
-        scroll.isHidden = doc.rows.isEmpty
-        gutter.isHidden = doc.rows.isEmpty
+        message.stringValue = message.isHidden ? "" : "This file is empty."
+        // Under a preview the source is hidden, or the keyboard and VoiceOver would still reach it.
+        scroll.isHidden = doc.rows.isEmpty || preview != nil
+        gutter.isHidden = scroll.isHidden
         selectedRow = nil
         textView.isProse = doc.isProse
         textView.show(doc.rows, doc.text)
@@ -141,9 +148,33 @@ final class CodeView: NSView {
         case .keep:
             if let anchor, let row = textView.row(ofLine: anchor.line) { scroll(toRow: row, offset: anchor.offset, x: x) }
         }
+        if let selection, let from = index(of: selection.from), let to = index(of: selection.to) {
+            textView.setSelectedRange(NSRange(location: min(from, to), length: abs(to - from)))
+            if selection.isJump { selectedRow = textView.row(at: from) }
+        }
+        if hadFocus { window?.makeFirstResponder(preview.flatMap(Self.focusable) ?? (scroll.isHidden ? nil : textView)) }
         gutter.needsDisplay = true
         // The same search goes on in the new text.
         if isFinding { findBar.search(jump: false) }
+    }
+
+    /// A place in the text that can be found again after an edit.
+    private struct Spot { let kind: Row.Kind, line: Int32, column: Int }
+    private func spot(at index: Int, _ new: Document) -> Spot? {
+        guard !textView.rows.isEmpty else { return nil }
+        let i = textView.row(at: index), row = textView.rows[i]
+        return row.kind == .filler ? nil : Spot(kind: row.isCurrent ? .same : .removed, line: row.isCurrent ? new.newLine(of: row.line) : row.line, column: index - textView.characters(ofRow: i).location)
+    }
+    private func index(of s: Spot) -> Int? {
+        guard let i = s.kind == .same ? textView.row(ofLine: s.line) : textView.rows.firstIndex(where: { $0.kind == .removed && $0.line == s.line }) else { return nil }
+        let r = textView.characters(ofRow: i)
+        return r.location + min(s.column, r.length)
+    }
+    /// The part of a preview that takes the keyboard.
+    private static func focusable(_ v: NSView) -> NSView? {
+        if v.acceptsFirstResponder, !(v is NSScrollView) { return v }
+        for s in v.subviews { if let found = focusable(s) { return found } }
+        return nil
     }
 
     /// The first current line on screen, so lines added above it don't move what you are reading.
@@ -166,13 +197,23 @@ final class CodeView: NSView {
     var topLine: Int32 { topAnchorLine()?.line ?? 0 }
 
     /// The selected lines, or the line with the cursor, as they are numbered in the current file.
-    func selectedLines() -> (first: Int, last: Int, code: String, removed: Bool)? {
+    /// The earlier version, beside the current one, gives the rows of that one: both have equally many.
+    func selectedLines(beside right: [Row]? = nil) -> (first: Int, last: Int, code: String, removed: Bool)? {
         let rows = textView.rows, range = textView.selectedRange()
         guard !rows.isEmpty, document.message == nil else { return nil }
-        let a = textView.row(at: range.location)
+        // Without a cursor, what counts is the first line on screen.
+        let visible = textView.rowRange(in: scroll.contentView.bounds)
+        let a = textView.showsCursorLine ? textView.row(at: range.location) : visible.first { rows[$0].isCurrent } ?? visible.lowerBound
         // Dragging to the start of the next line doesn't include that line.
         let b = range.length == 0 ? a : textView.row(at: NSMaxRange(range) - 1)
         func code(_ some: [Int]) -> String { some.map { textView.substring(textView.characters(ofRow: $0)) }.joined(separator: "\n") }
+        if let other = right {
+            guard other.count == rows.count else { return nil }
+            let some = (a...b).filter { rows[$0].kind != .filler }
+            if let first = some.first, let last = some.last, some.allSatisfy({ rows[$0].kind == .same }) { return (Int(other[first].line) + 1, Int(other[last].line) + 1, code(some), false) }
+            let near = other[...a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
+            return some.isEmpty ? nil : (near, near, code(some), true)
+        }
         let current = (a...b).filter { rows[$0].isCurrent }
         if let first = current.first, let last = current.last { return (Int(rows[first].line) + 1, Int(rows[last].line) + 1, code(current), false) }
         let near = rows[..<a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1

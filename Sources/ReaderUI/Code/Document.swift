@@ -12,6 +12,8 @@ struct DocumentRequest {
     var sideBySide = false
     /// The size of ordinary text in a preview. Nil shows the source.
     var previewSize: CGFloat?
+    /// The contents on screen now, if the same file is loaded again.
+    var shown: Data?
 }
 
 /// Everything needed to display one file. Built off the main thread.
@@ -31,6 +33,9 @@ struct Document {
     var added = 0
     var removed = 0
     var marking = Marking.fromDisk
+    /// Where each line of the text that was on screen is now. Empty if none has moved.
+    var moved: [Int32] = []
+    func newLine(of line: Int32) -> Int32 { moved.isEmpty ? line : moved[min(Int(line), moved.count - 1)] }
 
     static let maxOpenSize = 20_000_000
     static let maxHighlightUnits = 1_500_000
@@ -82,6 +87,10 @@ struct Document {
         guard let new = text else {
             if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
             return doc
+        }
+        if let shown = request.shown, shown != data, let before = SourceText(data: shown), before.units.count + new.units.count <= 2 * maxHighlightUnits {
+            var next: Int32 = 0
+            for r in LineDiff.rows(old: before, new: new) { if r.kind != .added { doc.moved.append(next) }; if r.kind != .removed { next += 1 } }
         }
         var words = WordDiff.Marks()
         if request.showChanges, let old {

@@ -87,6 +87,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         outline.delegate = self
         outline.action = #selector(outlineClicked)
         outline.setAccessibilityLabel("Files")
+        table.action = #selector(tableClicked)
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityLabel("Changed files")
@@ -174,7 +175,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         let visible = outline.rows(in: outline.visibleRect)
         if visible.length > 0 { outline.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
-                table.reloadData()
+        table.reloadData()
         if let openFile, let i = ordered.firstIndex(of: openFile) { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
         updating = false
         tabs.setLabel(new.isEmpty ? "Changes" : "Changes (\(new.count))", forSegment: 1)
@@ -189,11 +190,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return n
     }
 
-    /// Selects the open file in both lists without opening it again.
-    func reveal(_ rel: String) {
+    /// Selects the open file in both lists without opening it again. Nil means no file is open.
+    func reveal(_ rel: String?) {
         guard let rootNode else { return }
         updating = true
         defer { updating = false }
+        guard let rel else {
+            openFile = nil
+            outline.deselectAll(nil)
+            table.deselectAll(nil)
+            return
+        }
         var n = rootNode
         for part in rel.split(separator: "/") {
             if n.children == nil { n.reload(root: rootPath) }
@@ -248,8 +255,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     @objc private func outlineClicked() {
-        guard let node = outline.item(atRow: outline.clickedRow) as? Node, node.isDirectory else { return }
+        guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
+        if !node.isDirectory { if node.rel != openFile { onOpen?(node.rel) }; return } // Selected, but not open any more.
         if outline.isItemExpanded(node) { outline.animator().collapseItem(node) } else { outline.animator().expandItem(node) }
+    }
+
+    @objc private func tableClicked() {
+        if ordered.indices.contains(table.clickedRow), ordered[table.clickedRow] != openFile { onOpen?(ordered[table.clickedRow]) }
     }
 
     @objc private func doubleClicked(_ t: NSTableView) {

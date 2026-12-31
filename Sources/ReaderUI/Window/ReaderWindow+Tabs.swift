@@ -4,7 +4,7 @@ import ReaderCore
 /// Tabs.
 extension ReaderWindow {
     func showInTab(_ rel: String) {
-        if let current, !isLoading, let i = tabs.firstIndex(where: { $0.path == current }) { tabs[i].line = code.topLine }
+        if let current, !isLoading, let i = tabs.firstIndex(where: { $0.path == current }) { tabs[i].line = code.topLine; tabs[i].seen = shownChange; tabs[i].wasLeft = true }
         if tabs.contains(where: { $0.path == rel }) { return }
         if let i = tabs.firstIndex(where: { !$0.kept }) { tabs[i] = Tab(path: rel) } else { tabs.append(Tab(path: rel)) }
     }

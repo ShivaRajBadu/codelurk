@@ -78,12 +78,14 @@ final class CodeTextView: NSView {
     private var widest: CGFloat = 0
 
     func setFont(_ font: NSFont) {
-        self.font = font
-        lineHeight = (font.pointSize * 1.5).rounded()
-        baseline = ((lineHeight - font.ascender + font.descender) / 2 + font.ascender).rounded()
-        column = ("0" as NSString).size(withAttributes: [.font: font]).width
-        styles = nil
-        layOut()
+        keepingPlace {
+            self.font = font
+            lineHeight = (font.pointSize * 1.5).rounded()
+            baseline = ((lineHeight - font.ascender + font.descender) / 2 + font.ascender).rounded()
+            column = ("0" as NSString).size(withAttributes: [.font: font]).width
+            styles = nil
+            layOut()
+        }
     }
 
     private var room: NSSize { enclosingScrollView?.contentView.bounds.size ?? .zero }
