@@ -22,6 +22,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         let delegate = AppDelegate()
         app.delegate = delegate
         app.setActivationPolicy(.regular)
+        Workspace.keepMemory()
         withExtendedLifetime(delegate) { app.run() }
     }
 
@@ -186,7 +187,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
             i.representedObject = path
             menu.addItem(i)
         }
-        if menu.items.isEmpty { menu.addItem(withTitle: "No Recent Folders", action: nil, keyEquivalent: "") }
+        if menu.items.isEmpty { menu.addItem(withTitle: "No Recent Folders", action: nil, keyEquivalent: ""); return }
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Clear Menu", action: #selector(forgetFolders), keyEquivalent: "").toolTip = "Also forgets what you’ve read in these folders, except in those that are open"
+    }
+    @objc func forgetFolders() {
+        Settings.recentFolders.value = []
+        DispatchQueue.global(qos: .utility).async { Workspace.forgetFolders() }
     }
 
     @objc func openFolder() {

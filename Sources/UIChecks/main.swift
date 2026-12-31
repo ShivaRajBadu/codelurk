@@ -28,6 +28,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("doorman", checkDoorman),
     ("look", checkLook),
     ("updates", checkUpdates),
+    ("return", checkReturn),
 ]
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
 if arguments.contains("--numbers") { takeNumbers(); finish() }

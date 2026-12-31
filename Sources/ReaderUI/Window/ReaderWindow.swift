@@ -292,7 +292,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     func openFolder(_ path: String, thenFile file: String? = nil) {
         workspace?.stop()
         if let tour, tour.folder != path { endTour() }
-        let ws = Workspace(root: path)
+        let ws = Workspace(root: path, remembers: !Tour.isPractice(path))
         workspace = ws
         changes = [:]
         unread = [:]
@@ -322,16 +322,22 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             guard let self, let ws, ws === self.workspace else { return }
             self.received(changes, folders)
         }
+        ws.onReturn = { [weak self, weak ws] changed in
+            guard let self, let ws, ws === self.workspace, changed > 0 else { return }
+            let files = changed == 1 ? "1 changed file" : "\(changed.formatted()) changed files"
+            self.notify("Welcome back. \(files)\(self.review.isEmpty ? "" : " and \(self.comments)") \(changed == 1 && self.review.isEmpty ? "is" : "are") waiting for you")
+        }
         ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
         ws.start { [weak self, weak ws] in
             // An edit while the folder was still being copied is in the copy too. What was on screen is what was read.
-            guard let self, let ws, ws === self.workspace, !self.isLoading, !self.isOneCommit, let current = self.current, case .content(let shown) = self.code.document.marking,
+            guard let self, let ws, ws === self.workspace, !ws.isReturn, !self.isLoading, !self.isOneCommit, let current = self.current, case .content(let shown) = self.code.document.marking,
                   FileManager.default.contents(atPath: ws.root + "/" + current) != shown else { return }
             ws.markRead(current, shown: shown)
         }
         if let file { open(file) }
-        if !review.isEmpty { notify("\(review.count == 1 ? "1 comment is" : "\(review.count) comments are") still here. Press ⇧⌘E to copy") }
+        if !review.isEmpty { notify("\(comments) \(review.count == 1 ? "is" : "are") still here. Press ⇧⌘E to copy") }
     }
+    private var comments: String { review.count == 1 ? "1 comment" : "\(review.count) comments" }
 
     private func received(_ new: [String: Change], _ folders: Set<String>) {
         // A page may use the style sheet, script or picture that was just edited.

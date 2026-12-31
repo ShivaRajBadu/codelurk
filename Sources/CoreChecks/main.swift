@@ -5,6 +5,7 @@ setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed be
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
 if CommandLine.arguments.contains("--languages") { checkLanguages(); exit(failures == 0 ? 0 : 1) }
+if CommandLine.arguments.contains("--memory") { checkMemory(random: CommandLine.arguments.contains("--random")); exit(failures == 0 ? 0 : 1) }
 if CommandLine.arguments.contains("--releases") { checkReleases(); exit(failures == 0 ? 0 : 1) }
 if CommandLine.arguments.contains("--git") { checkGit(); exit(failures == 0 ? 0 : 1) }
 
@@ -230,7 +231,7 @@ put(wdir + "/repo/app/a.txt", "1\n"); put(wdir + "/repo/top.txt", "1\n")
 let commit = "git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x"
 sh(wdir + "/repo", "git init -q && \(commit) && git worktree add -q .claude/worktrees/one -b one && git worktree add -q ../two -b two")
 func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-func until(_ c: () -> Bool) { let end = Date().addingTimeInterval(20); while !c(), Date() < end { settle(0.02) } }
+@discardableResult func until(_ c: () -> Bool) -> Bool { let end = Date().addingTimeInterval(20); while !c(), Date() < end { settle(0.005) }; return c() }
 func open(_ folder: String, _ body: (Workspace, _ commits: () -> Int, _ changes: () -> [String: Change]) -> Void) {
     let w = Workspace(root: wdir + folder)
     var ready = false, commits = 0, changes: [String: Change] = [:]

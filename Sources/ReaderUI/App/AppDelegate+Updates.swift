@@ -63,7 +63,7 @@ extension AppDelegate {
     }
 
     private func offer(_ v: Version) {
-        reader?.news = News("CodeLurk \(v) is ready.", "It moves in when you quit. If you restart now, your folders and comments come back, but what you haven’t read yet will count as read.",
+        reader?.news = News("CodeLurk \(v) is ready.", "It moves in when you quit, or right now. After a restart everything is as it was: your folders, your comments, and what you haven’t read yet.",
                             ("When I Quit", {}), ("Restart Now", { [weak self] in self?.updater?.restart() }), link: ("What’s new?", { [weak self] in self?.showWhatsNew() }))
     }
 
