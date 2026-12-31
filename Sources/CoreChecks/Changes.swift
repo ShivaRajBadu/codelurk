@@ -135,4 +135,8 @@ func checkChanges() {
     check(found.pairs.isEmpty && rewriteTime < 5, "a rewritten file costs nothing (\(String(format: "%.2f", rewriteTime)) ms)")
     let long = [String(repeating: "a+", count: 1_000_000)], longTime = timed { found = marks(long, [long[0] + "b"]).marks }
     check(found.pairs.isEmpty && longTime < 1500, "nor does a line of 2 MB")
+
+    let before = text((1...6).map { "let value\($0) = compute(alpha)" }), after = text((1...6).map { "let value\($0) = compute(beta)" })
+    let all = LineDiff.rows(old: before, new: after), pairs = WordDiff.marks(LineDiff.blocks(all), old: before, new: after).pairs
+    check(pairs.count == 6 && (0...all.count).allSatisfy { let s = LineDiff.sideBySide(Array(all[..<$0]), pairs: pairs); return s.old.count == s.new.count }, "a file cut off inside a changed block is no trouble side by side")
 }

@@ -131,6 +131,7 @@ public enum LineDiff {
             var r = 0, a = 0
             while pair < pairs.count, pairs[pair].old < Int(oldLine), let firstRemoved = removed.first, let firstAdded = added.first {
                 let nextR = pairs[pair].old - Int(firstRemoved.line), nextA = pairs[pair].new - Int(firstAdded.line)
+                guard nextR < removed.count, nextA < added.count else { break } // The rest of a very long file was left out.
                 place(removed[r..<nextR], added[a..<nextA])
                 place(removed[nextR...nextR], added[nextA...nextA])
                 r = nextR + 1

@@ -34,29 +34,15 @@ func checkReading() {
     // Opening
     openAndWait("src/main.ts")
     check(text.rows.count == 1200 && text.string.hasPrefix("export function step1("), "file shown")
-    check(!text.isEditable, "read only")
-    check(text.textStorage!.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == Theme.color(.keyword), "keyword coloured")
+    check(text.text.tokens.first == Token(start: 0, length: 6, kind: .keyword), "keyword coloured")
     check((reader.sidebar.outline.item(atRow: reader.sidebar.outline.selectedRow) as? Node)?.rel == "src/main.ts", "file selected in tree")
     shot("1-file"); shot("1-file-dark", dark: true)
 
-    // Line numbers must match text exactly, including fallback fonts and larger text
-    func aligned() -> Bool {
-        let lm = text.layoutManager!, s = text.string as NSString
-        lm.ensureLayout(for: text.textContainer!)
-        var at = 0
-        for i in 0..<text.rows.count where at < s.length {
-            let r = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: at), effectiveRange: nil)
-            if abs(r.minY - CGFloat(i) * text.lineHeight) > 0.01 { print("row", i, r.minY, CGFloat(i) * text.lineHeight); return false }
-            at = NSMaxRange(s.lineRange(for: NSRange(location: at, length: 0)))
-        }
-        return true
-    }
-    check(aligned(), "line numbers aligned")
-    openAndWait("emoji.js"); check(aligned(), "aligned with emoji and other scripts"); shot("2-emoji")
+    openAndWait("emoji.js"); shot("2-emoji")
     let originalSize = code.fontSize
     for _ in 0..<5 { reader.biggerText() }
     wait(nil) { !reader.isLoading }
-    check(aligned() && code.fontSize == originalSize + 5, "aligned at bigger size")
+    check(code.fontSize == originalSize + 5 && text.font.pointSize == originalSize + 5, "bigger text")
     Settings.fontSize.value = originalSize
     wait(nil) { !reader.isLoading }
 
@@ -70,14 +56,13 @@ func checkReading() {
     openAndWait("locked.txt"); check(code.document.message?.contains("permission") == true, "unreadable file explained")
     openAndWait("नेपाली फाइल & 'x'.txt"); check(text.string.hasPrefix("namaste"), "unusual file name")
     let minified = Date(); openAndWait("min.js")
-    text.layoutManager!.ensureLayout(for: text.textContainer!)
+    draw()
     print(String(format: "      minified 2 MB line: %.0f ms", Date().timeIntervalSince(minified) * 1000))
     check(text.string.contains("more characters") && Date().timeIntervalSince(minified) < 1.5, "minified file stays fast")
 
     // Live edits while reading
     openAndWait("src/main.ts")
     let clip = code.scroll.contentView
-    text.layoutManager!.ensureLayout(for: text.textContainer!); text.sizeToFit()
     clip.scroll(to: NSPoint(x: 0, y: text.y(ofRow: 600))); code.scroll.reflectScrolledClipView(clip)
     let before = text.rows[text.rowRange(in: clip.bounds).lowerBound].line
     var lines = source.components(separatedBy: "\n")
@@ -90,7 +75,6 @@ func checkReading() {
     check(code.document.removed == 2, "added and removed lines counted")
     let after = text.rows[text.rowRange(in: clip.bounds).lowerBound].line
     check(abs(after - before) <= 2, "reading position kept (\(before) → \(after))")
-    check(aligned(), "aligned with inline changes")
     check(reader.status.stringValue == "Modified  +3 −2", "status: \(reader.status.stringValue)")
     check(code.hunks.count == 3, "three change blocks")
     func landed(_ hunk: Int) -> Bool {

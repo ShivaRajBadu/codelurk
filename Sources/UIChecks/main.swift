@@ -3,6 +3,7 @@ import Foundation
 // Usage: UIChecks [--list | --<part>...] [folder for screenshots]. Runs every part by default.
 // To add a part, put its function in a new file and list it here.
 let parts: [(name: String, run: () -> Void)] = [
+    ("text", checkText),
     ("reading", checkReading),
     ("large", checkLarge),
     ("tools", checkTools),

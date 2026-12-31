@@ -41,20 +41,16 @@ func checkChanges() {
     """
     write("load.py", before + "\n"); openTestFolder()
     write("load.py", after + "\n"); wait(nil) { reader.changes["load.py"] != nil }
-    /// The marked words, from top to bottom.
-    func words(_ t: CodeTextView, _ color: NSColor) -> [String] {
-        var out: [String] = []
-        t.textStorage!.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: t.textStorage!.length)) { v, r, _ in if v as? NSColor == color { out.append((t.string as NSString).substring(with: r)) } }
-        return out
-    }
+    /// The marked words on removed or added rows, from top to bottom.
+    func words(_ t: CodeTextView, _ kind: Row.Kind) -> [String] { t.text.words.filter { t.rows[t.row(at: $0.location)].kind == kind }.map(t.substring) }
     openAndWait("load.py")
     let removed = ["3", "read", "name", "👩‍👩‍👧", "name", "संसार", "红"], added = ["5, wait=0.5", "fetch", "person", "👩‍👩‍👦", "person", "नेपाल", "蓝"]
-    check(words(text, Theme.removedWord) == removed && words(text, Theme.addedWord) == added, "changed words are marked")
-    if words(text, Theme.addedWord) != added || words(text, Theme.removedWord) != removed { print("   got", words(text, Theme.removedWord), words(text, Theme.addedWord)) }
+    check(words(text, .removed) == removed && words(text, .added) == added, "changed words are marked")
+    if words(text, .added) != added || words(text, .removed) != removed { print("   got", words(text, .removed), words(text, .added)) }
     shot("w1-words"); shot("w1-words-dark", dark: true)
     reader.toggleSideBySide(); wait(nil) { !reader.isLoading }; window.layoutIfNeeded()
     let left = reader.oldCode!.textView
-    check(words(left, Theme.removedWord) == removed && words(text, Theme.addedWord) == added, "and side by side")
+    check(words(left, .removed) == removed && words(text, .added) == added, "and side by side")
     let rows = zip(left.string.components(separatedBy: "\n"), text.string.components(separatedBy: "\n"))
     check(rows.contains { $0.contains("print(message)") && $1.contains("print(message)") } && rows.contains { $0.isEmpty && $1.contains("Written by") }, "a changed line sits beside the line it came from")
     shot("w2-sides"); shot("w2-sides-dark", dark: true)
