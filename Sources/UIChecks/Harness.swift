@@ -25,6 +25,14 @@ func write(_ p: String, _ s: String) {
     try! s.write(toFile: full, atomically: true, encoding: .utf8)
 }
 
+/// Settings kept in memory only, so a test run leaves nothing in the person's Library.
+final class TestSettings: UserDefaults {
+    private var values: [String: Any] = [:]
+    override func object(forKey key: String) -> Any? { values[key] }
+    override func set(_ value: Any?, forKey key: String) { values[key] = value }
+    override func removeObject(forKey key: String) { values[key] = nil }
+}
+
 let app: NSApplication = {
     let a = NSApplication.shared
     // In the background: no Dock icon, and never in front of what the person is doing.
@@ -34,7 +42,7 @@ let app: NSApplication = {
 }()
 let reader: ReaderWindow = {
     _ = app
-    Settings.store = UserDefaults(suiteName: "codelurk.tests.\(getpid())")!
+    Settings.store = TestSettings()
     let r = ReaderWindow()
     r.window!.orderBack(nil)
     r.pasteboard = board
@@ -107,7 +115,6 @@ func finish() -> Never {
     let sessions = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/sessions").path
     wait("temporary copies cleaned up") { !((try? fm.contentsOfDirectory(atPath: sessions)) ?? []).contains { $0.hasPrefix("\(getpid())-") } }
     board.releaseGlobally()
-    Settings.store.removePersistentDomain(forName: "codelurk.tests.\(getpid())")
     print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
     exit(failures == 0 ? 0 : 1)
 }
