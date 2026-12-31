@@ -34,6 +34,10 @@ public final class Workspace {
     private let store: String
     private var known: Set<String> = []
     private var ignoreRules: [String: [IgnoreRule]] = [:]
+    /// Git worktrees inside this folder, which agents like to make. They repeat every file, so they are left out like `node_modules`.
+    private var worktrees: Set<String> = []
+    /// Where git keeps this folder's state. Outside the folder itself for a worktree, or for part of a repository.
+    private lazy var gitFolder = Git.folder(of: root)
     private var readAt: [String: Double] = [:]
     private var changes: [String: Change] = [:]
     private var copied = 0
@@ -262,6 +266,12 @@ public final class Workspace {
             // A copy of a read-only folder could not be updated or deleted.
             if lstat(path, &st) != 0 || st.st_mode & 0o700 != 0o700 { s.folders[i].mixed = true }
             let entries = Self.list(path)
+            if !dir.isEmpty, entries.contains(where: { $0.name == ".git" && !$0.isDirectory }), Git.isWorktree(path) {
+                worktrees.insert(dir)
+                s.folders[i].mixed = true
+                i += 1
+                continue
+            }
             if entries.contains(where: { $0.name == ".gitignore" }) { ignoreRules[dir] = IgnoreRule.read(path + "/.gitignore") }
             for e in entries {
                 let rel = dir.isEmpty ? e.name : dir + "/" + e.name
@@ -289,7 +299,7 @@ public final class Workspace {
     }
 
     private func isIgnoredFolder(_ rel: String, name: String) -> Bool {
-        if Self.skippedDirectories.contains(name) { return true }
+        if Self.skippedDirectories.contains(name) || worktrees.contains(rel) { return true }
         if ignoreRules.isEmpty { return false }
         var base = rel
         while !base.isEmpty {
@@ -335,7 +345,8 @@ public final class Workspace {
             let list = unsafeBitCast(paths, to: NSArray.self) as! [String]
             me.handle(list, Array(UnsafeBufferPointer(start: flags, count: count)))
         }
-        stream = FSEventStreamCreate(nil, callback, &context, [root] as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.15,
+        let folders = [root] + (gitFolder.map { $0.hasPrefix(root + "/") ? [] : [$0] } ?? [])
+        stream = FSEventStreamCreate(nil, callback, &context, folders as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.15,
             FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagWatchRoot))
         guard let stream else { return }
         // Events wait on this queue behind the first snapshot, so none are judged too early.
@@ -398,6 +409,14 @@ public final class Workspace {
         var gitChanged = false
         var folders: Set<String> = [], toRescan: Set<String> = []
         let moved = kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagMustScanSubDirs
+        // Worktrees made or removed just now. Looked at first, since their files can come before the one that says what they are.
+        for path in paths where path.hasSuffix("/.git") && path.hasPrefix(root + "/") {
+            let folder = String(path.dropFirst(root.count + 1).dropLast(5))
+            if folder.isEmpty { continue }
+            if Git.isWorktree(root + "/" + folder) {
+                if worktrees.insert(folder).inserted { changes = changes.filter { !$0.key.hasPrefix(folder + "/") } }
+            } else if worktrees.remove(folder) != nil { toRescan.insert(folder) }
+        }
         for (path, flag) in zip(paths, flags) {
             func has(_ f: Int) -> Bool { flag & FSEventStreamEventFlags(f) != 0 }
             // The opened folder itself was moved, deleted, or needs a full check.
@@ -405,6 +424,7 @@ public final class Workspace {
                 if has(kFSEventStreamEventFlagRootChanged) || has(kFSEventStreamEventFlagMustScanSubDirs) { toRescan.insert("") }
                 continue
             }
+            if let gitFolder, path.hasPrefix(gitFolder), ["/index", "/HEAD", "/logs/HEAD"].contains(path.dropFirst(gitFolder.count)) { gitChanged = true }
             guard path.hasPrefix(root + "/") else { continue }
             let rel = String(path.dropFirst(root.count + 1)), name = (rel as NSString).lastPathComponent
             if rel == ".git/index" || rel == ".git/HEAD" || rel == ".git/logs/HEAD" { gitChanged = true }

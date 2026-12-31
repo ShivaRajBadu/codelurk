@@ -177,6 +177,33 @@ check(Git.changes(root: ldir + "/repo")?["plain.txt"]?.kind == .modified, "chang
 unsetenv("GIT_CONFIG_GLOBAL")
 try? FileManager.default.removeItem(atPath: ldir)
 
+
+// Worktrees: agents make them inside the project, and people open them on their own.
+let wdir = String(cString: realpath(NSTemporaryDirectory(), nil)) + "/codelurk-worktree-\(getpid())"
+try! FileManager.default.createDirectory(atPath: wdir + "/repo/app", withIntermediateDirectories: true)
+put(wdir + "/repo/app/a.txt", "1\n"); put(wdir + "/repo/top.txt", "1\n")
+let commit = "git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x"
+sh(wdir + "/repo", "git init -q && \(commit) && git worktree add -q .claude/worktrees/one -b one && git worktree add -q ../two -b two")
+func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+func until(_ c: () -> Bool) { let end = Date().addingTimeInterval(20); while !c(), Date() < end { settle(0.02) } }
+func open(_ folder: String, _ body: (Workspace, _ commits: () -> Int, _ changes: () -> [String: Change]) -> Void) {
+    let w = Workspace(root: wdir + folder)
+    var ready = false, commits = 0, changes: [String: Change] = [:]
+    w.onGitChange = { commits += 1 }; w.onChange = { c, _ in changes = c }
+    w.start { ready = true }; until { ready }; settle(0.5); commits = 0
+    body(w, { commits }, { changes })
+    w.stop(wait: true)
+}
+open("/repo") { w, _, changes in
+    var list: [String] = []; w.files { f, _ in list = f }; until { !list.isEmpty }
+    check(list == ["app/a.txt", "top.txt"], "a worktree inside the project isn’t listed twice \(list)")
+    put(wdir + "/repo/.claude/worktrees/one/top.txt", "2\n"); sh(wdir + "/repo", "git worktree add -q .claude/worktrees/late -b late"); put(wdir + "/repo/top.txt", "2\n"); until { changes()["top.txt"] != nil }; settle(0.4)
+    check(changes().keys.sorted() == ["top.txt"], "nor are its edits, even for one made later \(changes().keys.sorted())")
+}
+open("/two") { _, commits, _ in put(wdir + "/two/top.txt", "3\n"); sh(wdir + "/two", commit); until { commits() > 0 }; check(commits() > 0, "commits in a worktree are noticed") }
+open("/repo/app") { _, commits, _ in put(wdir + "/repo/app/a.txt", "3\n"); sh(wdir + "/repo", commit); until { commits() > 0 }; check(commits() > 0, "commits are noticed when only part of a repository is open") }
+try? FileManager.default.removeItem(atPath: wdir)
+
 let commitAll = "git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x"
 let lookAt: (String) -> Void = { _ = Git.changes(root: $0); _ = Git.committed(root: $0, path: "a.txt") }
 trap("a filter in the folder’s settings", plain: ["status"], ours: lookAt) { repo, mark in

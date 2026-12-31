@@ -11,6 +11,35 @@ public enum Git {
         "/opt/homebrew/bin/git", "/usr/local/bin/git",
     ].first { FileManager.default.isExecutableFile(atPath: $0) }
 
+    /// Where git keeps the state of the repository or worktree that a folder belongs to, without running git.
+    static func folder(of root: String) -> String? {
+        var place = root
+        while true {
+            let path = (place == "/" ? "" : place) + "/.git"
+            var st = stat()
+            if lstat(path, &st) == 0 {
+                let found = st.st_mode & S_IFMT == S_IFDIR ? path : pointer(path)
+                return found.flatMap { f in lstat(f + "/HEAD", &st) == 0 ? f : nil }
+            }
+            if place == "/" || place.isEmpty { return nil }
+            place = (place as NSString).deletingLastPathComponent
+        }
+    }
+    /// Whether a folder is a second working copy of a repository, made with `git worktree`.
+    static func isWorktree(_ folder: String) -> Bool { pointer(folder + "/.git")?.contains("/worktrees/") ?? false }
+
+    /// In a worktree or submodule, `.git` is a small file that says where the real folder is.
+    private static func pointer(_ path: String) -> String? {
+        var st = stat()
+        guard lstat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size < 10_000, let data = FileManager.default.contents(atPath: path) else { return nil }
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("gitdir: ") else { return nil }
+        let to = String(text.dropFirst(8)), full = to.hasPrefix("/") ? to : (path as NSString).deletingLastPathComponent + "/" + to
+        guard let real = realpath(full, nil) else { return nil }
+        defer { free(real) }
+        return String(cString: real)
+    }
+
     private static let safeSettings = [
         "core.fsmonitor=false", "core.hooksPath=/dev/null",
         // Without this, a folder laid out like a bare repository would count as one.
