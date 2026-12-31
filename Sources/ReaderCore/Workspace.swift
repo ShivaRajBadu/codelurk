@@ -178,15 +178,35 @@ public final class Workspace {
     }
     /// Called on the main queue when that begins, and with nil when it is over.
     public var onTrouble: ((Trouble?) -> Void)?
-    private var trouble: Trouble?
+    private var trouble: Trouble?, isLookingAgain = false
     private func canLook() -> Bool {
         var now: Trouble?
         if let d = opendir(root) { closedir(d) } else { now = Self.isGone(errno) ? .gone : errno == EPERM ? .notAllowed : .locked }
         if now != trouble {
             trouble = now
             DispatchQueue.main.async { [weak self] in self?.onTrouble?(now) }
+            if now != nil, !isLookingAgain, watchesFolder { lookAgain() }
         }
         return now == nil
+    }
+    /// Not every system says when a folder is back.
+    private func lookAgain() {
+        isLookingAgain = true
+        queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, !self.isStopping else { return }
+            self.isLookingAgain = false
+            if self.trouble == nil { return }
+            guard self.canLook() else { if !self.isLookingAgain { self.lookAgain() }; return }
+            self.handle([(self.root, .rootChanged)])
+        }
+    }
+
+    /// Folders inside that this person may not look into. What happened there is found out once they open.
+    private var closed: Set<String> = []
+    private func hasOpened(_ rel: String) -> Bool {
+        if access(root + "/" + rel, R_OK | X_OK) == 0 { return closed.remove(rel) != nil }
+        if errno == EACCES { closed.insert(rel) }
+        return false
     }
 
     // MARK: Memory
@@ -452,7 +472,10 @@ public final class Workspace {
             let dir = s.folders[i].rel, path = root + (dir.isEmpty ? "" : "/" + dir), first = s.files.count
             var st = stat()
             // A copy of a read-only folder could not be updated or deleted.
-            if lstat(path, &st) != 0 || st.st_mode & 0o700 != 0o700 { s.folders[i].mixed = true }
+            if lstat(path, &st) != 0 || st.st_mode & 0o700 != 0o700 {
+                s.folders[i].mixed = true
+                if !dir.isEmpty { _ = hasOpened(dir) }
+            }
             watcher?.add(path) // Before it is listed, so nothing falls between the two.
             let entries = Self.list(path)
             if !dir.isEmpty, entries.contains(where: { $0.name == ".git" && !$0.isDirectory }), Git.isWorktree(path) {
@@ -611,7 +634,7 @@ public final class Workspace {
             // The opened folder itself was moved, deleted, or needs a full check.
             if path == root || what.contains(.rootChanged) {
                 let couldNotLook = trouble != nil
-                if canLook(), couldNotLook || !what.isDisjoint(with: [.rootChanged, .lookInside]) { toRescan.insert("") }
+                if canLook(), couldNotLook || !what.isDisjoint(with: [.rootChanged, .lookInside]) { toRescan.insert(""); gitChanged = true }
                 continue
             }
             if let gitFolder, path.hasPrefix(gitFolder), Self.isGitState(path.dropFirst(gitFolder.count)) { gitChanged = true }
@@ -624,7 +647,7 @@ public final class Workspace {
             defer { if truncated || known.contains(rel) || before[rel] != nil || changes[rel] == nil && what.contains(.isFolder) || changes[rel] != nil && !isUnsettled(rel) { folders.insert(parent) } }
             if !what.isDisjoint(with: [.isFolder, .lookInside]) {
                 // A moved folder is a single event that says nothing about the files inside.
-                if !what.isDisjoint(with: moved), !isIgnoredFolder(rel, name: name) { toRescan.insert(rel); toRescan.insert(Self.spelling(rel, in: root)) }
+                if hasOpened(rel) || !what.isDisjoint(with: moved), !isIgnoredFolder(rel, name: name) { toRescan.insert(rel); toRescan.insert(Self.spelling(rel, in: root)) }
             } else {
                 if name == ".gitignore" { ignoreRules[parent] = IgnoreRule.read(path) }
                 evaluate(rel)

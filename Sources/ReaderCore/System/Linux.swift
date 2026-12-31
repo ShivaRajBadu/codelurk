@@ -75,7 +75,7 @@ final class FolderWatcher {
             guard let folder = paths[watch] else { continue }
             if what & Notice.ignored != 0 { paths[watch] = nil; if watches[folder] == watch { watches[folder] = nil }; continue }
             if what & (Notice.deletedSelf | Notice.movedSelf) != 0 { if roots.contains(folder) { note(folder, .rootChanged) }; continue }
-            if name.isEmpty { continue }
+            if name.isEmpty { if what & Notice.attributes != 0, roots.contains(folder) { note(folder, []) }; continue }
             let path = folder == "/" ? "/" + name : folder + "/" + name
             var e: FileEvent = what & Notice.isFolder != 0 ? .isFolder : []
             if what & Notice.create != 0 { e.insert(.created) }
