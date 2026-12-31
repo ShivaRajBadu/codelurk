@@ -32,13 +32,13 @@ public final class FileSearch {
     public func definitions(root: String, files: [String], name: String, update: @escaping (_ matches: [SearchMatch], _ done: Bool) -> Void) {
         let needle = Array(name.utf8)
         run(files: needle.isEmpty ? [] : files, update: update) { path in
-            guard let language = Language.forFile((path as NSString).lastPathComponent) else { return [] }
+            let file = (path as NSString).lastPathComponent
             var data: Data?
             Self.withContents(root: root, path: path, atLeast: needle.count) { text, count in
                 if memmem(text, count, needle, needle.count) != nil { data = Data(bytes: text, count: count) }
             }
-            guard let data, let source = SourceText(data: data), source.units.count <= 1_500_000 else { return [] }
-            return Symbol.list(source, language).filter { $0.name == name && $0.kind != "extension" && $0.kind != "heading" }.map { s in
+            guard let data, let source = SourceText(data: data), source.units.count <= 1_500_000, let language = Language.forFile(file, text: source) else { return [] }
+            return Symbol.list(source, language).filter { $0.name == name && $0.isDefinition }.map { s in
                 let line = String(decoding: source.units[source.lineRange(Int(s.line))].prefix(200), as: UTF16.self).trimmingCharacters(in: .whitespaces)
                 return SearchMatch(path: path, line: s.line, preview: line, highlight: (line as NSString).range(of: name))
             }
