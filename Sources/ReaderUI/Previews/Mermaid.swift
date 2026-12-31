@@ -14,6 +14,8 @@ enum Mermaid {
     private static var uses = 0
     /// Seconds without use until the script goes. Shorter in tests.
     static var idleTime = 30.0
+    /// Seconds until a diagram is given up. Shorter in tests.
+    static var timeLimit = 5.0
     static var isLoaded: Bool { queue.sync { script != nil } }
 
     /// Pictures already drawn, up to a total length of their sources, so an edit to one part of a page doesn't draw the others again.
@@ -52,9 +54,9 @@ enum Mermaid {
 
     private static func load() -> JSContext? {
         guard let url = Resource.url("mermaid.js.lzma"), let packed = NSData(contentsOf: url), let text = try? packed.decompressed(using: .lzma), let js = JSContext(virtualMachine: JSVirtualMachine()) else { return nil }
-        // Stops a diagram that takes more than 5 seconds. The function isn't in the public headers, so do without it if it ever goes away.
+        // Stops a diagram that takes too long. The function isn't in the public headers, so do without it if it ever goes away.
         typealias SetLimit = @convention(c) (JSContextGroupRef, Double, UnsafeRawPointer?, UnsafeRawPointer?) -> Void
-        if let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "JSContextGroupSetExecutionTimeLimit") { unsafeBitCast(f, to: SetLimit.self)(JSContextGetGroup(js.jsGlobalContextRef), 5, nil, nil) }
+        if let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "JSContextGroupSetExecutionTimeLimit") { unsafeBitCast(f, to: SetLimit.self)(JSContextGetGroup(js.jsGlobalContextRef), timeLimit, nil, nil) }
         js.evaluateScript(String(decoding: text as Data, as: UTF8.self))
         // Every diagram is drawn for light and for dark at once, so switching between them is instant.
         js.evaluateScript("""

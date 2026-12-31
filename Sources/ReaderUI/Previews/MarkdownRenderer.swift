@@ -257,6 +257,7 @@ final class MarkdownRenderer {
         if case .picture(let image)? = known { cell.picture = image }
         let p = style.mutableCopy() as! NSMutableParagraphStyle
         p.firstLineHeadIndent = indent
+        p.paragraphSpacing = 0
         out.append(attachment(cell, [.paragraphStyle: p, .sourceLines: Markdown.pack(lines.lowerBound, lines.upperBound)]))
         out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: p, .sourceLines: Markdown.pack(lines.lowerBound, lines.upperBound)]))
         if known == nil { d.place = out.length - 2; page.waiting.append(d) }

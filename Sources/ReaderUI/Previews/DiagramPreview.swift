@@ -13,7 +13,7 @@ final class DiagramPreview: NSView, PreviewView {
     private let host: PreviewHost, message = NSTextField(labelWithString: "")
     private(set) var picture: ZoomView?
     private(set) var problem: FormattedView?
-    private var content: Content?
+    private(set) var content: Content?
     var textView: NSTextView? { problem?.textView }
 
     init(host: PreviewHost) {
