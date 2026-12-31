@@ -75,7 +75,7 @@ func checkReading() {
     check(code.document.removed == 2, "added and removed lines counted")
     let after = text.rows[text.rowRange(in: clip.bounds).lowerBound].line
     check(abs(after - before) <= 2, "reading position kept (\(before) → \(after))")
-    check(reader.status.stringValue == "Modified  +3 −2", "status: \(reader.status.stringValue)")
+    check(reader.status.stringValue == "Modified  +3 −2", "status: \(reader.status.stringValue) \(reader.changes.map { "\($0.key) \($0.value.kind)" }.sorted())")
     check(code.hunks.count == 3, "three change blocks")
     func landed(_ hunk: Int) -> Bool {
         let y = text.y(ofRow: code.hunks[hunk])

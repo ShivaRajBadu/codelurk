@@ -3,7 +3,8 @@
 A small, fast, read-only code viewer for Mac, for reading and checking code that AI agents write.
 Native Swift and AppKit. The only third-party part is the Mermaid script that draws diagrams.
 
-- Folder tree with syntax highlighting
+- Folder tree, with syntax highlighting and Go to Symbol for more than 100 languages and file types, including code inside web
+  pages, templates and Markdown
 - Live view of changes: edited files are marked in the tree and listed under Changes, newest first, with how many
   lines changed. Lock files and other generated files come last, in a group of their own
 - Shows exactly what changed since you last read a file, with or without git
@@ -14,6 +15,8 @@ Native Swift and AppKit. The only third-party part is the Mermaid script that dr
 - Comment on lines and copy the comment, with file and line numbers, for your coding agent
 - Changes shown inline or side by side, with the changed words marked and all places shown beside the scroll bar
 - Tabs
+- Shows characters that can't be seen, such as those that reverse text or have no width, and counts them above the file. Code
+  can hide instructions or look different from what it does with them.
 - Previews: Markdown, Mermaid diagrams, HTML, SVG, PDF, CSV and TSV tables, and images
 - Go to definition, find uses, symbols in a file, back and forward
 - Find a file by name, or search text across all files

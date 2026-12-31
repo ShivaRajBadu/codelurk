@@ -104,12 +104,13 @@ public enum LineDiff {
     /// Leaves out unchanged lines far from any change.
     /// - Parameters:
     ///   - shown: Lines of the new version to keep all the same.
+    ///   - kept: More of them, one by one.
     /// - Returns: Rows to replace by one row each, from top to bottom.
-    public static func gaps(_ rows: [Row], around: Int = 3, shown: [ClosedRange<Int32>] = []) -> [Range<Int>] {
+    public static func gaps(_ rows: [Row], around: Int = 3, shown: [ClosedRange<Int32>] = [], kept: Set<Int32> = []) -> [Range<Int>] {
         var keep = [Bool](repeating: false, count: rows.count)
         for i in rows.indices {
             if rows[i].kind != .same { for k in max(0, i - around)...min(rows.count - 1, i + around) { keep[k] = true } }
-            else if shown.contains(where: { $0.contains(rows[i].line) }) { keep[i] = true }
+            else if kept.contains(rows[i].line) || shown.contains(where: { $0.contains(rows[i].line) }) { keep[i] = true }
         }
         var out: [Range<Int>] = [], i = 0
         while i < rows.count {

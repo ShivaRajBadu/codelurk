@@ -54,6 +54,11 @@ public final class Workspace {
     }
     /// Files that were moved are in here twice, as deleted and as new. `moves` says which belong together.
     private var changes: [String: Change] = [:]
+    /// New files that may be gone in a moment: many tools save into a file of their own first and then rename it. They are
+    /// listed once they have lasted a little.
+    private var fresh: [String: Date] = [:]
+    private var isFreshCheckPending = false
+    private static let settling = 0.3
     /// The old path for each new one.
     private var moves: [String: String] = [:]
     /// The files that were compared last and are not known to have moved, so that nothing is read twice.
@@ -150,7 +155,7 @@ public final class Workspace {
         if let early { DispatchQueue.main.async { completion(early.files, early.partial) }; return }
         queue.async { [self] in
             var all = known
-            for (path, c) in changes { if c.kind == .deleted { all.remove(path) } else { all.insert(path) } }
+            for (path, c) in changes where !isUnsettled(path) { if c.kind == .deleted { all.remove(path) } else { all.insert(path) } }
             let sorted = all.sorted(), partial = truncated
             DispatchQueue.main.async { completion(sorted, partial) }
         }
@@ -229,7 +234,7 @@ public final class Workspace {
 
     public func markAllRead() {
         queue.async { [self] in
-            for rel in Array(changes.keys) { acceptDisk(rel) }
+            for rel in Array(changes.keys) where !isUnsettled(rel) { acceptDisk(rel) } // Only what could be seen.
             publish([])
         }
     }
@@ -478,7 +483,8 @@ public final class Workspace {
             if rel.hasPrefix(".git/"), Self.isGitState(rel.dropFirst(4)) { gitChanged = true }
             if name == ".DS_Store" || isInsideIgnored(rel) { continue }
             let parent = (rel as NSString).deletingLastPathComponent
-            folders.insert(parent)
+            // The tree doesn't need to know about a file that came and went, or not yet.
+            defer { if truncated || known.contains(rel) || before[rel] != nil || changes[rel] == nil && has(kFSEventStreamEventFlagItemIsDir) || changes[rel] != nil && !isUnsettled(rel) { folders.insert(parent) } }
             if has(kFSEventStreamEventFlagItemIsDir) || has(kFSEventStreamEventFlagMustScanSubDirs) {
                 // A moved folder is a single event that says nothing about the files inside.
                 if has(moved), !isIgnoredFolder(rel, name: name) { toRescan.insert(rel); toRescan.insert(Self.spelling(rel, in: root)) }
@@ -583,8 +589,29 @@ public final class Workspace {
         if let kind {
             let modified = Date(timeIntervalSince1970: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9)
             let date = kind == .deleted ? (changes[rel]?.kind == .deleted ? changes[rel]!.date : Date()) : modified
+            if kind != .added { fresh[rel] = nil } else if changes[rel]?.kind != .added { fresh[rel] = Date(); checkFresh() }
             changes[rel] = Change(kind: kind, date: date)
-        } else { changes[rel] = nil }
+        } else { changes[rel] = nil; fresh[rel] = nil }
+    }
+
+    /// Whether a file is too new to be listed. One that was moved here isn't.
+    private func isUnsettled(_ rel: String) -> Bool { fresh[rel] != nil && moves[rel] == nil }
+
+    private func checkFresh() {
+        if isFreshCheckPending { return }
+        isFreshCheckPending = true
+        queue.asyncAfter(deadline: .now() + Self.settling) { [weak self] in
+            guard let self, !self.isStopping else { return }
+            self.isFreshCheckPending = false
+            let limit = Date().addingTimeInterval(0.02 - Self.settling)
+            var folders: Set<String> = [], st = stat()
+            for rel in self.fresh.filter({ $0.value <= limit }).keys {
+                self.fresh[rel] = nil
+                if lstat(self.root + "/" + rel, &st) != 0 { self.evaluate(rel) } else { folders.insert((rel as NSString).deletingLastPathComponent) }
+            }
+            if !folders.isEmpty { self.publish(folders) }
+            if !self.fresh.isEmpty { self.checkFresh() }
+        }
     }
 
     /// Finds deleted files that came back under another name. Each pair stays until one of the two changes sides.
@@ -619,7 +646,7 @@ public final class Workspace {
 
     private func publish(_ folders: Set<String>) {
         findMoves()
-        var list = changes
+        var list = fresh.isEmpty ? changes : changes.filter { !isUnsettled($0.key) }
         for (path, old) in moves {
             list[path] = Change(kind: .modified, date: changes[path]!.date, movedFrom: old)
             list[old] = nil

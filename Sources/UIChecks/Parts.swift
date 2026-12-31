@@ -5,7 +5,7 @@ import ReaderCore
 /// Showing only the changed parts of a file.
 func checkParts() {
     let clip = code.scroll.contentView
-    func lines(_ change: [Int: String] = [:]) -> String { (1...2000).map { change[$0] ?? ($0 % 100 == 1 ? "func part\($0)() {" : "  line \($0)") + "" }.joined(separator: "\n") + "\n" }
+    func lines(_ change: [Int: String] = [:]) -> String { (1...2000).map { change[$0] ?? ($0 % 100 == 1 ? "func part\($0)() {" : $0 % 100 == 99 ? "}" : "  line \($0)") }.joined(separator: "\n") + "\n" }
     func loaded(_ name: String? = nil, _ ok: @escaping () -> Bool = { true }) { wait(name) { !reader.isLoading && ok() } }
     func gaps() -> [Int] { text.rows.indices.filter { text.rows[$0].kind == .gap } }
     func title(_ i: Int) -> String { text.substring(text.characters(ofRow: gaps()[i])) }
@@ -66,6 +66,14 @@ func checkParts() {
     openAndWait("page.md"); if code.isPreviewing { reader.togglePreview(); loaded() }
     check(!gaps().isEmpty, "the source of a page leaves lines out"); reader.togglePreview(); loaded(nil) { code.isPreviewing }
     check(code.document.gaps.isEmpty, "the formatted page doesn’t"); reader.togglePreview(); loaded()
+    let sneaky = lines([100: "  x", 1600: "  let ad\u{200B}min = 1"]); write("same.swift", sneaky); wait(nil) { reader.changes["same.swift"] != nil }
+    openAndWait("same.swift"); reader.markRead(); wait(nil) { reader.changes["same.swift"] == nil && !reader.isLoading }
+    write("same.swift", sneaky.replacingOccurrences(of: "line 50\n", with: "changed\n")); wait(nil) { reader.changes["same.swift"] != nil }
+    openAndWait("same.swift"); check(shows(1600) && !shows(1590) && !reader.hiddenButton.isHidden, "a line with a hidden character is never left out")
+    write("ends.swift", "func early() {\n  one()\n}\n" + (0..<20).map { "let a\($0) = 1\n" }.joined()); wait(nil) { reader.changes["ends.swift"] != nil }
+    openAndWait("ends.swift"); reader.markRead(); wait(nil) { reader.changes["ends.swift"] == nil && !reader.isLoading }
+    write("ends.swift", "func early() {\n  one()\n}\n" + (0..<20).map { "let a\($0) = \($0 == 15 ? 2 : 1)\n" }.joined()); wait(nil) { reader.changes["ends.swift"] != nil }
+    openAndWait("ends.swift"); check(!gaps().isEmpty && !title(0).contains("early"), "a function that has ended isn’t named: \(title(0))")
     openAndWait("b.swift"); reader.toggleOnlyChanges(); loaded("turning it off shows everything") { gaps().isEmpty && text.rows.count > 2000 }
     closeProject()
 }

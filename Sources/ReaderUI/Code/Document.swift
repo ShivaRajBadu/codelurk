@@ -135,7 +135,9 @@ struct Document {
         }
         // A formatted page always shows everything, and comments on it need all its lines.
         let hides = request.onlyChanges && doc.added + doc.removed > 0 && doc.preview == nil
-        if hides, let line = request.wanted, LineDiff.gaps(doc.rows, shown: doc.parts).contains(where: { doc.rows[$0.lowerBound].line <= line && line <= doc.rows[$0.upperBound - 1].line }) {
+        // Characters that can't be seen must not be left out without a word.
+        let kept = hides ? HiddenCharacters.lines(new) : []
+        if hides, let line = request.wanted, LineDiff.gaps(doc.rows, shown: doc.parts, kept: kept).contains(where: { doc.rows[$0.lowerBound].line <= line && line <= doc.rows[$0.upperBound - 1].line }) {
             doc.parts.append(max(0, line - 3)...line + 3)
         }
         if request.sideBySide, doc.added + doc.removed > 0, let old {
@@ -143,7 +145,7 @@ struct Document {
             var left = Document()
             if hides {
                 // Both sides change in the same rows, so they stay level.
-                let gaps = LineDiff.gaps(zip(sides.new, sides.old).map { $1.kind == .same ? $0 : $1 }, shown: doc.parts)
+                let gaps = LineDiff.gaps(zip(sides.new, sides.old).map { $1.kind == .same ? $0 : $1 }, shown: doc.parts, kept: kept)
                 doc.hide(gaps, in: &sides.new, new, language)
                 left.gapTitles = doc.gapTitles
                 for g in gaps.reversed() { sides.old.replaceSubrange(g, with: [Row(kind: .gap, line: sides.old[g.lowerBound].line)]) }
@@ -155,14 +157,14 @@ struct Document {
             doc.rows = sides.new
         } else if hides {
             var rows = doc.rows
-            doc.hide(LineDiff.gaps(rows, shown: doc.parts), in: &rows, new, language)
+            doc.hide(LineDiff.gaps(rows, shown: doc.parts, kept: kept), in: &rows, new, language)
             doc.rows = rows
         }
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
         return doc
     }
 
-    /// Puts one row in place of each range, and says what is there and which definition comes next.
+    /// Puts one row in place of each range, and says how many lines it stands for and what the next lines belong to.
     private mutating func hide(_ ranges: [Range<Int>], in rows: inout [Row], _ text: SourceText, _ language: Language?) {
         guard !ranges.isEmpty else { return }
         let symbols = language.flatMap { text.units.count <= Self.maxHighlightUnits ? Symbol.list(text, $0) : nil } ?? []
@@ -174,7 +176,7 @@ struct Document {
             var title = "⋯  \(r.count.formatted()) unchanged lines"
             if let after = rows[r.upperBound...].first(where: \.isCurrent) {
                 while next < symbols.count, symbols[next].line < after.line { next += 1 }
-                if next > 0 { title += "  \(symbols[next - 1].name)" }
+                if let around = symbols[..<next].suffix(500).last(where: { $0.lastLine >= after.line }) { title += "  \(around.name)" }
             }
             gapTitles.append(title)
             at = r.upperBound

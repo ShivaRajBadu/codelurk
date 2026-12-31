@@ -20,6 +20,16 @@ public enum HiddenCharacters {
         return out
     }
 
+    /// The lines that have any.
+    public static func lines(_ text: SourceText) -> Set<Int32> {
+        var out: Set<Int32> = [], line = 0
+        for r in ranges(text.units) {
+            while line + 1 < text.lineCount, text.lineStarts[line + 1] <= r.location { line += 1 }
+            out.insert(Int32(line))
+        }
+        return out
+    }
+
     /// How many characters a range from `ranges` has. The ones made of two halves count once.
     public static func count(_ units: [UInt16], in ranges: [NSRange]) -> Int {
         ranges.reduce(0) { n, r in n + units[r.location..<NSMaxRange(r)].reduce(0) { $0 + ($1 & 0xFC00 == 0xDC00 ? 0 : 1) } }

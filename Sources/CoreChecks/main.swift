@@ -379,6 +379,7 @@ check(latest == quiet, "closed file is no longer watched")
 alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
 checkWatching()
+checkSaving()
 checkLanguages()
 checkPartialRead()
 
