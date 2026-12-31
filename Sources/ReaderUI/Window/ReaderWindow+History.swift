@@ -111,16 +111,13 @@ extension ReaderWindow {
 
     @objc func copyLink() {
         guard !isLoading, current != nil else { return }
-        var text: SourceText?, lines: ClosedRange<Int>?, data: Data?
+        var lines: ClosedRange<Int>?, data: Data?
         if !code.isPreviewing, case .content(let d) = code.document.marking, let s = code.selectedLines() {
             if s.removed { notify("This line was removed. Select lines that are still here"); return }
             (data, lines) = (d, (s.first - 1)...(s.last - 1))
         }
         let names = names, shown = shownCommit
-        ask({ root, job -> Git.Link in
-            text = data.flatMap { SourceText(data: $0) }
-            return Git.link(root: root, names, lines: lines, of: text, in: shown, job: job)
-        }) { [weak self] link in
+        ask({ [data, lines] root, job in Git.link(root: root, names, lines: lines, of: data.flatMap { SourceText(data: $0) }, in: shown, job: job) }) { [weak self] link in
             guard let self else { return }
             switch link {
             case .found(let url, let isPushed, let unknown):
