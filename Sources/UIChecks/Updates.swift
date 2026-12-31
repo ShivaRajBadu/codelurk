@@ -9,6 +9,7 @@ func checkUpdates() {
     let key = Curve25519.Signing.PrivateKey(), id = "test.codelurk.made-up", home = dir + "/updates", app = URL(fileURLWithPath: home + "/Applications/CodeLurk.app")
     let base = "https://example.invalid/latest/", address = URL(string: base + "latest.txt")!
     func v(_ s: String) -> Version { Version(s)! }
+    let kind = Updater.World(app: app, id: id, version: v("1"), address: address, keys: []).kind
     try? fm.createDirectory(atPath: home, withIntermediateDirectories: true)
 
     // Made-up apps. They hold a program that really runs.
@@ -21,15 +22,17 @@ func checkUpdates() {
         try! fm.copyItem(atPath: program, toPath: path + "/Contents/MacOS/Made"); try! version.write(toFile: path + "/Contents/Resources/words.txt", atomically: true, encoding: .utf8)
         if signed { run("/usr/bin/codesign", ["--force", "--sign", "-", path]) }
     }
-    /// Zips what is made in a folder of its own.
+    /// Zips what is made in a folder of its own, and keeps in mind what stands for the app in there.
+    var sums: [Data: String] = [:]
     func zip(_ name: String, _ fill: (String) -> Void) -> Data {
         let folder = home + "/zips/" + name; try! fm.createDirectory(atPath: folder, withIntermediateDirectories: true); fill(folder)
-        run("/usr/bin/ditto", ["-c", "-k", folder, folder + ".zip"]); return fm.contents(atPath: folder + ".zip")!
+        run("/usr/bin/ditto", ["-c", "-k", folder, folder + ".zip"]); let zip = fm.contents(atPath: folder + ".zip")!
+        sums[zip] = (try! fm.contentsOfDirectory(atPath: folder)).sorted().first { $0.hasSuffix(".app") }.flatMap { Release.sum(of: URL(fileURLWithPath: folder + "/" + $0)) }; return zip
     }
     func signed(_ text: String, by k: Curve25519.Signing.PrivateKey? = nil) -> Data { Data((try! (k ?? key).signature(for: Data(text.utf8)).base64EncodedString() + "\n" + text).utf8) }
-    func latest(_ version: String, _ download: Data, needs: String = "13.0", system: String = "mac", by k: Curve25519.Signing.PrivateKey? = nil) -> Data {
+    func latest(_ version: String, _ download: Data, needs: String = "13.0", system: String? = nil, by k: Curve25519.Signing.PrivateKey? = nil) -> Data {
         let sum = SHA256.hash(data: download).map { String(format: "%02x", $0) }.joined()
-        return signed(#"{"app":"\#(id)","version":"\#(version)","page":"https://example.invalid/new","files":{"\#(system)":{"url":"\#(version).zip","size":\#(download.count),"sha256":"\#(sum)","needs":"\#(needs)"}}}"#, by: k)
+        return signed(#"{"app":"\#(id)","version":"\#(version)","page":"https://example.invalid/new","files":{"\#(system ?? kind)":{"url":"\#(version).zip","size":\#(download.count),"sha256":"\#(sum)","contents":"\#(sums[download] ?? sum)","needs":"\#(needs)"}}}"#, by: k)
     }
 
     // The world around it
@@ -57,6 +60,7 @@ func checkUpdates() {
     var gone: Bool { !fm.fileExists(atPath: own) }
 
     let newer = zip("newer") { make("0.4.0", at: $0 + "/CodeLurk.app") }
+    func isReal(_ u: URL = app) -> Bool { AppSwap.isReal(u, id: id, version: v("0.4.0"), contents: sums[newer]!) }
     // Nothing new
     var u = fresh(); web = ["latest.txt": latest("0.3.0", newer)]
     check(look(u, .newest) && asked == ["latest.txt"] && u.waiting == nil, "with the newest version nothing is downloaded")
@@ -66,17 +70,17 @@ func checkUpdates() {
     web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]
     u = fresh(); check(look(u, .ready(v("0.4.0"))) && asked == ["latest.txt", "0.4.0.zip"] && version() == "0.3.0", "a newer one is fetched, and nothing changes while the app is open")
     check(u.page?.absoluteString == "https://example.invalid/new", "with the page about it"); check(scanned == ["0.4.0"], "macOS has checked it once by then \(scanned)")
-    var took = Date(); AppSwap.scan(u.waiting!.app); check(-took.timeIntervalSinceNow < 11 && AppSwap.fingerprint(of: u.waiting!.app, id: id, version: v("0.4.0")) == u.waiting!.print, "which changes nothing in it"); print(String(format: "      the check took %.0f ms", -took.timeIntervalSinceNow * 1000))
+    var took = Date(); AppSwap.scan(u.waiting!.app); check(-took.timeIntervalSinceNow < 11 && isReal(u.waiting!.app), "which changes nothing in it"); print(String(format: "      the check took %.0f ms", -took.timeIntervalSinceNow * 1000))
     took = Date(); AppSwap.scan(URL(fileURLWithPath: home + "/none.app")); check(-took.timeIntervalSinceNow < 11, "and doesn't get stuck")
     let time = wait(nil) { true }, start = Date(); _ = time
-    check(u.install() && version() == "0.4.0" && words() == "0.4.0" && AppSwap.fingerprint(of: app, id: id, version: v("0.4.0")) != nil, "when the app quits, it moves in (\(version() ?? "nothing"))"); print(String(format: "      moving in took %.1f ms", Date().timeIntervalSince(start) * 1000))
+    check(u.install() && version() == "0.4.0" && words() == "0.4.0" && isReal(), "when the app quits, it moves in (\(version() ?? "nothing"))"); print(String(format: "      moving in took %.1f ms", Date().timeIntervalSince(start) * 1000))
     let p = Process(); p.executableURL = app.appendingPathComponent("Contents/MacOS/Made"); try! p.runToEnd(); check(p.terminationStatus == 7, "and runs")
     check((try? fm.contentsOfDirectory(atPath: home + "/Applications")) == ["CodeLurk.app"], "alone in its folder"); wait("nothing is left behind") { !fm.fileExists(atPath: own) }
     check(reopened.isEmpty && !u.install(), "once, and the app stays closed")
     u = fresh(); _ = look(u, .ready(v("0.4.0"))); u.restart(); check(quits == 1 && version() == "0.3.0", "to restart, it quits first"); u.install(); check(version() == "0.4.0" && reopened == [app], "and the new one opens")
 
     // Fakes and damage
-    func refuses(_ name: String, _ latest: Data, _ download: Data? = nil) { web = ["latest.txt": latest]; web["0.4.0.zip"] = download; let u = fresh(); check(look(u, .notGenuine) && u.waiting == nil && gone && !u.install() && version() == "0.3.0", name) }
+    func refuses(_ name: String, _ latest: Data, _ download: Data? = nil, _ state: Updater.State = .notGenuine) { web = ["latest.txt": latest]; web["0.4.0.zip"] = download; let u = fresh(); check(look(u, state) && u.waiting == nil && gone && !u.install() && version() == "0.3.0", name) }
     refuses("a file signed with another key is refused", latest("0.4.0", newer, by: Curve25519.Signing.PrivateKey()), newer); check(asked == ["latest.txt"], "before anything is downloaded")
     refuses("so is a page of a hotel", Data("<html>Welcome! Room number?</html>\n".utf8), newer)
     var other = newer; other[other.count / 2] ^= 1; refuses("a download with one changed bit is refused", latest("0.4.0", newer), other)
@@ -88,7 +92,10 @@ func checkUpdates() {
         ("an app with a file too many", zip("more") { make("0.4.0", at: $0 + "/CodeLurk.app"); try! "x".write(toFile: $0 + "/CodeLurk.app/Contents/Resources/more.txt", atomically: true, encoding: .utf8) }),
         ("an app with a file missing", zip("less") { make("0.4.0", at: $0 + "/CodeLurk.app"); try! fm.removeItem(atPath: $0 + "/CodeLurk.app/Contents/Resources/words.txt") }),
     ]
-    for (name, data) in odd { refuses("a mistake of our own is noticed: " + name, latest("0.4.0", data), data) }
+    for (name, data) in odd { refuses("a mistake of our own is noticed: " + name, latest("0.4.0", data), data, .manual(v("0.4.0"), .noRoom)) }
+    // Another program on this Mac may put its own file in the place of the download, just before that is unpacked.
+    let foreign = zip("foreign") { make("0.4.0", at: $0 + "/CodeLurk.app"); try! "mine".write(toFile: $0 + "/CodeLurk.app/Contents/Resources/words.txt", atomically: true, encoding: .utf8); run("/usr/bin/codesign", ["--force", "--sign", "-", $0 + "/CodeLurk.app"]) }
+    check(AppSwap.unpack(foreign, id: id, version: v("0.4.0"), contents: sums[foreign]!, beside: app) != nil && AppSwap.unpack(foreign, id: id, version: v("0.4.0"), contents: sums[newer]!, beside: app) == nil && gone, "what is unpacked has to be what was signed, not only look like it")
 
     // No answer, and when it tries again
     u = fresh(); web = [:]; check(look(u, .noAnswer), "without a connection it says so"); web = ["latest.txt": latest("0.4.0", newer)]; check(look(u, .noAnswer) && gone, "also if only the download fails")
@@ -113,6 +120,17 @@ func checkUpdates() {
     asked = []; _ = look(u, .ready(v("0.4.0"))); check(asked == ["latest.txt"], "what waits isn't fetched again"); web = [:]; u.look(isAsked: false); wait(nil) { asked.count == 2 }; spin(0.05); check(u.state == .ready(v("0.4.0")), "and stays ready without a connection")
     web = ["latest.txt": latest("0.5.0", newest), "0.5.0.zip": newest]; check(look(u, .ready(v("0.5.0"))) && u.install() && version() == "0.5.0", "but something newer takes its place")
 
+    // Taken back
+    web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; u = fresh(); _ = look(u, .ready(v("0.4.0"))); web["latest.txt"] = latest("0.3.0", newer); u.look(isAsked: false); check(settled(u, .quiet) && u.waiting == nil && gone && !u.install() && version() == "0.3.0", "a version that we took back doesn’t move in")
+    web = ["latest.txt": latest("0.5.0", newest), "0.5.0.zip": newest, "0.4.0.zip": newer]; u = fresh(); _ = look(u, .ready(v("0.5.0"))); web["latest.txt"] = latest("0.4.0", newer); check(look(u, .ready(v("0.4.0"))) && u.install() && version() == "0.4.0", "but the one before it does")
+    // Turned off
+    web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; u = fresh(); _ = look(u, .ready(v("0.4.0"))); u.drop(); check(u.state == .quiet && gone && !u.install() && version() == "0.3.0", "what waits can be dropped")
+    for step in 1...2 { u = fresh(); hold = []; u.look(isAsked: false); if step == 2 { let first = hold!; hold = []; first.forEach { $0() }; wait(nil) { !hold!.isEmpty } }; u.drop(); let held = hold!; hold = nil; held.forEach { $0() }; spin(0.4); check(u.state == .quiet && u.waiting == nil && gone, "also while it is on its way (\(step))") }
+    isScanning = false; u = fresh { $0.scan = { _ in DispatchQueue.main.async { isScanning = true }; usleep(200_000) } }; u.look(isAsked: false); wait(nil) { isScanning }; u.drop(); check(look(u, .ready(v("0.4.0"))), "and asking right after that starts over"); spin(0.3); check(u.waiting.map { isReal($0.app) } == true && u.install() && version() == "0.4.0", "without mixing them up")
+    // Changed in the very moment when it moves in
+    u = fresh { $0.swap = { new, old in let ok = AppSwap.swap(new, with: old); if version(old) == "0.4.0" { try! "mine".write(toFile: old.path + "/Contents/Resources/words.txt", atomically: true, encoding: .utf8) }; return ok } }
+    _ = look(u, .ready(v("0.4.0"))); check(!u.install() && version() == "0.3.0" && words() == "0.3.0", "if something else is there after the move, the old one comes back"); wait(nil) { gone }
+
     // The person has to do it
     web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]
     func byHand(_ name: String, _ why: Updater.Reason, _ u: Updater) { check(look(u, .manual(v("0.4.0"), why)) && asked == ["latest.txt"] && !u.install() && version() == "0.3.0", name) }
@@ -129,13 +147,15 @@ func checkUpdates() {
     u = ready(); isTwice = true; check(!u.install() && version() == "0.3.0", "while a second copy is open, nothing is replaced")
     u = ready(); try? fm.removeItem(at: u.waiting!.app.appendingPathComponent("Contents/Resources/words.txt")); check(!u.install() && version() == "0.3.0" && Settings.failedUpdate.value.isEmpty, "a waiting version with a file missing isn't used")
     u = ready(); let there = u.waiting!.app; try? fm.removeItem(at: there); make("0.4.0", at: there.path); try! "mine".write(toFile: there.path + "/Contents/Resources/words.txt", atomically: true, encoding: .utf8); run("/usr/bin/codesign", ["--force", "--sign", "-", there.path])
-    check(AppSwap.fingerprint(of: there, id: id, version: v("0.4.0")) != nil && !u.install() && version() == "0.3.0", "nor one that another program put there, however well it is signed")
+    check(AppSwap.isReal(there, id: id, version: v("0.4.0"), contents: Release.sum(of: there)!) && !u.install() && version() == "0.3.0", "nor one that another program put there, however well it is signed")
     u = ready(); chmod(home + "/Applications", 0o555); check(!u.install() && version() == "0.3.0" && Settings.failedUpdate.value == "0.4.0", "if macOS says no, everything is as it was"); chmod(home + "/Applications", 0o755)
     asked = []; u.look(isAsked: false); wait(nil) { u.state == .manual(v("0.4.0"), .notAllowed) }; check(asked == ["latest.txt"], "and it isn't fetched every day for nothing")
 
-    checkOtherDisks(world, make: { make($0, at: $1) })
+    checkOtherDisks(world, make: { make($0, at: $1) }, full: { place, data, contents in
+        sums[data] = contents; web = ["latest.txt": latest("0.4.0", data), "0.4.0.zip": data]; let u = fresh { $0.app = place }; check(look(u, .manual(v("0.4.0"), .noRoom)) && u.waiting == nil, "a full disk isn’t called a fake")
+    })
     checkFetching()
-    checkUpdateNews(world, latest: { web["latest.txt"] = $0 == nil ? nil : latest($0!, newer, needs: $1); web["0.4.0.zip"] = newer }, make: { make("0.3.0", at: app.path) })
+    checkUpdateNews(world, latest: { web["latest.txt"] = $0 == nil ? nil : latest($0!, newer, needs: $1, by: $1.isEmpty ? Curve25519.Signing.PrivateKey() : nil); web["0.4.0.zip"] = newer }, make: { make("0.3.0", at: app.path) })
 
     // Which copies do it at all
     func bundle(_ name: String, _ more: [String: Any]) -> Bundle { let path = home + "/\(name).app"; make("0.3.0", at: path); let url = URL(fileURLWithPath: path + "/Contents/Info.plist"); var info = NSDictionary(contentsOf: url) as! [String: Any]; info.merge(more) { $1 }; (info as NSDictionary).write(to: url, atomically: true); return Bundle(path: path)! }
@@ -147,7 +167,7 @@ func checkUpdates() {
 }
 
 /// Two small disks that show up nowhere: one for an app that isn't on the Mac's own disk, and one that can only be read.
-private func checkOtherDisks(_ world: Updater.World, make: (String, String) -> Void) {
+private func checkOtherDisks(_ world: Updater.World, make: (String, String) -> Void, full: (_ app: URL, _ zip: Data, _ contents: String) -> Void) {
     let image = dir + "/disk.dmg", mount = dir + "/disk", app = URL(fileURLWithPath: mount + "/CodeLurk.app")
     try! fm.createDirectory(atPath: mount, withIntermediateDirectories: true)
     run("/usr/bin/hdiutil", ["create", "-quiet", "-size", "24m", "-fs", "APFS", "-volname", "CodeLurk checks", image])
@@ -155,18 +175,22 @@ private func checkOtherDisks(_ world: Updater.World, make: (String, String) -> V
     defer { run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]) }
     make("0.3.0", app.path)
     guard AppSwap.version(of: app, id: world.id) != nil else { check(false, "a small disk for the checks"); return }
-    make("0.4.0", dir + "/there/CodeLurk.app"); run("/usr/bin/ditto", ["-c", "-k", dir + "/there", dir + "/there.zip"])
-    let new = AppSwap.unpack(fm.contents(atPath: dir + "/there.zip")!, id: world.id, version: Version("0.4.0")!, beside: app)
+    make("0.4.0", dir + "/there/CodeLurk.app"); run("/usr/bin/ditto", ["-c", "-k", dir + "/there", dir + "/there.zip"]); let sum = Release.sum(of: URL(fileURLWithPath: dir + "/there/CodeLurk.app"))!
+    func isNew(_ u: URL) -> Bool { AppSwap.isReal(u, id: world.id, version: Version("0.4.0")!, contents: sum) }
+    let new = AppSwap.unpack(fm.contents(atPath: dir + "/there.zip")!, id: world.id, version: Version("0.4.0")!, contents: sum, beside: app)
     check(new?.app.path.contains(mount) == true, "for an app on another disk, the new version waits there"); if let new { check(AppSwap.swap(new.app, with: app) && AppSwap.version(of: app, id: world.id)?.description == "0.4.0", "and moves in") }
     run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]); run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-noautofsck", "-mountpoint", mount, image])
     check(fm.fileExists(atPath: app.path) && AppSwap.obstacle(at: app) == .readOnly, "an app that is still in its disk image can't be replaced")
     run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]); run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-size", "24m", "-fs", "HFS+", "-volname", "CodeLurk checks", image]); run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-noautofsck", "-mountpoint", mount, image])
     // A disk with an older format can't let them change places in one step.
-    make("0.3.0", app.path); let old = AppSwap.unpack(fm.contents(atPath: dir + "/there.zip")!, id: world.id, version: Version("0.4.0")!, beside: app)
+    make("0.3.0", app.path); let old = AppSwap.unpack(fm.contents(atPath: dir + "/there.zip")!, id: world.id, version: Version("0.4.0")!, contents: sum, beside: app)
     guard let old, old.app.path.contains(mount) else { check(false, "a disk with an older format"); return }
     check(renamex_np(old.app.path, app.path, UInt32(RENAME_SWAP)) != 0 && AppSwap.obstacle(at: app) == nil && AppSwap.swap(old.app, with: app) && AppSwap.version(of: app, id: world.id)?.description == "0.4.0", "on a disk with an older format it moves in with two steps")
-    check(AppSwap.fingerprint(of: app, id: world.id, version: Version("0.4.0")!) == old.print && (try? fm.contentsOfDirectory(atPath: old.app.deletingLastPathComponent().path)) == ["old"], "whole, and the old one is out of the way")
-    check(!AppSwap.swap(old.app, with: app) && AppSwap.fingerprint(of: app, id: world.id, version: Version("0.4.0")!) == old.print, "if the second step fails, the first is undone")
+    check(isNew(app) && AppSwap.version(of: old.app, id: world.id)?.description == "0.3.0" && AppSwap.swap(old.app, with: app) && isNew(old.app) && AppSwap.version(of: app, id: world.id)?.description == "0.3.0", "whole, and back again")
+    try? fm.removeItem(at: old.app); check(!AppSwap.swap(old.app, with: app) && AppSwap.version(of: app, id: world.id)?.description == "0.3.0", "if the second step fails, the first is undone")
+    // No room left. The new version is small to download, but large once it is unpacked.
+    try! Data(count: 40_000_000).write(to: URL(fileURLWithPath: dir + "/there/CodeLurk.app/Contents/Resources/large")); run("/usr/bin/codesign", ["--force", "--sign", "-", dir + "/there/CodeLurk.app"]); run("/usr/bin/ditto", ["-c", "-k", dir + "/there", dir + "/large.zip"])
+    full(app, fm.contents(atPath: dir + "/large.zip")!, Release.sum(of: URL(fileURLWithPath: dir + "/there/CodeLurk.app"))!); check(AppSwap.version(of: app, id: world.id)?.description == "0.3.0", "and the old one stays")
 }
 
 /// A web server that only this Mac can reach. It behaves like the internet on a bad day.
@@ -244,8 +268,13 @@ private func checkUpdateNews(_ world: Updater.World, latest: (String?, String) -
     app.checkForUpdates(); check(r.news?.card.title.stringValue == "CodeLurk 0.4.0 is ready.", "the menu offers it again"); r.news!.card.other.performClick(nil); app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     check(AppSwap.version(of: world.app, id: world.id)?.description == "0.4.0", "and restarting puts it in place")
 
+    // A fake. Whoever made it may have changed the page as well.
+    make(); let before = pages.count; latest("0.4.0", ""); app.startUpdater(world); app.checkForUpdates(); wait("a fake is called one") { r.news?.card.title.stringValue == "That didn’t look right." }; picture("update-fake"); check(r.news!.card.other.isHidden && r.news!.card.skip.isHidden, "without a way to the page"); r.news!.card.main.performClick(nil); check(pages.count == before && r.news!.card.superview == nil, "nobody is sent there"); latest("0.4.0", "13.0")
+
     // By itself, and by hand
     make(); Settings.lastUpdateCheck.value = 0; Settings.toldVersion.value = ""; r.news = nil; app.startUpdater(world); wait("found by itself, it says so in one line") { r.status.stringValue.contains("0.4.0 is ready") }; check(r.news == nil && r.activity.gear.count == 1, "without a card")
+    app.toggleUpdates(); check(Settings.updatesItself.value == "no" && r.activity.gear.count == 0 && item(look).title == "Check for Updates…" && r.status.stringValue.contains("Fine"), "turned off, it forgets that one"); app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)); check(AppSwap.version(of: world.app, id: world.id)?.description == "0.3.0", "and it doesn’t move in")
+    Settings.updatesItself.value = "yes"
     make(); Settings.lastUpdateCheck.value = 0; Settings.toldVersion.value = ""; latest("0.4.0", "99.0"); app.startUpdater(world); wait("what the person has to do gets a card") { r.news?.card.title.stringValue == "CodeLurk 0.4.0 is out." }; check(r.news!.card.text.stringValue.contains("macOS 99 or later") && item(look).title == "Get CodeLurk 0.4.0…", "which says why"); picture("update-manual")
     r.news = nil; Settings.lastUpdateCheck.value = 0; app.startUpdater(world); wait(nil) { r.activity.gear.count == 1 && Settings.lastUpdateCheck.value > 0 }; spin(0.05); check(r.news == nil, "once")
 

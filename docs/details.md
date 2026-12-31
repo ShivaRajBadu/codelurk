@@ -81,6 +81,7 @@ the menu of the gear, or look yourself with **Check for Updates…**.
   and matches it byte for byte.
 - A new version is fetched in the background, checked by macOS like any new app, and then waits. When you quit, it changes places
   with the old one. That is a single step, or two where the disk or macOS doesn't allow that, so there is never half an app.
+- If we take a version back, copies that have only fetched it drop it. So does yours when you turn updates off.
 - It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. Then it tells you, and
   you do it by hand.
 - After an update, macOS may ask again whether CodeLurk may open folders like Documents or Desktop. To macOS each version is a

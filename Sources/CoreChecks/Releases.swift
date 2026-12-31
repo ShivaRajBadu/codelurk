@@ -16,8 +16,8 @@ func checkReleases() {
     #if canImport(CryptoKit)
     let mine = Curve25519.Signing.PrivateKey(), other = Curve25519.Signing.PrivateKey(), body = Data("the new app".utf8), hash = Release.sum(body)
     check(Release.sum(Data("abc".utf8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "the sum of a file is the usual one")
-    func text(app: String = "test.app", version: String = "0.4.0", page: String = "https://example.invalid/new", url: String = "https://example.invalid/a.zip", size: Int = body.count, sha256: String = hash, needs: String = "13.0", system: String = "mac") -> String {
-        #"{"app":"\#(app)","version":"\#(version)","page":"\#(page)","later":{"more":[1,2]},"files":{"\#(system)":{"url":"\#(url)","size":\#(size),"sha256":"\#(sha256)","needs":"\#(needs)","extra":true},"else":{"url":"https://example.invalid/b","size":1,"sha256":"\#(hash)"}}}"#
+    func text(app: String = "test.app", version: String = "0.4.0", page: String = "https://example.invalid/new", url: String = "https://example.invalid/a.zip", size: Int = body.count, sha256: String = hash, contents: String = hash, needs: String = "13.0", system: String = "mac") -> String {
+        #"{"app":"\#(app)","version":"\#(version)","page":"\#(page)","later":{"more":[1,2]},"files":{"\#(system)":{"url":"\#(url)","size":\#(size),"sha256":"\#(sha256)","contents":"\#(contents)","needs":"\#(needs)","extra":true},"else":{"url":"https://example.invalid/b","size":1,"sha256":"\#(hash)","contents":"\#(hash)"}}}"#
     }
     func file(_ text: String, by key: Curve25519.Signing.PrivateKey) -> Data { Data((try! key.signature(for: Data(text.utf8)).base64EncodedString() + "\n" + text).utf8) }
     func read(_ f: Data, from address: String = "https://example.invalid/latest/latest.txt", keys: [Curve25519.Signing.PrivateKey]? = nil, for system: String = "mac") -> Result<Release, Error> {
@@ -40,7 +40,7 @@ func checkReleases() {
     check(problem(read(file(text() + String(repeating: " ", count: 70_000), by: mine))) == .notSigned, "nor is a huge one")
 
     // Mistakes of our own, which are signed
-    let wrong = [text(app: "another.app"), text(version: "0.4.0-beta"), text(page: "http://example.invalid/new"), text(url: "http://example.invalid/a.zip"), text(url: "file:///tmp/a.zip"), text(size: 0), text(size: -1), text(size: 100_000_001), text(sha256: "abc"), text(needs: "new"), "{}", "[]", ""]
+    let wrong = [text(app: "another.app"), text(version: "0.4.0-beta"), text(page: "http://example.invalid/new"), text(url: "http://example.invalid/a.zip"), text(url: "file:///tmp/a.zip"), text(size: 0), text(size: -1), text(size: 100_000_001), text(sha256: "abc"), text(contents: "abc"), text(needs: "new"), "{}", "[]", ""]
     check(wrong.allSatisfy { problem(read(file($0, by: mine))) == .unclear }, "what makes no sense is refused, even when it is signed \(wrong.filter { problem(read(file($0, by: mine))) != .unclear })")
     func link(_ url: String, from address: String) -> String? { (try? read(file(text(url: url), by: mine), from: address).get())?.download?.url.absoluteString }
     check(link("new.zip", from: "https://example.invalid/latest/latest.txt") == "https://example.invalid/latest/new.zip" && link("../v2/new.zip", from: "https://example.invalid/latest/latest.txt") == "https://example.invalid/v2/new.zip", "a link can start from the file itself")
@@ -48,5 +48,15 @@ func checkReleases() {
     let none = try? read(good, for: "windows-x64").get(); check(none != nil && none?.download == nil, "a release without a download for this system still counts")
     let d = release!.download!
     check(d.matches(body) && !d.matches(body.dropLast()) && !d.matches(body + Data([0])) && !d.matches(Data(body.reversed())) && !d.matches(Data()), "only the very file that was meant is taken")
+
+    // What stands for an app with everything in it
+    let files = FileManager.default, home = NSTemporaryDirectory() + "codelurk-sum-\(getpid())", app = home + "/Test.app"; defer { try? files.removeItem(atPath: home) }
+    try! files.createDirectory(atPath: app + "/Contents/MacOS", withIntermediateDirectories: true); try! files.createDirectory(atPath: app + "/Contents/Empty", withIntermediateDirectories: true)
+    try! "run".write(toFile: app + "/Contents/MacOS/Test", atomically: true, encoding: .utf8); chmod(app + "/Contents/MacOS/Test", 0o755); try! "words".write(toFile: app + "/Contents/a.txt", atomically: true, encoding: .utf8); symlink("a.txt", app + "/Contents/link")
+    func sum(_ change: String = ":") -> String? { let copy = home + "/copy"; try? files.removeItem(atPath: copy); sh("/", "cp -R '\(app)' '\(copy)' && cd '\(copy)/Contents' && \(change)"); return Release.sum(of: URL(fileURLWithPath: copy)) }
+    let whole = Release.sum(of: URL(fileURLWithPath: app)); check(whole?.count == 64 && sum() == whole && sum("touch a.txt && chmod 600 a.txt && chmod 700 MacOS/Test && xattr -w test yes a.txt") == whole, "a copy of an app has the same sum, whatever its dates are")
+    let changes = ["printf worda > a.txt", "printf words2 > a.txt", ": > new.txt", "mkdir new", "ln -s a.txt new", "rm a.txt", "rmdir Empty", "mv a.txt b.txt", "mv a.txt MacOS/", "mv a.txt A.TXT", "chmod +x a.txt", "chmod -x MacOS/Test", "ln -sf MacOS link", "rm link && cp a.txt link", "rm link && printf a.txt > link", "rmdir Empty && : > Empty"]
+    let same = changes.filter { let s = sum($0); return s == nil || s == whole }; check(same.isEmpty, "but any change in it gives another one \(same)")
+    check(Set(changes.map { sum($0)! }).count == changes.count, "each of them its own"); check(sum("mkfifo pipe") == nil && sum("chmod 0 a.txt") == nil && Release.sum(of: URL(fileURLWithPath: home + "/none")) == nil && Release.sum(of: URL(fileURLWithPath: app + "/Contents/a.txt")) == nil, "what can’t be read, or isn’t a folder, has none")
     #endif
 }

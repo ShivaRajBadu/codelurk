@@ -3,16 +3,23 @@
 # signed file that installed copies use to update themselves. See docs/releasing.md.
 set -eu
 cd "$(dirname "$0")/.."
-key="${CODELURK_KEY:-$HOME/.codelurk-release/main.key}"
-[ -r "$key" ] || { echo "The key for signing is missing: $key" >&2; exit 1; }
-scripts/build-app.sh --release
+key="${CODELURK_KEY_FILE:-$HOME/.codelurk-release/main.key}"
+[ -r "$key" ] || { echo "There is no key for signing. CODELURK_KEY_FILE says in which file it is." >&2; exit 1; }
 name="CodeLurk-$(cat VERSION)"
 inside=$(mktemp -d)
 trap 'rm -rf "$inside"' EXIT
-cp -R dist/CodeLurk.app "$inside/"
-ln -s /Applications "$inside/Applications"
+# Installed copies only take what is signed with a key they know.
+git fetch -q --tags origin
+last=$(git tag -l 'v[0-9]*' --sort=-version:refname | grep -vxF "v$(cat VERSION)" | head -1)
+git show "refs/tags/$last:Resources/update-keys.txt" > "$inside/last-keys.txt" 2>/dev/null || echo "Copies of ${last:-the last release} don't update themselves yet."
+swiftc -o "$inside/sign-update" scripts/sign-update/main.swift Sources/ReaderCore/Release.swift
+scripts/build-app.sh --release
 rm -f "dist/$name"* dist/update.txt
-hdiutil create -quiet -volname CodeLurk -srcfolder "$inside" -fs HFS+ -format ULMO "dist/$name.dmg"
 ditto -c -k --keepParent dist/CodeLurk.app "dist/$name-update.zip"
-swift scripts/sign-update.swift "$key" dist/CodeLurk.app "dist/$name-update.zip" dist/update.txt
+"$inside/sign-update" "$key" "dist/$name-update.zip" "$inside/update.txt" "$inside/last-keys.txt"
+mkdir "$inside/image"
+cp -R dist/CodeLurk.app "$inside/image/"
+ln -s /Applications "$inside/image/Applications"
+hdiutil create -quiet -volname CodeLurk -srcfolder "$inside/image" -fs HFS+ -format ULMO "dist/$name.dmg"
 (cd dist && shasum -a 256 "$name.dmg" > "$name.dmg.sha256" && cat "$name.dmg.sha256")
+mv "$inside/update.txt" dist/

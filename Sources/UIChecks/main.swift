@@ -29,6 +29,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("doorman", checkDoorman),
     ("look", checkLook),
     ("updates", checkUpdates),
+    ("signing", checkSigning),
     ("return", checkReturn),
 ]
 let timed: Set = ["text", "large", "steps"]

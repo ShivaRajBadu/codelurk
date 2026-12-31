@@ -12,11 +12,15 @@ enum AppSwap {
         return access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
     }
 
-    /// A new version that waits, and the fingerprint it had when it was checked.
-    struct Waiting { let app: URL, version: Version, print: Data }
+    /// A new version that waits, and what stands for all its files.
+    struct Waiting {
+        let app: URL, version: Version, contents: String
+        /// The folder that was made for it, which can go with everything in it.
+        var place: URL { app.deletingLastPathComponent().deletingLastPathComponent() }
+    }
 
-    /// Unpacks a download on the same disk as the app. Nil unless it holds the version that was promised.
-    static func unpack(_ zip: Data, id: String, version: Version, beside app: URL) -> Waiting? {
+    /// Unpacks a download on the same disk as the app. Nil unless that works, and it holds what was promised.
+    static func unpack(_ zip: Data, id: String, version: Version, contents: String, beside app: URL) -> Waiting? {
         let files = FileManager.default, own = URL(fileURLWithPath: Workspace.ownFolder("update")), place: URL
         func disk(_ u: URL) -> dev_t? { var s = stat(); return stat(u.path, &s) == 0 ? s.st_dev : nil }
         try? files.removeItem(at: own)
@@ -27,13 +31,13 @@ enum AppSwap {
         }
         let packed = own.appendingPathComponent("new.zip"), out = place.appendingPathComponent("new")
         guard (try? zip.write(to: packed)) != nil, run("/usr/bin/ditto", ["-x", "-k", "--noqtn", packed.path, out.path]), let all = try? files.contentsOfDirectory(at: out, includingPropertiesForKeys: nil),
-              case let apps = all.filter({ $0.pathExtension == "app" }), apps.count == 1, let print = fingerprint(of: apps[0], id: id, version: version) else {
+              case let apps = all.filter({ $0.pathExtension == "app" }), apps.count == 1, isReal(apps[0], id: id, version: version, contents: contents) else {
             for u in [own, place] { try? files.removeItem(at: u) }
             return nil
         }
         try? files.removeItem(at: packed)
         settle(out)
-        return Waiting(app: apps[0], version: version, print: print)
+        return Waiting(app: apps[0], version: version, contents: contents)
     }
 
     /// Waits until a folder is really on the disk. Otherwise parts of it could be missing after a power cut.
@@ -54,16 +58,15 @@ enum AppSwap {
         return (info["CFBundleShortVersionString"] as? String).flatMap(Version.init)
     }
 
-    /// Stands for the program and all its files. Nil unless this is the whole app, with every file as it was when it was signed.
-    static func fingerprint(of app: URL, id: String, version: Version) -> Data? {
-        var code: SecStaticCode?, info: CFDictionary?
+    /// Whether this is what was published, down to the last byte, and macOS takes it for a whole app.
+    static func isReal(_ app: URL, id: String, version: Version, contents: String) -> Bool {
+        var code: SecStaticCode?
         let how = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
-        guard self.version(of: app, id: id) == version, SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
-              SecStaticCodeCheckValidity(code, how, nil) == errSecSuccess, SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
-        return (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
+        guard self.version(of: app, id: id) == version, Release.sum(of: app) == contents, SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }
+        return SecStaticCodeCheckValidity(code, how, nil) == errSecSuccess
     }
 
-    /// Puts the new one where the old one is, and the old one into the folder where the new one was. If that fails, all is as it was.
+    /// Puts each one where the other one is. If that fails, all is as it was.
     static func swap(_ new: URL, with old: URL) -> Bool {
         // Both change places in one step, so there is never a moment without an app, or with half of one.
         if renamex_np(new.path, old.path, UInt32(RENAME_SWAP)) != 0 {
@@ -71,6 +74,7 @@ enum AppSwap {
             let aside = new.deletingLastPathComponent().appendingPathComponent("old").path
             guard rename(old.path, aside) == 0 else { return false }
             guard rename(new.path, old.path) == 0 else { rename(aside, old.path); return false }
+            rename(aside, new.path)
         }
         LSRegisterURL(old as CFURL, true) // So that Finder and the Dock know right away.
         return true

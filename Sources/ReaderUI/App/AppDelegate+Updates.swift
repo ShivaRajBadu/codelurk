@@ -31,7 +31,10 @@ extension AppDelegate {
     private func setUpdates(_ on: Bool) {
         Settings.updatesItself.value = on ? "yes" : "no"
         for r in readers { r.news = nil }
-        if on { updater?.lookIfDue() } else { reader?.notify("Fine. You can always choose Check for Updates") }
+        if on { updater?.lookIfDue(); return }
+        updater?.drop()
+        showUpdateSign()
+        reader?.notify("Fine. You can always choose Check for Updates")
     }
 
     private func updateChanged(isAnswer: Bool) {
@@ -43,7 +46,7 @@ extension AppDelegate {
         case .looking: reader.news = nil; reader.notify("Looking for a newer version…")
         case .newest: reader.news = News("You have the newest one.", "This is CodeLurk \(updater.world.version). Carry on lurking.", mood: .happy, ok)
         case .noAnswer: reader.news = News("I couldn’t find out.", "GitHub didn’t answer. Are you online?", ("Try Again", { [weak self] in self?.checkForUpdates() }), ("Never Mind", {}))
-        case .notGenuine: reader.news = News("That didn’t look right.", "What I got isn’t a real CodeLurk release, so I left it alone. The page with all versions is a safe way to get a new one.", mood: .wide, page, ("Close", {}))
+        case .notGenuine: reader.news = News("That didn’t look right.", "What I got isn’t a real CodeLurk release, so I left it alone. Better not download one yourself either, until I find a real one again.", mood: .wide, ok)
         case .ready(let v):
             if isAnswer { offer(v) } else if Settings.toldVersion.value != v.description { reader.notify("CodeLurk \(v) is ready. It moves in when you quit") }
             Settings.toldVersion.value = v.description
@@ -58,7 +61,8 @@ extension AppDelegate {
         case .readOnly: return "I can’t replace myself here. Drag CodeLurk from the download into Applications and open it there. From then on I can."
         case .notAllowed: return "This Mac doesn’t let me replace myself. Get it from the page, quit me and put me in the Trash. Then drag the new one to Applications."
         case .needs(let system): return "It needs macOS \(system.description.hasSuffix(".0") ? String(system.description.dropLast(2)) : system.description) or later. The one you have keeps working."
-        case .notForMac: return "There is no download for the Mac yet."
+        case .notForMac: return "There is no download for this kind of Mac. The one you have keeps working."
+        case .noRoom: return "I couldn’t unpack it. Is your disk full? I’ll try again tomorrow, or you get it from the page."
         }
     }
 
