@@ -265,8 +265,12 @@ final class Drawing: NSObject, XMLParserDelegate {
 
     /// The number that a value such as `2px` starts with.
     private static func number(_ s: String?, _ other: CGFloat) -> CGFloat {
-        guard let s, case let v = strtod_l(s, nil, nil), v.isFinite else { return other }
-        return CGFloat(v)
+        guard let s else { return other }
+        return s.withCString { start in
+            var end: UnsafeMutablePointer<CChar>?
+            let v = strtod(start, &end)
+            return end.map { UnsafePointer($0) } == start || !v.isFinite ? other : CGFloat(v)
+        }
     }
     /// A number that may be a part of something else, such as `50%` or `1.2em`.
     private static func length(_ s: String, of whole: CGFloat) -> CGFloat {
@@ -286,7 +290,7 @@ final class Drawing: NSObject, XMLParserDelegate {
             let name = family.trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
             let wanted = ["sans-serif": "Helvetica", "serif": "Times New Roman", "monospace": "Menlo", "system-ui": "Helvetica Neue"][name] ?? name
             let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: wanted, kCTFontTraitsAttribute: [kCTFontSymbolicTrait: traits.rawValue]] as CFDictionary)
-            if let found = CTFontDescriptorCreateMatchingFontDescriptor(descriptor, [kCTFontFamilyNameAttribute] as CFSet) { return CTFontCreateWithFontDescriptor(found, size * 4, &shrink) }
+            if let found = CTFontDescriptorCreateMatchingFontDescriptor(descriptor, Set([kCTFontFamilyNameAttribute as String]) as CFSet) { return CTFontCreateWithFontDescriptor(found, size * 4, &shrink) }
         }
         return CTFontCreateWithName("Helvetica" as CFString, size * 4, &shrink)
     }
