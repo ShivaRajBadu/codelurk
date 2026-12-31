@@ -186,7 +186,10 @@ public final class Workspace {
     /// Copies mirror the folder's own layout.
     private func copyPath(_ rel: String) -> String { store + "/files" + (rel.isEmpty ? "" : "/" + rel) }
 
-    private func isSecret(_ rel: String) -> Bool {
+    private func isSecret(_ rel: String) -> Bool { Self.isSecret(rel) }
+
+    /// Files that usually hold passwords or keys.
+    public static func isSecret(_ rel: String) -> Bool {
         let name = (rel as NSString).lastPathComponent.lowercased()
         return name.hasPrefix(".env") || [".pem", ".key", ".p12", ".pfx"].contains { name.hasSuffix($0) }
     }

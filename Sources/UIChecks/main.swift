@@ -1,12 +1,14 @@
 import AppKit
+import Network
+import PDFKit
 import ReaderCore
 @testable import ReaderUI
 
 // Drives the real window against real files.
-// Usage: UIChecks [--reading | --large | --tools] [folder for screenshots]. Runs both parts by default.
+// Usage: UIChecks [--reading | --large | --tools | --previews] [folder for screenshots]. Runs both parts by default.
 let arguments = CommandLine.arguments.dropFirst()
-let only = ["--reading", "--large", "--tools"].first(where: arguments.contains)
-let runReading = only == nil || only == "--reading", runLarge = only == nil || only == "--large", runTools = only == nil || only == "--tools"
+let only = ["--reading", "--large", "--tools", "--previews"].first(where: arguments.contains)
+let runReading = only == nil || only == "--reading", runLarge = only == nil || only == "--large", runTools = only == nil || only == "--tools", runPreviews = only == nil || only == "--previews"
 let shots = arguments.first { !$0.hasPrefix("--") }
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
@@ -398,9 +400,9 @@ reader.markAllRead(); wait(nil) { reader.changes.isEmpty && !reader.isLoading }
 // Markdown
 write("docs/guide.md", "---\ntitle: x\n---\n# Guide\n\nSome **bold**, *slanted*, `code` and ~~old~~ text.\nSame paragraph.\n\n- one\n- two\n  - inner\n\n1. first\n2. second\n\n> quoted\n\n```ts\nconst a = 1 // note\n```\n\n| Name | Size |\n| --- | --- |\n| a | 1 |\n| b |  |\n\n---\n\n[web](https://example.com) [file](../src/a.ts) [bad](file:///etc/passwd) [out](../../../etc/hosts)\n\n![logo](https://example.com/x.png)\n\n<b>html</b>\n")
 wait(nil) { reader.changes["docs/guide.md"] != nil }
-openAndWait("docs/guide.md"); check(!code.isFormatted && !reader.formatButton.isHidden, "changed Markdown opens as source, to show the changes")
+openAndWait("docs/guide.md"); check(!code.isPreviewing && !reader.formatButton.isHidden, "changed Markdown opens as source, to show the changes")
 reader.markAllRead(); wait(nil) { reader.changes.isEmpty && !reader.isLoading }
-reader.open("docs/guide.md"); wait("read Markdown opens formatted") { !reader.isLoading && code.isFormatted }
+reader.open("docs/guide.md"); wait("read Markdown opens formatted") { !reader.isLoading && code.isPreviewing }
 let page = code.activeText.string
 check(page.hasPrefix("Guide\n") && page.contains("bold") && !page.contains("**") && !page.contains("title: x") && !page.contains("```"), "Markdown marks are gone")
 check(page.contains("•\tone\n") && page.contains("•\tinner\n") && page.contains("1.\tfirst\n2.\tsecond\n"), "lists")
@@ -415,11 +417,11 @@ var opened: [URL] = []; reader.openExternally = { opened.append($0) }
 func followLink(_ word: String) { let i = (page as NSString).range(of: word).location; _ = code.formattedView!.textView(code.activeText, clickedOnLink: storage.attribute(.link, at: i, effectiveRange: nil)!, at: i) }
 followLink("web"); followLink("bad"); followLink("out")
 check(opened.map(\.absoluteString) == ["https://example.com"] && reader.current == "docs/guide.md", "only web links leave the app")
-followLink("file"); wait("link opens a file here") { reader.current == "src/a.ts" && !reader.isLoading && !code.isFormatted }
+followLink("file"); wait("link opens a file here") { reader.current == "src/a.ts" && !reader.isLoading && !code.isPreviewing }
 openAndWait("docs/guide.md"); reader.writeNote(); check(reader.status.stringValue.contains("Show Source"), "commenting explains itself")
-reader.toggleFormatted(); wait("switch to source") { !reader.isLoading && !code.isFormatted }
-reader.toggleFormatted(); wait(nil) { !reader.isLoading }; reader.showGoToLine(); reader.quickOpen.field.stringValue = "4"; reader.quickOpen.openSelected()
-wait("go to line shows the source") { !reader.isLoading && !code.isFormatted && code.selectedLines()?.first == 4 }
+reader.togglePreview(); wait("switch to source") { !reader.isLoading && !code.isPreviewing }
+reader.togglePreview(); wait(nil) { !reader.isLoading }; reader.showGoToLine(); reader.quickOpen.field.stringValue = "4"; reader.quickOpen.openSelected()
+wait("go to line shows the source") { !reader.isLoading && !code.isPreviewing && code.selectedLines()?.first == 4 }
 for bad in ["", "#", "|a|\n|-", "```\n", "- \n  - ", "\0", "---\n", "---\n---\n", "[x](", String(repeating: "> ", count: 300) + "x", String(repeating: "- a\n", count: 3000)] { _ = Markdown.render(bad, size: 14) }
 check(true, "broken Markdown does not crash")
 
@@ -506,6 +508,170 @@ try! fm.removeItem(atPath: dir)
 wait("folder deleted while open is handled") { reader.sidebar.rootNode!.children!.isEmpty && reader.changes["README.md"]?.kind == .deleted }
 reader.workspace!.stop(wait: true)
 try? fm.removeItem(atPath: big)
+}
+if runPreviews {
+// Servers on this Mac that count connections, to prove that previews make none. Each route has its own, so a leak names itself.
+var hits: [String: Int] = [:], servers: [NWListener] = []
+func trap(_ name: String) -> UInt16 {
+    var port: UInt16 = 0
+    let s = try! NWListener(using: .tcp)
+    s.newConnectionHandler = { c in hits[name, default: 0] += 1; c.cancel() }
+    s.stateUpdateHandler = { if case .ready = $0 { port = s.port!.rawValue } }
+    s.start(queue: .main)
+    servers.append(s)
+    while port == 0 { spin(0.01) }
+    return port
+}
+func at(_ name: String) -> String { "http://127.0.0.1:\(trap(name))/x" }
+let probe = NWConnection(host: "127.0.0.1", port: .init(rawValue: trap("probe"))!, using: .tcp); probe.start(queue: .main)
+wait("test server counts connections") { hits["probe"] != nil }
+probe.cancel(); hits = [:]
+WebPreview.nowhere = .init(rawValue: trap("proxy"))!
+
+let outside = dir + "-outside.js"
+try! "window.escaped = 1".write(toFile: outside, atomically: true, encoding: .utf8)
+write("site/style.css", "h1 { color: rgb(1, 2, 3) }")
+write("site/app.js", "document.getElementById('js').textContent = 'script ran'")
+write("site/dot.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><rect width='40' height='20' fill='red'/></svg>")
+write("site/.env", "SECRET=1")
+write("site/next.html", "<p>next</p>")
+write("site/a b#c.html", "<p id=x>odd name</p>")
+try! fm.createSymbolicLink(atPath: dir + "/site/link.js", withDestinationPath: outside)
+write("site/index.html", """
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=style.css><link rel=stylesheet href="\(at("x"))">
+<h1>Hello é</h1><p id=js>no script</p><img id=dot src=dot.svg><img src="\(at("x"))"><a id=next href=next.html>next</a> <a id=web href="\(at("click"))">web</a> <a id=here href="#spot" onclick="log.here = 1">here</a>
+<iframe src="\(at("frame"))"></iframe><script src=app.js></script><script src=link.js></script><script src="\(at("x"))"></script>
+<form id=f action="\(at("form"))" method=post><input name=a></form>
+<script>
+window.log = {}
+fetch('\(at("fetch"))').then(() => log.net = 'reached', () => log.net = 'blocked')
+fetch('.env').then(r => r.text()).then(t => log.env = t, () => log.env = 'blocked')
+fetch('../../../../../../etc/hosts').then(r => r.text()).then(t => log.up = t, () => log.up = 'blocked')
+fetch('file:///etc/hosts').then(r => r.text()).then(t => log.file = t, () => log.file = 'blocked')
+try { new WebSocket('\(at("websocket").replacingOccurrences(of: "http", with: "ws"))') } catch (e) {}
+try { navigator.sendBeacon('\(at("beacon"))', 'x') } catch (e) {}
+try { new EventSource('\(at("events"))') } catch (e) {}
+log.rtc = typeof RTCPeerConnection
+document.getElementById('web').click()
+document.getElementById('web').dispatchEvent(new MouseEvent('click', {bubbles: true}))
+const loose = document.createElement('a'); loose.href = '\(at("loose link"))'; loose.click()
+document.getElementById('here').click()
+document.getElementById('f').submit()
+setTimeout(() => { location.href = '\(at("redirect"))' }, 50)
+window.open('\(at("popup"))')
+</script>
+""")
+write("data.csv", "name,qty,note\nPen,10,\"red, blue\"\nInk,9,\"say \"\"hi\"\"\"\nCap,,\"two\nlines\"\n")
+write("data.tsv", "a\tb\n1,5\t2\n")
+write("icon.svg", "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><script>fetch('\(at("svg"))')</script><image href='\(at("svg"))'/><circle cx='5' cy='5' r='4' fill='green'/></svg>")
+write("empty.html", ""); write("empty.csv", ""); write("fake.pdf", "not a pdf"); write("broken.svg", "<svg")
+write("doc.md", "# Doc\n\n![dot](site/dot.svg)\n\n![out](../../x.png)\n\n![remote](\(at("md")))\n")
+let sheet = NSMutableData(); var box = CGRect(x: 0, y: 0, width: 300, height: 200)
+let pen = CGContext(consumer: CGDataConsumer(data: sheet)!, mediaBox: &box, nil)!
+for _ in 0..<3 { pen.beginPDFPage(nil); pen.fill([CGRect(x: 20, y: 20, width: 50, height: 50)]); pen.endPDFPage() }; pen.closePDF()
+sheet.write(toFile: dir + "/paper.pdf", atomically: true)
+var wide = "id,value\n"; for i in 0..<60_000 { wide += "\(i),item \(i % 977)\n" }; write("wide.csv", wide)
+reader.openFolder(dir)
+var listed = false; reader.workspace!.files { _, _ in listed = true }; wait(nil) { listed }; spin(0.4)
+var opened: [URL] = []; reader.openExternally = { opened.append($0) }
+
+// HTML
+var web: WebPreview? { code.otherPreview as? WebPreview }
+func js(_ s: String) -> String {
+    var out: String?
+    web?.webView?.evaluateJavaScript("String(" + s + ")") { v, e in out = (v as? String) ?? "error: \(e?.localizedDescription ?? "")" }
+    wait(nil, timeout: 3) { out != nil }
+    return out ?? "nothing"
+}
+openAndWait("site/index.html")
+check(web == nil && !reader.formatButton.isHidden && reader.formatButton.title == "Show Preview", "HTML opens as source, with a preview button")
+reader.togglePreview()
+let pageTime = wait("HTML preview loads") { web?.webView?.isLoading == false && web?.webView?.url != nil && js("document.getElementById('js')?.textContent") == "script ran" }
+print(String(format: "      HTML preview: %.0f ms", pageTime))
+check(js("getComputedStyle(document.querySelector('h1')).color") == "rgb(1, 2, 3)", "style sheet from the folder is used")
+check(js("document.getElementById('dot').naturalWidth") == "40", "picture from the folder is shown")
+check(js("document.querySelector('h1').textContent") == "Hello é", "accents are right")
+wait("page finished trying the network") { js("log.net && log.env && log.up && log.file") != "undefined" }
+spin(1.5)
+check(js("log.net") == "blocked", "page can't fetch from the network")
+check(js("log.env") == "blocked", "page can't read .env")
+check(js("log.up") == "blocked", "page can't read above the folder: \(js("log.up").prefix(40))")
+check(js("log.file") == "blocked", "page can't read other files on the Mac")
+check(js("window.escaped") == "undefined", "page can't follow a link file out of the folder")
+check(js("log.rtc") == "undefined", "peer connections are off")
+check(hits.isEmpty, "nothing reached the network \(hits)")
+check(js("log.here") == "1", "links within the page still work for scripts")
+check(opened.isEmpty && reader.current == "site/index.html", "a script can't open the browser or another file")
+check(js("document.querySelector('h1').textContent") == "Hello é", "page stays in place")
+shot("16-html")
+write("site/style.css", "h1 { color: rgb(9, 8, 7) }")
+wait("editing the style sheet updates the page") { js("getComputedStyle(document.querySelector('h1')).color") == "rgb(9, 8, 7)" }
+func realClick(_ id: String) {
+    let p = js("(() => { const r = document.getElementById('\(id)').getBoundingClientRect(); return (r.x + r.width / 2) + ' ' + (r.y + r.height / 2) })()").split(separator: " ").compactMap { Double($0) }
+    guard p.count == 2, let v = web?.webView else { return }
+    let spot = v.convert(NSPoint(x: p[0], y: v.isFlipped ? p[1] : v.bounds.height - p[1]), to: nil)
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let e = NSEvent.mouseEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)!
+        if type == .leftMouseDown { v.mouseDown(with: e) } else { v.mouseUp(with: e) }
+        spin(0.05)
+    }
+}
+write("site/index.html", "<p style='margin-top:40px'><a id=web href='https://example.invalid/page'>web link</a></p><p><a id=next href=next.html>next</a></p>")
+wait("editing the page updates the preview") { js("document.querySelector('h1') === null && document.getElementById('web') !== null") == "true" }
+realClick("web"); wait("a real click on a web link opens the browser") { opened.map(\.absoluteString) == ["https://example.invalid/page"] }
+spin(0.5); check(hits.keys.allSatisfy { $0 == "proxy" }, "early connection for a clicked link ends at the missing proxy \(hits)"); hits = [:]
+realClick("next"); wait("a real click on a file link opens that file here") { reader.current == "site/next.html" }
+openAndWait("site/index.html"); if !code.isPreviewing { reader.togglePreview(); wait(nil) { !reader.isLoading } }
+reader.togglePreview(); wait("back to HTML source") { !reader.isLoading && code.otherPreview == nil && text.string.contains("web link") }
+openAndWait("site/a b#c.html"); reader.togglePreview()
+wait("file name with spaces and # previews") { js("document.getElementById('x')?.textContent") == "odd name" }
+openAndWait("empty.html"); reader.togglePreview(); wait(nil) { !reader.isLoading }; check(true, "empty HTML does not crash")
+
+// SVG
+openAndWait("icon.svg")
+wait("SVG opens as a picture") { js("document.images[0]?.naturalWidth > 0") == "true" }
+shot("17-svg")
+openAndWait("broken.svg"); spin(0.3); check(web != nil, "broken SVG does not crash")
+check(hits.isEmpty, "SVG contacts nothing \(hits)")
+
+// PDF
+openAndWait("paper.pdf")
+check((code.otherPreview as? PDFView)?.document?.pageCount == 3 && reader.formatButton.isHidden, "PDF opens with its pages")
+shot("18-pdf")
+openAndWait("fake.pdf"); check(code.otherPreview == nil && text.string == "not a pdf", "a file that only claims to be a PDF opens as text")
+
+// Tables
+openAndWait("data.csv")
+let grid = code.otherPreview as! TablePreview
+check(grid.table.tableColumns.map(\.title) == ["name", "qty", "note"] && grid.table.numberOfRows == 3, "CSV opens as a table")
+check(grid.cell(0, 2) == "red, blue" && grid.cell(1, 2) == "say \"hi\"" && grid.cell(2, 2) == "two\nlines", "quoted cells are read correctly")
+check(grid.note.stringValue == "3 rows, 3 columns", "table size shown: \(grid.note.stringValue)")
+grid.table.sortDescriptors = [NSSortDescriptor(key: "1", ascending: true)]
+check((0..<3).map { grid.cell($0, 0) } == ["Ink", "Pen", "Cap"], "numbers sort as numbers")
+grid.board = NSPasteboard(name: .init("codelurk-tests-\(getpid())"))
+grid.table.selectRowIndexes([0], byExtendingSelection: false); grid.copyRows()
+check(grid.board.string(forType: .string) == "Ink\t9\tsay \"hi\"", "rows can be copied"); grid.board.releaseGlobally()
+shot("19-table"); shot("19-table-dark", dark: true)
+openAndWait("data.tsv"); check((code.otherPreview as? TablePreview)?.cell(0, 0) == "1,5", "TSV uses tabs")
+openAndWait("empty.csv"); check(true, "empty CSV does not crash")
+let wideStart = Date(); openAndWait("wide.csv")
+let wideTime = Date().timeIntervalSince(wideStart) * 1000
+print(String(format: "      60,000-row CSV: %.0f ms", wideTime))
+check((code.otherPreview as? TablePreview)?.table.numberOfRows == 60_000, "large CSV opens whole")
+write("data.csv", "name,qty\nNew,1\n"); wait(nil) { reader.changes["data.csv"] != nil }
+openAndWait("data.csv"); check(code.otherPreview == nil && code.document.added > 0, "changed CSV opens as source, to show the changes")
+
+// Pictures in Markdown
+openAndWait("doc.md")
+var pictures = 0
+code.activeText.textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: code.activeText.textStorage!.length)) { v, _, _ in if v is NSTextAttachment { pictures += 1 } }
+check(pictures == 1 && code.activeText.string.contains("remote"), "Markdown shows pictures from the folder and only names the others")
+shot("20-markdown-picture")
+spin(0.5); check(hits.isEmpty, "no preview made a connection \(hits)")
+openAndWait("site/app.js"); check(code.otherPreview == nil && !code.isPreviewing, "preview is removed for plain code")
+servers.forEach { $0.cancel() }
+reader.workspace!.stop(wait: true)
+try? fm.removeItem(atPath: outside); try? fm.removeItem(atPath: dir)
 }
 let sessions = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/sessions").path
 wait("temporary copies cleaned up") { !((try? fm.contentsOfDirectory(atPath: sessions)) ?? []).contains { $0.hasPrefix("\(getpid())-") } }

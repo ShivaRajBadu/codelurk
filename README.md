@@ -9,10 +9,10 @@ Native Swift and AppKit, with no third-party packages.
 - Compare with your last commit too, including work done while the app was closed
 - Comment on lines and copy the comment, with file and line numbers, for your coding agent
 - Changes shown inline or side by side
-- Tabs, and formatted Markdown
+- Tabs
+- Previews: Markdown, HTML, SVG, PDF, CSV and TSV tables, and images
 - Go to definition, find uses, symbols in a file, back and forward
 - Find a file by name, or search text across all files
-- Image preview
 
 ## Build and open
 
@@ -51,12 +51,25 @@ Choose CodeLurk > Set Up Terminal Command. It copies one line to paste into Term
 | ⌘K / ⇧⌘K | Mark as read / mark all as read |
 | ⌘D | Show or hide changes in the code |
 | ⌥⌘S | Side by side |
-| ⇧⌘M | Formatted Markdown or source |
+| ⇧⌘M | Preview or source |
+| ⌥⌘B | Open the page in your browser |
 | ⌘T | Keep this tab open (or double-click it) |
 | ⌃⇥ / ⌃⇧⇥ / ⌘W | Next / previous / close tab |
 | ⌘L | Follow live edits: open each file as it is edited |
 | ⌘B | Show or hide the sidebar |
 | ⌘+ / ⌘− / ⌘0 | Text size |
+
+## Previews
+
+Markdown, SVG and tables open as a preview unless the file has unread changes; then the source comes first. HTML always
+opens as source.
+
+- Previews can't use the network, so opening a file never sends anything out. Pages that load fonts, styles or scripts
+  from a CDN will look incomplete: press ⌥⌘B to open them in your browser.
+- HTML pages can use other files in the opened folder, except files that usually hold secrets, such as `.env`.
+- Scripts in HTML pages run on macOS 14 and later. On macOS 13 pages are shown without them.
+- Only finished pages can be previewed. React, Vue or template files need their own dev server.
+- Tables show up to 100,000 rows and 200 columns. Click a heading to sort.
 
 ## How changes are tracked
 

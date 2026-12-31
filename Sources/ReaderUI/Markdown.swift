@@ -3,10 +3,9 @@ import ReaderCore
 
 /// Turns Markdown into formatted text, using the parser built into macOS.
 enum Markdown {
-    static func isMarkdown(_ name: String) -> Bool { ["md", "markdown", "mdx"].contains((name as NSString).pathExtension.lowercased()) }
     static let maxSize = 1_000_000
 
-    static func render(_ source: String, size: CGFloat) -> NSAttributedString? {
+    static func render(_ source: String, size: CGFloat, picture: (String) -> NSImage? = { _ in nil }) -> NSAttributedString? {
         var body = source
         // Front matter is settings, not text.
         if body.hasPrefix("---\n"), let end = body.range(of: "\n---\n", range: body.index(body.startIndex, offsetBy: 3)..<body.endIndex) { body = String(body[end.upperBound...]) }
@@ -109,7 +108,16 @@ enum Markdown {
             if inline.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if inline.contains(.inlineHTML) || inline.contains(.blockHTML) { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
             if let link = run.link { attributes[.link] = link }
-            // Pictures are named, never downloaded: opening a file must not contact a server.
+            // Pictures in this folder are shown. Others are named, never downloaded: opening a file must not contact a server.
+            if let url = run.imageURL, url.scheme == nil, let image = picture(url.path.removingPercentEncoding ?? url.path), image.size.width > 0 {
+                let a = NSTextAttachment(), scale = min(1, 680 / image.size.width)
+                a.image = image
+                a.bounds = NSRect(x: 0, y: 0, width: image.size.width * scale, height: image.size.height * scale)
+                let s = NSMutableAttributedString(attachment: a)
+                s.addAttributes([.paragraphStyle: style, .toolTip: text], range: NSRange(location: 0, length: s.length))
+                out.append(s)
+                continue
+            }
             if run.imageURL != nil { text = "[Image: \(text)]"; attributes[.foregroundColor] = NSColor.secondaryLabelColor }
             if !isCode { text = text.replacingOccurrences(of: "\n", with: "\u{2028}") }
             out.append(NSAttributedString(string: text, attributes: attributes))

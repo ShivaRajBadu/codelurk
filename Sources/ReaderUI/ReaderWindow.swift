@@ -26,8 +26,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     private(set) var isCheckingGit = false
     private(set) var tabs: [Tab] = []
     let tabBar = TabBar()
-    /// Files switched by hand between formatted and source. Otherwise Markdown is formatted unless it has changes to show.
-    private var formattedChoice: [String: Bool] = [:]
+    /// Files switched by hand between preview and source.
+    private var previewChoice: [String: Bool] = [:]
     let formatButton = NSButton(title: "Source", target: nil, action: nil)
     private struct Place { let path: String; let line: Int32 }
     private var back: [Place] = [], forward: [Place] = []
@@ -75,7 +75,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         formatButton.target = self
-        formatButton.action = #selector(toggleFormatted)
+        formatButton.action = #selector(togglePreview)
         formatButton.controlSize = .small
         let header = NSStackView(views: [path, status, spacer, formatButton, markButton])
         header.spacing = 12
@@ -140,7 +140,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         note?.popover.close()
         review = []
         tabs = []
-        formattedChoice = [:]
+        previewChoice = [:]
         back = []
         forward = []
         current = nil
@@ -151,6 +151,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         window?.title = (ws.root as NSString).lastPathComponent
         window?.representedURL = URL(fileURLWithPath: ws.root)
         sidebar.setRoot(ws.root)
+        code.root = ws.root
         sidebar.search.reset()
         showOld(Document())
         code.show(message: "Choose a file on the left, or press ⌘P to find one by name.")
@@ -165,6 +166,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     }
 
     private func received(_ new: [String: Change], _ folders: Set<String>) {
+        // A page may use the style sheet, script or picture that was just edited.
+        if new != unread { code.refreshWebPreview() }
         unread = new
         if sinceCommit { sidebar.update(changes: changes, folders: folders); refreshGit() }
         else { changes = new; sidebar.update(changes: new, folders: folders) }
@@ -226,7 +229,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         let remembered = tabs.first { $0.path == rel }?.line ?? 0
         var position = requested ?? (rel == current ? .keep : change?.kind == .modified ? .firstChange : remembered > 0 ? .restore(line: remembered) : .top)
         // A line number only means something in the source.
-        if case .match = position { formattedChoice[rel] = false }
+        if case .match = position { previewChoice[rel] = false }
         showInTab(rel)
         // A live edit that lands mid-load must not lose the place this load was heading for.
         if case .keep = position {} else if remember, let current {
@@ -242,11 +245,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         generation += 1
         isLoading = true
         let target = position
-        let id = generation, formattedSize = isFormatted(rel) ? code.fontSize + 1 : nil
-        let full = workspace.root + "/" + rel, attributes = code.attributes, showChanges = showChanges, sideBySide = sideBySide
+        let id = generation, previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
+        let root = workspace.root, full = root + "/" + rel, attributes = code.attributes, showChanges = showChanges, sideBySide = sideBySide
         let finish: (Workspace.Baseline?) -> Void = { [weak self] baseline in
             DispatchQueue.global(qos: .userInitiated).async {
-                let doc = Document.load(path: full, name: (rel as NSString).lastPathComponent, change: change, baseline: baseline, showChanges: showChanges, formattedSize: formattedSize, sideBySide: sideBySide, attributes: attributes)
+                let doc = Document.load(path: full, name: (rel as NSString).lastPathComponent, change: change, baseline: baseline, showChanges: showChanges, previewSize: previewSize, root: root, rel: rel, sideBySide: sideBySide, attributes: attributes)
                 DispatchQueue.main.async {
                     // A newer request replaces this one, so fast clicking never shows the wrong file.
                     guard let self, id == self.generation else { return }
@@ -261,7 +264,6 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         // Unchanged files skip the workspace queue, so they open at once even while a big folder is being indexed.
         if change == nil { finish(nil) }
         else if sinceCommit {
-            let root = workspace.root
             DispatchQueue.global(qos: .userInitiated).async { finish(Git.committed(root: root, path: rel).map { .content($0) } ?? .newFile) }
         } else { workspace.baseline(rel, finish) }
         sidebar.reveal(rel)
@@ -274,8 +276,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         tabBar.update(tabs, current: current, changes: changes)
         tabHeight.constant = tabs.isEmpty ? 0 : 30
         tabBar.isHidden = tabs.isEmpty
-        formatButton.isHidden = !(current.map { Markdown.isMarkdown($0) } ?? false)
-        formatButton.title = current.map(isFormatted) == true ? "Show Source" : "Show Formatted"
+        let kind = current.flatMap(Preview.kind)
+        formatButton.isHidden = kind == nil || kind == .pdf
+        formatButton.title = current.map(isPreviewed) == true ? "Show Source" : kind == .markdown ? "Show Formatted" : kind == .table ? "Show Table" : "Show Preview"
         path.stringValue = current ?? ""
         path.toolTip = current
         guard let current, let change = changes[current] else {
@@ -313,7 +316,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     // MARK: Side by side
 
     private func showOld(_ doc: Document) {
-        let split = !doc.oldRows.isEmpty && doc.formatted == nil
+        let split = !doc.oldRows.isEmpty && doc.preview == nil
         if split, oldCode == nil, let parent = code.superview {
             let v = CodeView()
             v.gutter.numbersRemoved = true
@@ -395,13 +398,27 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         open(tabs[(i + by + tabs.count) % tabs.count].path)
     }
 
-    // MARK: Markdown
+    // MARK: Previews
 
-    private func isFormatted(_ rel: String) -> Bool { Markdown.isMarkdown(rel) && formattedChoice[rel] ?? (changes[rel] == nil || !showChanges) }
-    @objc func toggleFormatted() {
-        guard let current, Markdown.isMarkdown(current) else { return }
-        formattedChoice[current] = !isFormatted(current)
+    private func isPreviewed(_ rel: String) -> Bool {
+        switch Preview.kind(rel) {
+        case nil: return false
+        case .pdf: return true // It has no readable source.
+        case .html: return previewChoice[rel] ?? false
+        // With changes to check, the source comes first.
+        case .markdown, .svg, .table: return previewChoice[rel] ?? (changes[rel] == nil || !showChanges)
+        }
+    }
+    @objc func togglePreview() {
+        guard let current, let kind = Preview.kind(current), kind != .pdf else { return }
+        previewChoice[current] = !isPreviewed(current)
         reload()
+    }
+
+    /// For pages that need the internet, which the preview doesn't allow.
+    @objc func openInBrowser() {
+        guard let workspace, let current, let browser = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) else { return }
+        NSWorkspace.shared.open([URL(fileURLWithPath: workspace.root + "/" + current)], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
     }
 
     /// Opens web links in the browser and links to files here. Anything else is ignored.
@@ -411,15 +428,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
             return
         }
         guard let workspace, let current, let raw = link.path.removingPercentEncoding, !raw.isEmpty else { return }
-        let folder = (current as NSString).deletingLastPathComponent
-        // Resolved by hand: the system's version also rewrites /private paths, so they no longer match the root.
-        var parts: [Substring] = [], outside = false
-        for p in ((raw.hasPrefix("/") ? "" : folder + "/") + raw).split(separator: "/") where p != "." {
-            if p != ".." { parts.append(p) } else if parts.popLast() == nil { outside = true }
-        }
-        let rel = parts.joined(separator: "/")
         var isDirectory: ObjCBool = false
-        guard !outside, FileManager.default.fileExists(atPath: workspace.root + "/" + rel, isDirectory: &isDirectory), !isDirectory.boolValue else { notify("“\(raw)” isn’t a file in this folder"); return }
+        guard let rel = Preview.resolve(raw, from: current), FileManager.default.fileExists(atPath: workspace.root + "/" + rel, isDirectory: &isDirectory), !isDirectory.boolValue else { notify("“\(raw)” isn’t a file in this folder"); return }
         open(rel)
     }
     /// Replaced in tests, so they never open a browser.
@@ -427,6 +437,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
 
     /// The menu item may be used while the sidebar has the keyboard, so send it to the text directly.
     @objc func findInFile(_ sender: NSMenuItem) {
+        if code.otherPreview != nil { notify(current.flatMap(Preview.kind) == .pdf ? "Find doesn’t work in PDFs yet" : "Choose Show Source to search this file"); return }
         window?.makeFirstResponder(code.activeText)
         code.activeText.performFindPanelAction(sender)
     }
@@ -491,7 +502,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     // MARK: Comments for an agent
 
     @objc func writeNote() {
-        if code.isFormatted { notify("Choose Show Source to comment on lines"); return }
+        if code.isPreviewing { notify("Choose Show Source to comment on lines"); return }
         guard let path = current, let sel = code.selectedLines() else { notify("Open a text file first"); return }
         func make(_ comment: String) -> AgentNote { AgentNote(path: path, first: sel.first, last: sel.last, code: sel.code, comment: comment, removed: sel.removed) }
         note?.popover.close()
@@ -554,12 +565,13 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         switch item.action {
         case #selector(markRead): return !sinceCommit && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
-        case #selector(findInFile(_:)): return !code.textView.rows.isEmpty
+        case #selector(findInFile(_:)): return !code.textView.rows.isEmpty || code.otherPreview != nil
         case #selector(nextTab), #selector(previousTab): return tabs.count > 1
         case #selector(keepTab): return tabs.contains { $0.path == current && !$0.kept }
-        case #selector(toggleFormatted):
-            item.state = code.isFormatted ? .on : .off
-            return current.map { Markdown.isMarkdown($0) } ?? false
+        case #selector(togglePreview):
+            item.state = code.isPreviewing ? .on : .off
+            return ![nil, .pdf].contains(current.flatMap(Preview.kind))
+        case #selector(openInBrowser): return [.html, .svg, .pdf].contains(current.flatMap(Preview.kind))
         case #selector(goBack): return !back.isEmpty
         case #selector(goForward): return !forward.isEmpty
         case #selector(writeNote), #selector(showGoToLine), #selector(goToDefinitionAtCursor), #selector(findUsesAtCursor): return !code.textView.rows.isEmpty

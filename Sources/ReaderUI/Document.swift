@@ -9,7 +9,7 @@ struct Document {
     var text = NSAttributedString()
     var message: String?
     var image: NSImage?
-    var formatted: NSAttributedString?
+    var preview: Preview?
     /// The earlier version, when shown side by side.
     var oldRows: [Row] = []
     var oldText = NSAttributedString()
@@ -22,7 +22,7 @@ struct Document {
     /// AppKit lays out very long lines (minified files) extremely slowly.
     static let maxLineUnits = 5_000
 
-    static func load(path: String, name: String, change: Change?, baseline: Workspace.Baseline?, showChanges: Bool, formattedSize: CGFloat? = nil, sideBySide: Bool = false, attributes: [NSAttributedString.Key: Any]) -> Document {
+    static func load(path: String, name: String, change: Change?, baseline: Workspace.Baseline?, showChanges: Bool, previewSize: CGFloat? = nil, root: String = "", rel: String = "", sideBySide: Bool = false, attributes: [NSAttributedString.Key: Any]) -> Document {
         var doc = Document()
         var old: SourceText?
         if case .content(let d)? = baseline { old = SourceText(data: d) }
@@ -55,8 +55,24 @@ struct Document {
             doc.message = "\(Int(size.width)) × \(Int(size.height)) pixels, \(ByteCountFormatter.string(fromByteCount: st.st_size, countStyle: .file))"
             return doc
         }
+        let kind = previewSize == nil ? nil : Preview.kind(name)
+        if kind == .pdf, data.starts(with: Array("%PDF".utf8)) { doc.preview = .pdf(data); return doc }
         guard let new = SourceText(data: data) else { doc.message = "This is a binary file, so it can’t be shown as text."; return doc }
-        if let formattedSize, data.count <= Markdown.maxSize, !new.units.isEmpty { doc.formatted = Markdown.render(String(decoding: new.units, as: UTF16.self), size: formattedSize) }
+        if let previewSize, let kind, !new.units.isEmpty {
+            switch kind {
+            case .markdown:
+                if data.count <= Markdown.maxSize {
+                    doc.preview = Markdown.render(String(decoding: new.units, as: UTF16.self), size: previewSize) { link in
+                        guard let target = Preview.resolve(link, from: rel), let d = Preview.read(target, root: root) else { return nil }
+                        return image(from: d)?.0 ?? ((target as NSString).pathExtension.lowercased() == "svg" ? NSImage(data: d) : nil)
+                    }.map(Preview.text)
+                }
+            case .html: doc.preview = .web(rel)
+            case .svg: doc.preview = .svg(rel)
+            case .table: doc.preview = .table(CSVTable(new, isTSV: name.lowercased().hasSuffix(".tsv")))
+            case .pdf: break
+            }
+        }
         if showChanges, let old {
             doc.rows = LineDiff.rows(old: old, new: new)
             for r in doc.rows { if r.kind == .added { doc.added += 1 } else if r.kind == .removed { doc.removed += 1 } }

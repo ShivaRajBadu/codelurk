@@ -123,7 +123,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         add("View", [
             item("Files", #selector(ReaderWindow.showFiles), "1"), item("Changes", #selector(ReaderWindow.showChanged), "2"),
             item("Show or Hide Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "b"), .separator(),
-            item("Formatted Markdown", #selector(ReaderWindow.toggleFormatted), "m", [.command, .shift]), item("Bigger Text", #selector(ReaderWindow.biggerText), "+"), item("Smaller Text", #selector(ReaderWindow.smallerText), "-"), item("Default Text Size", #selector(ReaderWindow.defaultText), "0"), .separator(),
+            item("Preview", #selector(ReaderWindow.togglePreview), "m", [.command, .shift]), item("Open in Browser", #selector(ReaderWindow.openInBrowser), "b", [.command, .option]), .separator(), item("Bigger Text", #selector(ReaderWindow.biggerText), "+"), item("Smaller Text", #selector(ReaderWindow.smallerText), "-"), item("Default Text Size", #selector(ReaderWindow.defaultText), "0"), .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
         add("Go", [

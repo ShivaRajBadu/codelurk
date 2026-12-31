@@ -6,6 +6,7 @@ swift build -c release --product CodeLurk
 app="dist/CodeLurk.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp scripts/lurk "$app/Contents/Resources/lurk"
 cp .build/release/CodeLurk "$app/Contents/MacOS/CodeLurk"
 strip -x "$app/Contents/MacOS/CodeLurk"
@@ -16,6 +17,7 @@ cat > "$app/Contents/Info.plist" <<'P'
 <key>CFBundleName</key><string>CodeLurk</string>
 <key>CFBundleIdentifier</key><string>local.codelurk</string>
 <key>CFBundleExecutable</key><string>CodeLurk</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
