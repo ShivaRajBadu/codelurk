@@ -78,7 +78,11 @@ final class CodeView: NSView {
         gutter.font = .monospacedDigitSystemFont(ofSize: max(9, fontSize - 2), weight: .regular)
     }
 
-    /// Takes the text size from the settings. What is on screen keeps its look until it is loaded again.
+    /// Text wraps from the start, code only when asked to.
+    static func wrapping(_ doc: Document) -> Setting<Bool> { doc.isProse ? Settings.wrapText : Settings.wrapCode }
+    func updateWrapping() { textView.wraps = Self.wrapping(document).value }
+
+    /// Takes the text size from the settings.
     func updateFontSize() {
         fontSize = Settings.textSize
         applyMetrics()
@@ -118,7 +122,9 @@ final class CodeView: NSView {
         scroll.isHidden = doc.rows.isEmpty
         gutter.isHidden = doc.rows.isEmpty
         selectedRow = nil
+        textView.isProse = doc.isProse
         textView.show(doc.rows, doc.text)
+        updateWrapping()
         let digits = CGFloat(max(3, String(doc.rows.count).count))
         gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + 24
         layoutSubtreeIfNeeded()
@@ -176,7 +182,7 @@ final class CodeView: NSView {
     /// Where the selection is on screen, for placing a popover.
     var selectionRect: NSRect {
         let s = textView.selectedRange()
-        let cursor = NSRect(x: textView.x(of: s.location), y: textView.y(ofRow: textView.row(at: s.location)), width: 1, height: textView.lineHeight)
+        let cursor = NSRect(origin: textView.place(of: s.location), size: NSSize(width: 1, height: textView.lineHeight))
         let r = textView.rects(for: s, within: textView.rowRange(in: textView.visibleRect)).reduce(s.length == 0 ? cursor : .null) { $0.union($1) }
         let visible = r.isNull ? r : r.intersection(textView.visibleRect)
         return visible.isEmpty ? NSRect(x: textView.visibleRect.minX + 40, y: textView.visibleRect.midY, width: 1, height: 1) : visible
@@ -192,11 +198,10 @@ final class CodeView: NSView {
         let all = hunks
         guard !all.isEmpty else { NSSound.beep(); return }
         let quarter = scroll.contentView.bounds.height / 4
-        let current = (scroll.contentView.bounds.minY + quarter - CodeTextView.margin.height) / textView.lineHeight
         // After scrolling away by hand, continue from what is on screen instead of the last jump.
         let caret = selectedRow.flatMap { textView.rowRange(in: scroll.contentView.bounds).contains($0) ? $0 : nil }
-        let here = caret.map(CGFloat.init) ?? current
-        let target = forward ? all.first { CGFloat($0) > here + 0.5 } ?? all[0] : all.last { CGFloat($0) < here - 0.5 } ?? all[all.count - 1]
+        let here = caret ?? textView.row(atY: scroll.contentView.bounds.minY + quarter)
+        let target = forward ? all.first { $0 > here } ?? all[0] : all.last { $0 < here } ?? all[all.count - 1]
         scroll(toRow: target, offset: quarter)
         selectRow(target)
     }

@@ -76,6 +76,7 @@ enum MainMenu {
         item("Preview", #selector(ReaderWindow.togglePreview), "m", [.command, .shift]),
         item("Open in Browser", #selector(ReaderWindow.openInBrowser), "b", [.command, .option]),
         line,
+        item("Wrap Lines", #selector(ReaderWindow.toggleWrapping), "z", .option),
         item("Bigger Text", #selector(ReaderWindow.biggerText), "+"),
         item("Smaller Text", #selector(ReaderWindow.smallerText), "-"),
         item("Default Text Size", #selector(ReaderWindow.defaultText), "0"),

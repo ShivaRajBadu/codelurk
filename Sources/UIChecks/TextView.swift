@@ -24,18 +24,18 @@ func checkText() {
     var backwards = 0
     for row in odd.indices where !odd[row].contains("ש") {
         var last: CGFloat = 0
-        for i in text.characters(ofRow: row).location...NSMaxRange(text.characters(ofRow: row)) { let x = text.x(of: i); if x < last { backwards += 1 }; last = x }
+        for i in text.characters(ofRow: row).location...NSMaxRange(text.characters(ofRow: row)) { let x = text.place(of: i).x; if x < last { backwards += 1 }; last = x }
     }
     check(backwards == 0, "places never run backwards in text that reads left to right")
     let tab = text.rects(for: all.range(of: "tab"))[0], column = text.rects(for: all.range(of: "plain"))[0].width / 5
     check(abs(tab.minX - CodeTextView.margin.width - 4 * column) < 0.01, "a tab is 4 columns wide")
     let hebrew = all.range(of: "\"שלום עולם\""), covered = text.rects(for: hebrew).reduce(0) { $0 + $1.width }
-    check(abs(covered - (text.x(of: NSMaxRange(hebrew)) - text.x(of: hebrew.location))) < 1, "text in two directions is covered completely")
+    check(abs(covered - (text.place(of: NSMaxRange(hebrew)).x - text.place(of: hebrew.location).x)) < 1, "text in two directions is covered completely")
     check(text.index(at: NSPoint(x: 5000, y: text.y(ofRow: 0) + 3)) == odd[0].count && text.index(at: NSPoint(x: 20, y: -50)) == 0 && text.index(at: NSPoint(x: 20, y: 9000)) == all.length, "places outside the text")
 
     // The mouse
     func mouse(_ type: NSEvent.EventType, at i: Int, clicks: Int = 1, _ flags: NSEvent.ModifierFlags = []) {
-        let p = text.convert(NSPoint(x: text.x(of: i) + 1, y: text.y(ofRow: text.row(at: i)) + 5), to: nil)
+        let p = text.convert(NSPoint(x: text.place(of: i).x + 1, y: text.place(of: i).y + 5), to: nil)
         let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
         switch type { case .leftMouseDown: text.mouseDown(with: e); case .leftMouseDragged: text.mouseDragged(with: e); default: text.mouseUp(with: e) }
     }
@@ -74,6 +74,45 @@ func checkText() {
     text.setSelectedRange(NSRange(location: 6, length: 0)); _ = press("moveRightAndModifySelection", "moveRightAndModifySelection"); check(selected() == "te", "Shift selects")
     check(press("moveLeft") == 6 && selected().isEmpty, "an arrow key lets go on its side")
     _ = press("moveDownAndModifySelection"); check(selected().hasPrefix("text, 42)\n"), "Shift with the down key")
+
+    // Wrapping
+    let sentence = "The quick brown fox jumps over the lazy dog, and then it does the same thing once more. "
+    let prose = "# Title\n" + (1...200).map { "\($0). " + String(repeating: sentence, count: 3) + "\n\n" }.joined()
+    write("plan.md", prose); write("wide.swift", (1...300).map { "        let value\($0) = compute(" + (1...30).map { "argument\($0)" }.joined(separator: ", ") + ")\n" }.joined()); spin(0.3)
+    openAndWait("plan.md"); if code.isPreviewing { reader.togglePreview(); wait(nil) { !reader.isLoading } }
+    let page = text.string as NSString, second = page.range(of: "2. The").location, lineEnds = { (r: Int) in Int((text.height(ofRow: r) / text.lineHeight).rounded()) }
+    check(text.wraps && text.frame.width == text.visibleRect.width && lineEnds(1) > 1 && lineEnds(2) == 1, "text wraps from the start")
+    let pieces = text.rects(for: text.characters(ofRow: 3))
+    check(pieces.count == lineEnds(3) && pieces.allSatisfy { $0.maxX <= text.visibleRect.width } && pieces[1].minX > pieces[0].minX + 20, "lines fit the window, and a list item continues below its words")
+    var lost = 0
+    for i in second..<second + 250 { let p = text.place(of: i), hit = text.index(at: NSPoint(x: p.x + 1, y: p.y + 5)); if hit != i { lost += 1 } }
+    check(lost == 0, "clicks land on the right character in wrapped lines too (\(lost) wrong)")
+    text.setSelectedRange(NSRange(location: second, length: 0)); let from = text.place(of: second).y
+    _ = press("moveDown"); check(text.place(of: text.head).y == from + text.lineHeight && text.row(at: text.head) == 3, "the down key goes to the next line of the same row")
+    for _ in 0..<lineEnds(3) { _ = press("moveDown") }; check(text.row(at: text.head) == 4 || text.row(at: text.head) == 5, "and on to the next row")
+    shot("32-wrap")
+    text.scroll(NSPoint(x: 0, y: text.y(ofRow: 201) + 7)); let kept = text.rowRange(in: text.visibleRect).lowerBound, width = window.frame
+    window.setFrame(NSRect(x: width.minX, y: width.minY, width: 700, height: width.height), display: true); window.layoutIfNeeded(); spin(0.1)
+    check(text.rowRange(in: text.visibleRect).lowerBound == kept && text.frame.width == text.visibleRect.width, "making the window narrower keeps your place")
+    window.setFrame(width, display: true); window.layoutIfNeeded(); spin(0.1); check(text.rowRange(in: text.visibleRect).lowerBound == kept, "and wider again")
+    openAndWait("wide.swift"); check(!text.wraps && text.frame.width > text.visibleRect.width, "code doesn’t, unless asked to")
+    text.scroll(NSPoint(x: 0, y: text.y(ofRow: 150))); reader.toggleWrapping()
+    check(text.wraps && lineEnds(150) > 2 && text.rowRange(in: text.visibleRect).lowerBound == 150, "Wrap Lines wraps code, and keeps your place"); shot("33-wrap-code"); shot("33-wrap-code-dark", dark: true)
+    reader.markRead(); wait(nil) { reader.changes["wide.swift"] == nil } // So the next edit has something to be compared with.
+    let topBefore = code.topLine
+    Settings.sideBySide.value = true; write("wide.swift", (1...300).map { $0 == 20 ? "        short\n" : "        let value\($0) = compute(" + (1...30).map { "argument\($0)" }.joined(separator: ", ") + ")\n" }.joined())
+    wait("side by side while wrapped") { !reader.isLoading && reader.oldCode?.isHidden == false && code.document.added == 1 }
+    window.layoutIfNeeded(); guard let left = reader.oldCode?.textView else { return }
+    spin(0.1); check(abs(code.topLine - topBefore) <= 1 && reader.oldCode!.topLine == code.topLine, "both sides stay where you were (\(topBefore), then \(code.topLine) and \(reader.oldCode!.topLine))")
+    check(text.rows.indices.allSatisfy { text.y(ofRow: $0) == left.y(ofRow: $0) } && text.height(ofRow: 19) > text.lineHeight, "rows stay level, even when one side needs more lines"); shot("34-wrap-sides")
+    window.setFrame(NSRect(x: width.minX, y: width.minY, width: 760, height: width.height), display: true); window.layoutIfNeeded(); spin(0.1)
+    check(text.rows.indices.allSatisfy { text.y(ofRow: $0) == left.y(ofRow: $0) } && text.frame.width == text.visibleRect.width && left.frame.width == left.visibleRect.width, "also in a narrower window")
+    check(abs(code.topLine - topBefore) <= 1 && reader.oldCode!.topLine == code.topLine, "and still in the same place (\(code.topLine) and \(reader.oldCode!.topLine))")
+    window.setFrame(width, display: true); window.layoutIfNeeded()
+    Settings.sideBySide.value = false; reader.toggleWrapping(); wait(nil) { !reader.isLoading }; check(!text.wraps && text.height(ofRow: 150) == text.lineHeight, "and back")
+    write("faces.txt", String(repeating: "👩‍👩‍👧", count: 300) + "\n" + String(repeating: "नेपाली", count: 100)); spin(0.3); openAndWait("faces.txt")
+    let whole = { (i: Int) in i == text.text.units.count || (text.string as NSString).rangeOfComposedCharacterSequence(at: i).location == i }
+    check(lineEnds(0) > 5 && lineEnds(1) > 2 && (0..<lineEnds(0) + lineEnds(1)).allSatisfy { k in stride(from: 0, to: text.bounds.width, by: 37).allSatisfy { whole(text.index(at: NSPoint(x: $0, y: text.y(ofRow: 0) + (CGFloat(k) + 0.5) * text.lineHeight))) } }, "no click lands inside an emoji")
 
     // Finding
     let find = { (tag: NSTextFinder.Action) in let i = NSMenuItem(); i.tag = tag.rawValue; reader.findInFile(i) }

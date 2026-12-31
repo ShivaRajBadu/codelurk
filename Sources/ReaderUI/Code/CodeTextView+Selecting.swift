@@ -157,22 +157,21 @@ extension CodeTextView: NSMenuItemValidation {
 
     private func move(_ step: Step, isForward: Bool, extends: Bool) {
         guard !rows.isEmpty else { return }
-        let row = row(at: head), visible = rowRange(in: visibleRect)
-        let keptX = step == .row || step == .page ? goalX ?? x(of: head) : nil
+        let here = place(of: head), keptX = step == .row || step == .page ? goalX ?? here.x : nil
         var to = head
         switch step {
         case .character:
             // Without Shift, the first press only lets go of the selection, on the side it moves to.
             to = !extends && anchor != head ? (isForward ? max(anchor, head) : min(anchor, head)) : character(from: head, isForward)
         case .word: to = word(from: head, isForward)
-        case .rowEdge: let r = characters(ofRow: row); to = isForward ? NSMaxRange(r) : r.location
+        case .rowEdge: let r = characters(ofRow: row(at: head)); to = isForward ? NSMaxRange(r) : r.location
         case .text: to = isForward ? text.units.count : 0
         case .row, .page:
-            let distance = step == .row ? 1 : max(1, visible.count - 2)
+            let distance = lineHeight * (step == .row ? 1 : max(1, (visibleRect.height / lineHeight).rounded(.down) - 2))
+            var y = here.y + lineHeight / 2
             // After scrolling away by hand, go on from what is on screen.
-            var target = !extends && !visible.contains(row) ? (isForward ? visible.lowerBound + 1 : visible.upperBound - 2) : row + (isForward ? distance : -distance)
-            target = min(max(0, target), rows.count - 1)
-            to = target == row ? (isForward ? NSMaxRange(characters(ofRow: row)) : characters(ofRow: row).location) : index(atX: keptX!, inRow: target)
+            if !extends, y < visibleRect.minY || y > visibleRect.maxY { y = isForward ? visibleRect.minY : visibleRect.maxY }
+            to = index(at: NSPoint(x: keptX!, y: y + (isForward ? distance : -distance)))
         }
         select(from: extends ? anchor : to, to: to)
         goalX = keptX
@@ -180,7 +179,7 @@ extension CodeTextView: NSMenuItemValidation {
     }
 
     /// The next place, skipping the inside of characters made of several parts, such as emoji.
-    private func character(from index: Int, _ isForward: Bool) -> Int {
+    func character(from index: Int, _ isForward: Bool) -> Int {
         let i = isForward ? index : index - 1
         guard text.units.indices.contains(i) else { return index }
         let around = characters(ofRow: row(at: i)), s = substring(around) as NSString

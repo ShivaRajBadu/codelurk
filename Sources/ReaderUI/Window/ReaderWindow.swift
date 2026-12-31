@@ -147,6 +147,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             oldCode?.updateFontSize()
             reload()
         case Settings.sideBySide.key: reload()
+        case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
         default: break
         }
     }

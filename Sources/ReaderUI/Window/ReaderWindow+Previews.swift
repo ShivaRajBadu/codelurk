@@ -15,6 +15,9 @@ extension ReaderWindow {
         reload()
     }
 
+    /// Text and code each remember their own choice.
+    @objc func toggleWrapping() { CodeView.wrapping(code.document).value.toggle() }
+
     /// For pages that need the internet, which the preview doesn't allow.
     @objc func openInBrowser() {
         guard let workspace, let current, let browser = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) else { return }
@@ -43,6 +46,9 @@ extension ReaderWindow {
         case #selector(togglePreview):
             item.state = code.isPreviewing ? .on : .off
             return current.flatMap(PreviewType.forFile)?.hasSource ?? false
+        case #selector(toggleWrapping):
+            item.state = CodeView.wrapping(code.document).value ? .on : .off
+            return !code.textView.rows.isEmpty && !code.isPreviewing
         case #selector(openInBrowser): return current.flatMap(PreviewType.forFile)?.opensInBrowser ?? false
         case #selector(findInFile(_:)): return !code.textView.rows.isEmpty || code.isPreviewing
         default: return nil

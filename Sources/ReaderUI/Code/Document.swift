@@ -26,6 +26,8 @@ struct Document {
     /// The earlier version, when shown side by side.
     var oldRows: [Row] = []
     var oldText = CodeText()
+    /// Text for people, such as Markdown, rather than code.
+    var isProse = false
     var added = 0
     var removed = 0
     var marking = Marking.fromDisk
@@ -33,7 +35,7 @@ struct Document {
     static let maxOpenSize = 20_000_000
     static let maxHighlightUnits = 1_500_000
     /// Very long lines, as in minified files, take long to draw.
-    static let maxLineUnits = 5_000
+    static let maxLineUnits = 20_000
     /// More rows than this can't be placed exactly on screen.
     static let maxRows = 500_000
 
@@ -43,6 +45,7 @@ struct Document {
         var old: SourceText?
         if case .content(let d)? = request.earlier { old = SourceText(data: d) }
         let language = Language.forFile(name)
+        doc.isProse = language?.isProse == true || ["txt", "text", "rst", "adoc", "org", "tex"].contains((name as NSString).pathExtension.lowercased())
 
         var st = stat()
         guard stat(path, &st) == 0 else {

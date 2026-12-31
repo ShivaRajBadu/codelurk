@@ -18,12 +18,13 @@ final class GutterView: NSView {
         for i in textView.rowRange(in: clip.bounds) {
             let row = textView.rows[i]
             let y = convert(NSPoint(x: 0, y: textView.y(ofRow: i)), from: textView).y
+            if y < clipFrame.minY - textView.height(ofRow: i) { continue }
             if row.kind == .filler { continue }
             var color = Theme.lineNumber
             if row.kind != .same {
                 color = row.kind == .added ? Theme.added : Theme.removed
                 color.setFill()
-                NSRect(x: bounds.width - 4, y: y, width: 3, height: textView.lineHeight).fill()
+                NSRect(x: bounds.width - 4, y: y, width: 3, height: textView.height(ofRow: i)).fill()
             }
             let label = (row.kind == .removed && !numbersRemoved ? "−" : String(row.line + 1)) as NSString
             let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
