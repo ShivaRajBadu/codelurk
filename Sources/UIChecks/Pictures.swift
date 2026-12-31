@@ -93,6 +93,7 @@ func takePictures() {
     reader.showChanged(); openAndWait("src/limiter.ts"); wait(nil) { reader.sidebar.counts.count >= 4 }; code.scroll.contentView.scroll(to: .zero); picture("changes")
     Settings.sideBySide.value = true; wait(nil) { !reader.isLoading && reader.oldCode?.isHidden == false }; picture("side-by-side"); Settings.sideBySide.value = false; wait(nil) { !reader.isLoading }
     openAndWait("src/routes.ts"); reader.toggleOnlyChanges(); wait(nil) { !reader.isLoading && !code.document.gaps.isEmpty }; code.scroll.contentView.scroll(to: .zero); picture("only-changes"); reader.toggleOnlyChanges(); wait(nil) { !reader.isLoading }
+    reader.collapseAll(); wait(nil) { !reader.isLoading && !code.document.gaps.isEmpty }; code.scroll.contentView.scroll(to: .zero); picture("collapsed"); reader.expandAll(); wait(nil) { !reader.isLoading }
     reader.showFiles(); openAndWait("docs/rate-limiting.md"); if !code.isPreviewing { reader.togglePreview(); wait(nil) { !reader.isLoading } }
     spin(1.5); picture("markdown")
     write("src/auth.ts", "export function canDelete(user: User) {\n  // Only admins may delete a project.\n  const role = user.role\n  if (role !== \"user\u{202E} \u{2066}// only admins\u{2069} \u{2066}\") {\n    return true\n  }\n  return is\u{200B}Admin(user)\n}\n"); wait(nil) { reader.changes["src/auth.ts"] != nil }
