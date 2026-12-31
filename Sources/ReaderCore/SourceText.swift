@@ -16,9 +16,17 @@ public struct SourceText {
             return
         }
         if data.prefix(8000).contains(0) { return nil }
-        var s = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        var s = String(data: data, encoding: .utf8) ?? Self.repaired(data) ?? String(data: data, encoding: .isoLatin1) ?? ""
         if s.unicodeScalars.first == "\u{FEFF}" { s.unicodeScalars.removeFirst() }
         self.init(s)
+    }
+
+    /// Reads UTF-8 with a few damaged bytes, such as a log cut in the middle of a character. Nil if it looks like something else.
+    private static func repaired(_ data: Data) -> String? {
+        let s = String(decoding: data, as: UTF8.self)
+        var good = 0, damaged = 0
+        for c in s.unicodeScalars where c.value > 127 { if c == "\u{FFFD}" { damaged += 1 } else { good += 1 } }
+        return good >= damaged ? s : nil
     }
 
     private init(raw: [UInt16]) {

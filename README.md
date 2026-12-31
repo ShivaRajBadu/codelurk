@@ -6,9 +6,12 @@ Native Swift and AppKit, with no third-party packages.
 - Folder tree with syntax highlighting
 - Live view of changes: edited files are marked in the tree and listed under Changes, newest first
 - Shows exactly what changed since you last read a file, with or without git
-- Compare with your last commit too, including work done while the app was closed
+- Compare with your last commit, the start of the branch, what isn't pushed yet or any commit, or look at one commit alone
+- See a file's history and who changed a line, including which AI agent helped, and copy a web link to the lines
+- Renamed and moved files show as one change
+- The branch is in the title bar, and other worktrees can be opened from the menu
 - Comment on lines and copy the comment, with file and line numbers, for your coding agent
-- Changes shown inline or side by side
+- Changes shown inline or side by side, with the changed words marked and all places shown beside the scroll bar
 - Tabs
 - Previews: Markdown, HTML, SVG, PDF, CSV and TSV tables, and images
 - Go to definition, find uses, symbols in a file, back and forward
@@ -46,11 +49,18 @@ Choose CodeLurk > Set Up Terminal Command. It copies one line to paste into Term
 | ⌘E | Comment on the selected lines for your agent |
 | ⇧⌘E | Copy all comments added to the review |
 | ⌥⌘D | Compare with the last commit, or the last read |
+| ⇧⌘D | Choose what to compare with |
+| ⌃⌘H | History of this file |
+| ⌃⌘B | Who changed this line |
+| ⇧⌘C | Copy a web link to the line |
 | ⌥⌘C / ⌥⌘R | Copy path / show in Finder |
-| ⌥⌘↓ / ⌥⌘↑ | Next / previous change |
-| ⌘K / ⇧⌘K | Mark as read / mark all as read |
+| ⌥⌘↓ / ⌥⌘↑ | Next / previous change, going on to the next file |
+| ⌃⌘↓ / ⌃⌘↑ | Next / previous changed file |
+| ⌘K / ⇧⌘K | Mark as read and open the next changed file / mark all as read |
 | ⌘D | Show or hide changes in the code |
 | ⌥⌘S | Side by side |
+| ⌃⌘W | Ignore changes in spaces and tabs |
+| ⌥Z | Wrap long lines |
 | ⇧⌘M | Preview or source |
 | ⌥⌘B | Open the page in your browser |
 | ⌘T | Keep this tab open (or double-click it) |
@@ -83,6 +93,10 @@ changes are not remembered between launches.
 - Folders named in `.gitignore` are not watched either. Entries with wildcards are not applied.
 - At most 100,000 files are tracked, starting from the top of the folder. Past that, edits are still listed but
   without a comparison, and the file finder does not include them. Open a project rather than a folder of projects.
+
+Git comparisons list up to 2,000 commits and 5,000 changed files, and leave out edits inside submodules. Moved files
+are paired up to 1,000 files, 2 MB each and 100 MB in all. Git is only read: nothing is fetched or written, and programs
+named in the opened folder's own git settings are never started.
 
 ## Definitions and symbols
 

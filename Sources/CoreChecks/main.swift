@@ -4,6 +4,7 @@ import ReaderCore
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
+if CommandLine.arguments.contains("--git") { checkGit(); exit(failures == 0 ? 0 : 1) }
 
 func kinds(_ code: String, _ file: String) -> [String] {
     let t = SourceText(code)
@@ -163,6 +164,7 @@ check(words!.map(\.line) == [0, 4], "whole words only")
 // Notes for an agent
 let note = AgentNote(path: "src/a b.ts", first: 3, last: 4, code: "x\n```", comment: " fix this \n", removed: false)
 check(note.text == "src/a b.ts:3-4\n````\nx\n```\n````\nfix this", "note text")
+check(AgentNote(path: "a", first: 1, last: 1, code: "x", comment: "", removed: false, commit: "1a2b3c4").place == "a:1 in commit 1a2b3c4", "a note on an earlier version says which")
 check(AgentNote.text([note, note]).hasPrefix("Please address these 2 review comments:\n\n1. src/a b.ts:3-4") , "several notes")
 check(!AgentNote(path: "a", first: 1, last: 90, code: String(repeating: "x\n", count: 89), comment: "c", removed: false).text.contains("```"), "long selection sends only the place")
 
@@ -171,17 +173,17 @@ let gdir = NSTemporaryDirectory() + "codelurk-git-\(getpid())"
 try! FileManager.default.createDirectory(atPath: gdir + "/app/sub", withIntermediateDirectories: true)
 func git(_ a: String...) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["-C", gdir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.run(); p.waitUntilExit() }
 func gwrite(_ p: String, _ s: String) { try! s.write(toFile: gdir + "/" + p, atomically: true, encoding: .utf8) }
-check(Git.changes(root: gdir) == nil, "folder without git")
+check(compared(gdir, .lastCommit) == nil, "folder without git")
 git("init", "-q")
 gwrite("app/नाम one.txt", "1\n"); gwrite("app/gone.txt", "g\n"); gwrite("top.txt", "t\n"); gwrite("app/new-before.txt", "n\n")
-check(Git.changes(root: gdir)?.count == 4, "repository without commits")
+check(compared(gdir, .lastCommit)?.count == 4, "repository without commits")
 git("add", "."); git("commit", "-q", "-m", "x")
-check(Git.changes(root: gdir)?.isEmpty == true, "clean repository")
+check(compared(gdir, .lastCommit)?.isEmpty == true, "clean repository")
 gwrite("app/नाम one.txt", "2\n"); gwrite("app/sub/new.txt", "n\n"); gwrite("top.txt", "t2\n"); unlink(gdir + "/app/gone.txt")
 git("config", "core.fsmonitor", "touch \(gdir)/hacked; false")
-let gc = Git.changes(root: gdir + "/app")!
+let gc = compared(gdir + "/app", .lastCommit)!
 check(gc.mapValues(\.kind) == ["नाम one.txt": .modified, "sub/new.txt": .added, "gone.txt": .deleted], "changes since last commit, inside a subfolder")
-check(Git.committed(root: gdir + "/app", path: "नाम one.txt") == Data("1\n".utf8) && Git.committed(root: gdir, path: "app/sub/new.txt") == nil, "committed version")
+check(before(gdir + "/app", gc["नाम one.txt"]) == "1\n" && before(gdir + "/app", gc["sub/new.txt"]) == nil, "committed version")
 check(!FileManager.default.fileExists(atPath: gdir + "/hacked"), "repository settings cannot run programs")
 try? FileManager.default.removeItem(atPath: gdir)
 
@@ -211,7 +213,7 @@ put(ldir + "/repo/big.bin", "1\n"); put(ldir + "/repo/plain.txt", "1\n"); put(ld
 sh(ldir + "/repo", "git init -q && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x")
 put(ldir + "/repo/.gitattributes", "*.bin filter=lfs\n"); put(ldir + "/repo/big.bin", "2\n"); put(ldir + "/repo/plain.txt", "2\n")
 setenv("GIT_CONFIG_GLOBAL", ldir + "/settings", 1)
-check(Git.changes(root: ldir + "/repo")?["plain.txt"]?.kind == .modified, "changes still listed when a filter program is missing")
+check(compared(ldir + "/repo", .lastCommit)?["plain.txt"]?.kind == .modified, "changes still listed when a filter program is missing")
 unsetenv("GIT_CONFIG_GLOBAL")
 try? FileManager.default.removeItem(atPath: ldir)
 
@@ -242,8 +244,7 @@ open("/two") { _, commits, _ in put(wdir + "/two/top.txt", "3\n"); sh(wdir + "/t
 open("/repo/app") { _, commits, _ in put(wdir + "/repo/app/a.txt", "3\n"); sh(wdir + "/repo", commit); until { commits() > 0 }; check(commits() > 0, "commits are noticed when only part of a repository is open") }
 try? FileManager.default.removeItem(atPath: wdir)
 
-let commitAll = "git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x"
-let lookAt: (String) -> Void = { _ = Git.changes(root: $0); _ = Git.committed(root: $0, path: "a.txt") }
+let lookAt: (String) -> Void = { root in for c in (compared(root, .lastCommit) ?? [:]).values { _ = Git.earlier(root: root, c) }; _ = Git.commits(root: root).map { $0.forEach { _ = compared(root, .only($0)) } } }
 trap("a filter in the folder’s settings", plain: ["status"], ours: lookAt) { repo, mark in
     put(repo + "/a.txt", "a\n"); put(repo + "/.gitattributes", "*.txt filter=odd=name\n"); sh(repo, commitAll)
     put(repo + "/.git/config", "[filter \"odd=name\"]\n\tclean = touch '\(mark)'; cat\n\trequired = true\n", append: true); put(repo + "/a.txt", "b\n")
@@ -325,7 +326,18 @@ ws.baseline(".env") { if case .unavailable = $0 { DispatchQueue.main.async { sec
 wait("secret file never copied") { secret }
 try! fm.removeItem(atPath: dir + "/b.txt"); wait("delete detected") { latest["b.txt"]?.kind == .deleted }
 try! fm.moveItem(atPath: dir + "/sub", toPath: dir + "/moved")
-wait("folder rename detected") { latest["sub/c.txt"]?.kind == .deleted && latest["moved/c.txt"]?.kind == .added }
+wait("a renamed folder shows its files as moved") { latest["moved/c.txt"]?.movedFrom == "sub/c.txt" && latest["sub/c.txt"] == nil }
+write("long.txt", "1\n2\n3\n4\n"); wait("a file to move") { latest["long.txt"] != nil }
+ws.markRead("long.txt", shown: Data("1\n2\n3\n4\n".utf8)); wait("which was read") { latest["long.txt"] == nil }
+unlink(dir + "/long.txt"); write("other.txt", "1\n2\n3\nfour\n"); write("unlike.txt", "x\ny\nz\n")
+wait("a file that was moved and edited is one change") { latest["other.txt"]?.movedFrom == "long.txt" && latest["long.txt"] == nil && latest["unlike.txt"]?.kind == .added && latest["unlike.txt"]?.movedFrom == nil }
+var old = ""
+ws.baseline("other.txt") { if case .content(let d) = $0 { let s = String(decoding: d, as: UTF8.self); DispatchQueue.main.async { old = s } } }
+wait("and is compared with the old file") { old == "1\n2\n3\n4\n" }
+ws.markRead("other.txt", shown: Data("1\n2\n3\nfour\n".utf8)); wait("marking it as read accepts the old path too") { latest["other.txt"] == nil && latest["long.txt"] == nil }
+write("long.txt", "1\n"); wait("a file that comes back to the old path is new") { latest["long.txt"]?.kind == .added }
+try! fm.moveItem(atPath: dir + "/moved", toPath: dir + "/sub"); wait("a move that is undone clears itself") { latest["sub/c.txt"] == nil && latest["moved/c.txt"] == nil }
+try! fm.moveItem(atPath: dir + "/sub", toPath: dir + "/moved"); wait("moved again") { latest["moved/c.txt"]?.movedFrom == "sub/c.txt" }
 write("a.txt", "one\n"); wait("undone edit clears itself") { latest["a.txt"] == nil }
 write("a.txt", "three\n"); wait("edited again") { latest["a.txt"] != nil }
 ws.markRead("a.txt", shown: Data("two\n".utf8))
@@ -365,6 +377,7 @@ let quiet = latest; write("new.txt", "unseen\n"); RunLoop.main.run(until: Date()
 check(latest == quiet, "closed file is no longer watched")
 alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
+checkWatching()
 
 print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

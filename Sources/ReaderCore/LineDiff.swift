@@ -15,12 +15,14 @@ public enum LineDiff {
     /// Past this many edits, a part is cut into smaller ones, or shown as one replaced block. Bounds time and memory.
     static let maxEdits = 1000
 
-    public static func rows(old: SourceText, new: SourceText) -> [Row] {
+    /// - Parameter ignoringSpaces: Lines that differ only in spaces and tabs count as the same.
+    public static func rows(old: SourceText, new: SourceText, ignoringSpaces: Bool = false) -> [Row] {
         var ids: [ArraySlice<UInt16>: Int32] = [:]
         func intern(_ t: SourceText) -> [Int32] {
             if t.units.isEmpty { return [] }
             return (0..<t.lineCount).map { i in
-                let key = t.units[t.lineRange(i)]
+                var key = t.units[t.lineRange(i)]
+                if ignoringSpaces, key.contains(where: { $0 == 32 || $0 == 9 }) { key = ArraySlice(key.filter { $0 != 32 && $0 != 9 }) }
                 if let id = ids[key] { return id }
                 let id = Int32(ids.count)
                 ids[key] = id
@@ -87,6 +89,16 @@ public enum LineDiff {
         return series.reversed()
     }
 
+    /// How many lines count as the same although they differ, because of ignored spaces.
+    public static func differences(_ rows: [Row], old: SourceText, new: SourceText) -> Int {
+        var line = 0, count = 0
+        for r in rows where r.kind != .added {
+            if r.kind == .same, old.units[old.lineRange(line)] != new.units[new.lineRange(Int(r.line))] { count += 1 }
+            line += 1
+        }
+        return count
+    }
+
     /// Lines next to each other that were removed, added or replaced. Each range says where they are, or would be, in that version.
     public struct Block: Equatable {
         public let old: Range<Int>, new: Range<Int>
@@ -141,6 +153,16 @@ public enum LineDiff {
             place(removed[r...], added[a...])
         }
         return (left, right)
+    }
+
+    /// Where some lines of the new text were in the old one. Lines that weren't there are left out.
+    static func oldLines(_ lines: ClosedRange<Int>, _ rows: [Row]) -> [Int] {
+        var out: [Int] = [], old = 0
+        for row in rows {
+            if row.kind == .same, lines.contains(Int(row.line)) { out.append(old) }
+            if row.kind != .added { old += 1 }
+        }
+        return out
     }
 
     /// The fewest removals and additions that turn one list into the other. Nil if there are more than the limit.

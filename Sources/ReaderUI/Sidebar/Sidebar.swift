@@ -54,7 +54,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     let table = NSTableView()
     let search = SearchPane()
     let compare = NSPopUpButton()
-    var onCompare: ((Bool) -> Void)?
+    /// A quiet remark about the list below it.
+    let remark = NSTextField(wrappingLabelWithString: "")
+    /// Takes the position of the choice.
+    var onCompare: ((Int) -> Void)?
     let tabs = NSSegmentedControl(labels: ["Files", "Changes", "Search"], trackingMode: .selectOne, target: nil, action: nil)
     private let outlineScroll = NSScrollView(), tableScroll = NSScrollView()
     let empty = NSTextField(wrappingLabelWithString: "")
@@ -87,6 +90,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         outline.delegate = self
         outline.action = #selector(outlineClicked)
         outline.setAccessibilityLabel("Files")
+        table.action = #selector(tableClicked)
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityLabel("Changed files")
@@ -100,35 +104,50 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         tabs.action = #selector(tabChanged)
         tabs.selectedSegment = 0
         tabs.segmentDistribution = .fillProportionally
-        compare.addItems(withTitles: ["Since last read", "Since last commit"])
         compare.controlSize = .small
         compare.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         compare.target = self
         compare.action = #selector(compareChanged)
         compare.setAccessibilityLabel("Show changes")
+        compare.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        remark.font = .systemFont(ofSize: 11)
+        remark.textColor = .secondaryLabelColor
+        remark.isSelectable = false
+        remark.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        let above = NSStackView(views: [compare, remark])
+        above.orientation = .vertical
+        above.alignment = .leading
+        above.spacing = 6
         empty.textColor = .secondaryLabelColor
         empty.alignment = .center
         empty.isSelectable = false
-        for s in [tabs, outlineScroll, compare, tableScroll, search, empty] as [NSView] { s.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(s) }
+        for s in [tabs, outlineScroll, above, tableScroll, search, empty] as [NSView] { s.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(s) }
         var c = [
             tabs.topAnchor.constraint(equalTo: v.safeAreaLayoutGuide.topAnchor, constant: 8), tabs.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), tabs.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10),
             empty.centerYAnchor.constraint(equalTo: v.centerYAnchor), empty.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 20), empty.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -20),
         ]
-        c += [compare.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8), compare.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), compare.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10)]
+        c += [above.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8), above.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), above.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10), compare.widthAnchor.constraint(equalTo: above.widthAnchor), remark.widthAnchor.constraint(equalTo: above.widthAnchor)]
         for s in [outlineScroll, tableScroll, search] as [NSView] {
-            c += [s.topAnchor.constraint(equalTo: s === tableScroll ? compare.bottomAnchor : tabs.bottomAnchor, constant: 8), s.leadingAnchor.constraint(equalTo: v.leadingAnchor), s.trailingAnchor.constraint(equalTo: v.trailingAnchor), s.bottomAnchor.constraint(equalTo: v.bottomAnchor)]
+            c += [s.topAnchor.constraint(equalTo: s === tableScroll ? above.bottomAnchor : tabs.bottomAnchor, constant: 8), s.leadingAnchor.constraint(equalTo: v.leadingAnchor), s.trailingAnchor.constraint(equalTo: v.trailingAnchor), s.bottomAnchor.constraint(equalTo: v.bottomAnchor)]
         }
         NSLayoutConstraint.activate(c)
         view = v
         showTab(0)
     }
 
-    @objc private func compareChanged() { onCompare?(compare.indexOfSelectedItem == 1) }
+    @objc private func compareChanged() { onCompare?(compare.indexOfSelectedItem) }
 
-    func setCompare(sinceCommit: Bool, isRepository: Bool) {
-        compare.selectItem(at: sinceCommit ? 1 : 0)
-        empty.stringValue = !sinceCommit ? "No unread changes. Edits made while this folder is open appear here."
-            : isRepository ? "Nothing has changed since the last commit." : "This folder isn’t in a git repository, so there is no commit to compare with."
+    /// What the list can be compared with, which of those is chosen, what an empty list says, and a remark.
+    func setCompare(_ titles: [String], selected: Int, empty text: String, remark note: String) {
+        if compare.itemTitles != titles {
+            compare.removeAllItems()
+            // Not `addItems`, which drops a title that is there already.
+            for t in titles { compare.menu?.addItem(withTitle: t, action: nil, keyEquivalent: "") }
+        }
+        compare.selectItem(at: selected)
+        empty.stringValue = text
+        remark.stringValue = note
+        tabChanged()
     }
 
     func showTab(_ i: Int) {
@@ -140,6 +159,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         outlineScroll.isHidden = tabs.selectedSegment != 0
         tableScroll.isHidden = tabs.selectedSegment != 1
         compare.isHidden = tabs.selectedSegment != 1
+        remark.isHidden = tabs.selectedSegment != 1 || remark.stringValue.isEmpty
         search.isHidden = tabs.selectedSegment != 2
         empty.isHidden = tabs.selectedSegment != 1 || !ordered.isEmpty
     }
@@ -154,7 +174,6 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         outline.reloadData()
         updating = false
         update(changes: [:], folders: [])
-        setCompare(sinceCommit: false, isRepository: true)
     }
 
     func update(changes new: [String: Change], folders: Set<String>) {
@@ -174,7 +193,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         let visible = outline.rows(in: outline.visibleRect)
         if visible.length > 0 { outline.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
-                table.reloadData()
+        table.reloadData()
         if let openFile, let i = ordered.firstIndex(of: openFile) { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
         updating = false
         tabs.setLabel(new.isEmpty ? "Changes" : "Changes (\(new.count))", forSegment: 1)
@@ -189,11 +208,17 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return n
     }
 
-    /// Selects the open file in both lists without opening it again.
-    func reveal(_ rel: String) {
+    /// Selects the open file in both lists without opening it again. Nil means no file is open.
+    func reveal(_ rel: String?) {
         guard let rootNode else { return }
         updating = true
         defer { updating = false }
+        guard let rel else {
+            openFile = nil
+            outline.deselectAll(nil)
+            table.deselectAll(nil)
+            return
+        }
         var n = rootNode
         for part in rel.split(separator: "/") {
             if n.children == nil { n.reload(root: rootPath) }
@@ -228,7 +253,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         c.imageView?.image = n.isDirectory ? Self.folderIcon : Self.fileIcon
         c.textField?.stringValue = n.name
         c.toolTip = n.rel
-        if let change = changes[n.rel] { style(c, change.kind) }
+        if let change = changes[n.rel] { style(c, change) }
         else if n.isDirectory, changedFolders.contains(n.rel) {
             c.textField?.textColor = Theme.modified
             c.badge.stringValue = "•"
@@ -248,8 +273,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     @objc private func outlineClicked() {
-        guard let node = outline.item(atRow: outline.clickedRow) as? Node, node.isDirectory else { return }
+        guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
+        if !node.isDirectory { if node.rel != openFile { onOpen?(node.rel) }; return } // Selected, but not open any more.
         if outline.isItemExpanded(node) { outline.animator().collapseItem(node) } else { outline.animator().expandItem(node) }
+    }
+
+    @objc private func tableClicked() {
+        if ordered.indices.contains(table.clickedRow), ordered[table.clickedRow] != openFile { onOpen?(ordered[table.clickedRow]) }
     }
 
     @objc private func doubleClicked(_ t: NSTableView) {
@@ -268,7 +298,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let folder = (rel as NSString).deletingLastPathComponent
         c.textField?.stringValue = (rel as NSString).lastPathComponent + (folder.isEmpty ? "" : "  \(folder)")
         c.toolTip = rel
-        if let change = changes[rel] { style(c, change.kind) }
+        if let change = changes[rel] { style(c, change) }
         return c
     }
 
@@ -283,10 +313,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return t.makeView(withIdentifier: id, owner: nil) as? RowCell ?? RowCell(id: id)
     }
 
-    private func style(_ c: RowCell, _ kind: Change.Kind) {
+    private func style(_ c: RowCell, _ change: Change) {
+        let kind = change.kind
         c.textField?.textColor = Theme.color(kind)
-        c.badge.stringValue = Theme.badge(kind)
+        c.badge.stringValue = change.movedFrom == nil ? Theme.badge(kind) : "R"
         c.badge.textColor = Theme.color(kind)
-        c.badge.setAccessibilityLabel(Theme.label(kind))
+        c.badge.setAccessibilityLabel(Theme.label(change))
+        if change.movedFrom != nil { c.toolTip = (c.toolTip ?? "") + "\n" + Theme.label(change) }
     }
 }

@@ -65,7 +65,7 @@ extension ReaderWindow {
                 self.updateHeader()
                 let local = found.filter { $0.path == from }
                 if found.isEmpty { self.notify("No definition of “\(name)” found") }
-                else if let only = local.count == 1 ? local.first : found.count == 1 ? found.first : nil { self.open(only.path, position: .match(line: only.line, text: name)) }
+                else if let only = local.count == 1 ? local.first : found.count == 1 ? found.first : nil { self.openOnDisk(only.path, line: only.line, text: name) }
                 else { self.revealSidebar(tab: 2); self.sidebar.search.present(found, name: name) }
             }
         }

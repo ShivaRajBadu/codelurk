@@ -113,6 +113,11 @@ enum PreviewFiles {
         return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
+    /// Whether a page may be using a file of this kind: a style sheet, script, picture or the like.
+    static func isPagePart(_ rel: String) -> Bool {
+        ["html", "htm", "css", "js", "mjs", "json", "xml", "wasm", "svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "bmp", "woff", "woff2", "ttf", "otf", "mp4", "webm", "mp3", "wav"].contains((rel as NSString).pathExtension.lowercased())
+    }
+
     /// Refuses anything outside the folder (also through links) and files that hold secrets.
     static func read(_ rel: String, root: String) -> Data? {
         guard !Workspace.isSecret(rel), let real = realpath(root + "/" + rel, nil) else { return nil }

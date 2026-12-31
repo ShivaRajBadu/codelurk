@@ -8,12 +8,17 @@ struct DocumentRequest {
     var change: Change?
     /// The version to compare with.
     var earlier: Workspace.Baseline?
+    /// What to show, if that isn't the file on disk.
+    var later: FileContents?
     var showChanges = true
     var sideBySide = false
+    var ignoreSpaces = false
     /// The size of ordinary text in a preview. Nil shows the source.
     var previewSize: CGFloat?
     /// The width there is for a preview.
     var previewWidth: CGFloat = 800
+    /// The contents on screen now, if the same file is loaded again.
+    var shown: Data?
 }
 
 /// Everything needed to display one file. Built off the main thread.
@@ -32,7 +37,14 @@ struct Document {
     var isProse = false
     var added = 0
     var removed = 0
+    /// Lines that differ from the earlier version only in spaces, and are shown as unchanged.
+    var hiddenChanges = 0
+    /// The last row only says how many more there are.
+    var isCut = false
     var marking = Marking.fromDisk
+    /// Where each line of the text that was on screen is now. Empty if none has moved.
+    var moved: [Int32] = []
+    func newLine(of line: Int32) -> Int32 { moved.isEmpty ? line : moved[min(Int(line), moved.count - 1)] }
 
     static let maxOpenSize = 20_000_000
     static let maxHighlightUnits = 1_500_000
@@ -49,8 +61,16 @@ struct Document {
         let language = Language.forFile(name)
         doc.isProse = language?.isProse == true || ["txt", "text", "rst", "adoc", "org", "tex"].contains((name as NSString).pathExtension.lowercased())
 
-        var st = stat()
-        guard stat(path, &st) == 0 else {
+        var st = stat(), data = Data()
+        var isGone = false
+        switch request.later {
+        case .data(let d)?: data = d
+        case .tooLarge(let size)?: doc.message = tooLarge(size); return doc
+        case .lost?: doc.message = "Git doesn’t have this version of the file here."; return doc
+        case .missing?: isGone = true
+        case nil: isGone = stat(path, &st) != 0
+        }
+        if isGone {
             if change?.kind == .deleted {
                 doc.marking = .deleted
                 guard let old else { doc.message = "This file was deleted."; return doc }
@@ -60,18 +80,15 @@ struct Document {
             } else { doc.message = "This file can’t be found. It may have been moved or deleted." }
             return doc
         }
-        // Reading a pipe or device could block forever.
-        guard st.st_mode & S_IFMT == S_IFREG else { doc.message = "This isn’t a regular file, so it can’t be shown."; return doc }
-        guard st.st_size <= maxOpenSize else {
-            doc.message = "This file is too large to show (\(ByteCountFormatter.string(fromByteCount: st.st_size, countStyle: .file)))."
-            return doc
-        }
-        guard let data = FileManager.default.contents(atPath: path) else {
-            doc.message = "You don’t have permission to read this file."
-            return doc
+        if request.later == nil {
+            // Reading a pipe or device could block forever.
+            guard st.st_mode & S_IFMT == S_IFREG else { doc.message = "This isn’t a regular file, so it can’t be shown."; return doc }
+            guard st.st_size <= maxOpenSize else { doc.message = tooLarge(Int(st.st_size)); return doc }
+            guard let found = FileManager.default.contents(atPath: path) else { doc.message = "You don’t have permission to read this file."; return doc }
+            data = found
         }
         doc.marking = .content(data)
-        let size = ByteCountFormatter.string(fromByteCount: st.st_size, countStyle: .file)
+        let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
         if Picture.extensions.contains((name as NSString).pathExtension.lowercased()), let (image, pixels) = Picture.decode(data) {
             doc.image = image
             doc.message = "\(Int(pixels.width)) × \(Int(pixels.height)) pixels, \(size)"
@@ -85,15 +102,21 @@ struct Document {
             if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
             return doc
         }
+        if let shown = request.shown, shown != data, let before = SourceText(data: shown), before.units.count + new.units.count <= 2 * maxHighlightUnits {
+            var next: Int32 = 0
+            for r in LineDiff.rows(old: before, new: new) { if r.kind != .added { doc.moved.append(next) }; if r.kind != .removed { next += 1 } }
+        }
         var words = WordDiff.Marks()
         if request.showChanges, let old {
-            doc.rows = LineDiff.rows(old: old, new: new)
+            doc.rows = LineDiff.rows(old: old, new: new, ignoringSpaces: request.ignoreSpaces)
+            if request.ignoreSpaces { doc.hiddenChanges = LineDiff.differences(doc.rows, old: old, new: new) }
             let blocks = LineDiff.blocks(doc.rows)
             for b in blocks { doc.added += b.new.count; doc.removed += b.old.count }
             words = WordDiff.marks(blocks, old: old, new: new)
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
         let rest = max(0, doc.rows.count - maxRows)
         doc.rows.removeLast(rest)
+        doc.isCut = rest > 0
         if request.sideBySide, doc.added + doc.removed > 0, let old {
             let sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
             var left = Document()
@@ -106,6 +129,8 @@ struct Document {
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
         return doc
     }
+
+    private static func tooLarge(_ size: Int) -> String { "This file is too large to show (\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)))." }
 
     /// Joins the text of all rows, and moves the colours and the marked words along. `rest` is the number of rows left out at the end.
     private mutating func compose(new: SourceText, old: SourceText?, language: Language?, words: [Range<Int>] = [], oldWords: [Range<Int>] = [], rest: Int = 0) {

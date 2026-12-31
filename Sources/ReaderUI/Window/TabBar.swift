@@ -6,7 +6,10 @@ struct Tab: Equatable {
     let path: String
     /// Kept open. The one tab that isn't is reused by the next file you look at.
     var kept = false
+    /// The line at the top, and the change on screen, when it was left.
     var line: Int32 = 0
+    var seen: Change?
+    var wasLeft = false
 }
 
 private final class TabItem: NSView {

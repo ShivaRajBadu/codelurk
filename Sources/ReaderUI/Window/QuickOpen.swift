@@ -7,12 +7,16 @@ struct QuickList {
         var title: String
         /// Quieter text after the title.
         var detail = ""
+        /// The detail is always in view, at the end of the row, and a long title is cut instead.
+        var detailAtEnd = false
         var tip: String?
     }
     /// Shown while the box is empty. Says what can be found here.
     var placeholder: String
     /// What typing looks through, one name for each choice.
     var names: [String] = []
+    /// Typing finds whole pieces of text, and the list keeps its order. For lists that are sorted by date.
+    var keepsOrder = false
     /// How many matches to show.
     var limit = 50
     var truncation = NSLineBreakMode.byTruncatingTail
@@ -21,6 +25,8 @@ struct QuickList {
     var open: (_ index: Int) -> Void = { _ in }
     /// For a value that is typed and not chosen, such as a line number. Returns false if it makes no sense.
     var typed: ((String) -> Bool)?
+    /// The box closed, or shows something else.
+    var onClose: () -> Void = {}
 }
 
 private final class KeyPanel: NSPanel {
@@ -75,6 +81,7 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     @discardableResult
     func show(_ list: QuickList, over window: NSWindow) -> Int {
         visit += 1
+        self.list.onClose()
         field.stringValue = ""
         fill(list)
         let f = window.frame
@@ -97,6 +104,7 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     func windowDidResignKey(_ n: Notification) { panel.close() }
     func windowWillClose(_ n: Notification) {
         visit += 1
+        list.onClose()
         list = QuickList(placeholder: "")
         index = FuzzyIndex([])
         shown = []
@@ -104,7 +112,10 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     }
 
     func search() {
-        shown = index.indices(field.stringValue, limit: list.limit)
+        if list.keepsOrder {
+            let words = field.stringValue.lowercased().split(separator: " ")
+            shown = Array(list.names.indices.lazy.filter { [list] i in words.allSatisfy(list.names[i].lowercased().contains) }.prefix(list.limit))
+        } else { shown = index.indices(field.stringValue, limit: list.limit) }
         table.reloadData()
         if !shown.isEmpty { table.selectRowIndexes([0], byExtendingSelection: false); table.scrollRowToVisible(0) }
     }
@@ -144,8 +155,9 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cell = LabelCell.reuse(in: t), r = list.row(shown[row], !field.stringValue.isEmpty)
         let s = NSMutableAttributedString(string: r.title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
-        if !r.detail.isEmpty { s.append(NSAttributedString(string: "   " + r.detail, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
+        if !r.detail.isEmpty, !r.detailAtEnd { s.append(NSAttributedString(string: "   " + r.detail, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
         cell.textField?.setSingleLine(s, truncating: list.truncation)
+        cell.end.stringValue = r.detailAtEnd ? r.detail : ""
         cell.toolTip = r.tip
         return cell
     }
