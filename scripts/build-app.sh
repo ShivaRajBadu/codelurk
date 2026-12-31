@@ -1,9 +1,14 @@
 #!/bin/sh
-# Builds dist/CodeLurk.app for this Mac, or with --universal for Macs with Apple chips and with Intel ones.
+# Builds dist/CodeLurk.app for this Mac. With --release it is the one that people download: for Macs with Apple chips and
+# with Intel ones, and it keeps itself up to date. What you build yourself doesn't, so your own changes are safe.
 set -eu
 cd "$(dirname "$0")/.."
 version=$(cat VERSION)
-if [ "${1:-}" = --universal ]; then
+updates=
+if [ "${1:-}" = --release ]; then
+  # Where it looks for new versions, and the public halves of the keys that may sign them.
+  updates="<key>CodeLurkUpdates</key><dict><key>address</key><string>https://github.com/ShivaRajBadu/codelurk/releases/latest/download/update.txt</string>
+<key>keys</key><array>$(sed -n 's/^\([^# ][^ ]*\).*/<string>\1<\/string>/p' Resources/update-keys.txt)</array></dict>"
   # One after the other: building for both at once needs the full Xcode.
   for chip in arm64 x86_64; do swift build -c release --product CodeLurk --triple "$chip-apple-macosx13.0" --scratch-path ".build/$chip"; done
   program=.build/CodeLurk-universal
@@ -33,6 +38,7 @@ cat > "$app/Contents/Info.plist" <<P
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
+$updates
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>Folder or text file</string>
 <key>CFBundleTypeRole</key><string>Viewer</string>
