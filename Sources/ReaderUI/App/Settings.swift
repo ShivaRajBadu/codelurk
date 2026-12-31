@@ -31,6 +31,13 @@ enum Settings {
     static let onlyChanges = Setting(key: "onlyChanges", initial: false)
     /// The person won’t part with their editors, so CodeLurk no longer asks.
     static let keepsEditors = Setting(key: "keepsEditors", initial: false)
+    /// The small picture of the file beside the code.
+    static let codeMap = Setting(key: "codeMap", initial: true)
+    /// "light", "dark", or like the Mac.
+    static let look = Setting(key: "look", initial: "")
+    static func applyLook() { NSApp.appearance = ["light": .aqua, "dark": .darkAqua][look.value].flatMap { NSAppearance(named: $0) } }
+    /// The tour was finished or skipped.
+    static let sawTour = Setting(key: "sawTour", initial: false)
     static let sideBySide = Setting(key: "sideBySide", initial: false)
     /// Folders open when the app was last used, so they can be opened again.
     static let openFolders = Setting(key: "openFolders", initial: [String]())

@@ -2,7 +2,7 @@ import AppKit
 import ReaderCore
 
 /// Starts the app, and gives every open folder its own window.
-public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     private(set) var readers: [ReaderWindow] = []
     private var openedFromSystem = false
     /// While it is there, nothing else opens. What was asked for waits.
@@ -24,6 +24,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     public func applicationWillFinishLaunching(_ n: Notification) {
+        Settings.applyLook()
         let menu = MainMenu.make(recents: self)
         NSApp.mainMenu = menu
         // macOS lists open windows and adds a search field to these.
@@ -58,7 +59,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             if let arg = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") && FileManager.default.fileExists(atPath: $0) }) { open(URL(fileURLWithPath: arg)) }
             else { for path in Settings.openFolders.value { open(URL(fileURLWithPath: path)) } }
         }
-        if readers.isEmpty { newWindow().showWindow(nil) }
+        if readers.isEmpty {
+            let r = newWindow()
+            r.showWindow(nil)
+            if !Settings.sawTour.value, Settings.recentFolders.value.isEmpty { r.startTour() }
+        }
         NSApp.activate(ignoringOtherApps: true)
         // macOS may decline to activate the app; its window should still appear.
         reader?.window?.orderFrontRegardless()
@@ -99,7 +104,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
-    public func applicationWillTerminate(_ n: Notification) { for r in readers { r.workspace?.stop(wait: true) } }
+    public func applicationWillTerminate(_ n: Notification) { for r in readers { r.workspace?.stop(wait: true); r.endTour() } }
 
     // MARK: Windows
 
@@ -108,6 +113,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         let r = ReaderWindow()
         r.onClose = { [weak self] in self?.closed($0) }
         r.onOpenFolder = { [weak self] in self?.open($0) }
+        r.onNewTour = { [weak self] in self?.startTour() }
         // The first window comes back where it was. Others open just below the one in use.
         if let front = reader?.window, let window = r.window {
             window.setFrame(front.frame, display: false)
@@ -125,7 +131,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         r.workspace?.stop(wait: true)
     }
 
-    private func rememberFolders() { Settings.openFolders.value = readers.compactMap { $0.workspace?.root } }
+    private func rememberFolders() { Settings.openFolders.value = readers.compactMap { $0.workspace?.root }.filter { !Tour.isPractice($0) } }
 
     /// Opens a folder in its own window. A file opens inside the folder that contains it.
     func open(_ url: URL) {
@@ -145,13 +151,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         let folder = isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent
         Settings.recentFolders.value = Array(([folder] + Settings.recentFolders.value.filter { $0 != folder }).prefix(12))
-        let r = readers.first { $0.workspace == nil } ?? newWindow()
+        let r = readers.first { $0.workspace == nil || $0.tour?.isOver == true } ?? newWindow()
         r.openFolder(folder, thenFile: isDirectory.boolValue ? nil : (path as NSString).lastPathComponent)
         r.showWindow(nil)
         rememberFolders()
     }
 
     // MARK: Menu commands
+
+    @objc func chooseLook(_ item: NSMenuItem) {
+        Settings.look.value = ["", "light", "dark"][item.tag]
+        Settings.applyLook()
+    }
+    public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(chooseLook(_:)) { item.state = Settings.look.value == ["", "light", "dark"][item.tag] ? .on : .off }
+        return true
+    }
 
     @objc func openRecent(_ item: NSMenuItem) { if doorman == nil, let path = item.representedObject as? String { open(URL(fileURLWithPath: path)) } }
 
@@ -177,6 +192,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if let window = reader?.window, window.isVisible { panel.beginSheetModal(for: window, completionHandler: done) } else { panel.begin(completionHandler: done) }
     }
 
+    /// In a free window, or a new one.
+    @objc func startTour() {
+        if doorman != nil { return }
+        if let r = readers.first(where: { $0.tour != nil }) { r.showWindow(nil); return }
+        let r = readers.first { $0.workspace == nil } ?? newWindow()
+        r.showWindow(nil)
+        r.startTour()
+    }
     @objc func showAcknowledgements() { Acknowledgements.window.makeKeyAndOrderFront(nil) }
 
     @objc func copyTerminalSetup() {

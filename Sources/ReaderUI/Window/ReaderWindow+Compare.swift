@@ -207,6 +207,7 @@ extension ReaderWindow {
         oldCode.textView.partner = code.textView
         var left = Document()
         left.isProse = doc.isProse
+        left.indentation = doc.indentation
         if split { left.rows = doc.oldRows; left.text = doc.oldText }
         isSyncing = true
         oldCode.show(left, position: .top)

@@ -27,6 +27,7 @@ extension ReaderWindow {
                 self.place = place
                 self.window?.subtitle = (place?.branch ?? place?.commit ?? "").visible
                 self.updateCompare()
+                self.updateBars()
             }
         }
     }

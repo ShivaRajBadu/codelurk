@@ -134,6 +134,12 @@ public final class Language {
         self.traits = traits; self.ends = ends; self.inserts = inserts; self.read = read
     }
 
+    /// What people call it.
+    public var title: String {
+        let known = ["javascript": "JavaScript", "typescript": "TypeScript", "jsx": "JavaScript JSX", "tsx": "TypeScript JSX", "html": "HTML", "css": "CSS", "scss": "SCSS", "json": "JSON", "yaml": "YAML", "toml": "TOML", "xml": "XML", "sql": "SQL", "php": "PHP", "c++": "C++", "cpp": "C++", "csharp": "C#", "cs": "C#", "objectivec": "Objective-C", "objc": "Objective-C", "graphql": "GraphQL", "ini": "INI", "csv": "CSV", "glsl": "GLSL", "hcl": "HCL", "latex": "LaTeX", "tex": "LaTeX", "ocaml": "OCaml", "fsharp": "F#", "powershell": "PowerShell", "r": "R", "mdx": "MDX", "bash": "Shell", "sh": "Shell", "shell": "Shell"]
+        return known[names[0]] ?? names[0].prefix(1).uppercased() + names[0].dropFirst()
+    }
+
     /// Written for people rather than computers.
     public var isProse: Bool { traits.contains(.prose) }
 

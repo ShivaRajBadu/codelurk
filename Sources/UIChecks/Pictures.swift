@@ -84,11 +84,11 @@ func takePictures() {
                 + "  const page = Number(request.query.page ?? 1)\n  const items = await handler.\(n).list({ user, page, size: 50 })\n  return Response.json({ items, page })\n}\n"
         }.joined(separator: "\n")
     }
-    write("src/limiter.ts", limiter); write("src/routes.ts", routes(false)); write("src/redis.ts", "export interface Redis {}\n"); write("src/log.ts", "export const log = console\n"); write("src/handler.ts", "export const handler = {}\n")
-    write("docs/rate-limiting.md", plan.replacingOccurrences(of: "[x] Log", with: "[ ] Log")); write("package.json", "{\n  \"name\": \"gateway\",\n  \"version\": \"1.4.0\"\n}\n"); write("package-lock.json", "{}\n"); write("README.md", "# Gateway\n"); write("tests/limiter.test.ts", "test('allows', () => {})\n")
-    window.setContentSize(NSSize(width: 1180, height: 720)); openTestFolder(); window.title = "gateway"
-    write("src/limiter.ts", better); write("src/routes.ts", routes(true)); write("src/limits.ts", "import { RateLimiter } from './limiter'\nimport { redis } from './redis'\n\nexport const limiter = new RateLimiter(redis)\n"); write("tests/limiter.test.ts", "import { RateLimiter } from '../src/limiter'\n\ntest('stops at the limit', async () => {\n  const limiter = new RateLimiter(fake(), { max: 2, window: 60 })\n  expect(await limiter.allow('a')).toBe(true)\n})\n")
-    write("package-lock.json", "{ }\n"); write("docs/rate-limiting.md", plan)
+    write("gateway/src/limiter.ts", limiter); write("gateway/src/routes.ts", routes(false)); write("gateway/src/redis.ts", "export interface Redis {}\n"); write("gateway/src/log.ts", "export const log = console\n"); write("gateway/src/handler.ts", "export const handler = {}\n")
+    write("gateway/docs/rate-limiting.md", plan.replacingOccurrences(of: "[x] Log", with: "[ ] Log")); write("gateway/package.json", "{\n  \"name\": \"gateway\",\n  \"version\": \"1.4.0\"\n}\n"); write("gateway/package-lock.json", "{}\n"); write("gateway/README.md", "# Gateway\n"); write("gateway/tests/limiter.test.ts", "test('allows', () => {})\n")
+    window.setContentSize(NSSize(width: 1180, height: 720)); openTestFolder(dir + "/gateway")
+    write("gateway/src/limiter.ts", better); write("gateway/src/routes.ts", routes(true)); write("gateway/src/limits.ts", "import { RateLimiter } from './limiter'\nimport { redis } from './redis'\n\nexport const limiter = new RateLimiter(redis)\n"); write("gateway/tests/limiter.test.ts", "import { RateLimiter } from '../src/limiter'\n\ntest('stops at the limit', async () => {\n  const limiter = new RateLimiter(fake(), { max: 2, window: 60 })\n  expect(await limiter.allow('a')).toBe(true)\n})\n")
+    write("gateway/package-lock.json", "{ }\n"); write("gateway/docs/rate-limiting.md", plan)
     wait(nil) { reader.changes.count == 6 }
     reader.showChanged(); openAndWait("src/limiter.ts"); wait(nil) { reader.sidebar.counts.count >= 4 }; code.scroll.contentView.scroll(to: .zero); picture("changes")
     Settings.sideBySide.value = true; wait(nil) { !reader.isLoading && reader.oldCode?.isHidden == false }; picture("side-by-side"); Settings.sideBySide.value = false; wait(nil) { !reader.isLoading }
@@ -96,8 +96,16 @@ func takePictures() {
     reader.collapseAll(); wait(nil) { !reader.isLoading && !code.document.gaps.isEmpty }; code.scroll.contentView.scroll(to: .zero); picture("collapsed"); reader.expandAll(); wait(nil) { !reader.isLoading }
     reader.showFiles(); openAndWait("docs/rate-limiting.md"); if !code.isPreviewing { reader.togglePreview(); wait(nil) { !reader.isLoading } }
     spin(1.5); picture("markdown")
-    write("src/auth.ts", "export function canDelete(user: User) {\n  // Only admins may delete a project.\n  const role = user.role\n  if (role !== \"user\u{202E} \u{2066}// only admins\u{2069} \u{2066}\") {\n    return true\n  }\n  return is\u{200B}Admin(user)\n}\n"); wait(nil) { reader.changes["src/auth.ts"] != nil }
+    write("gateway/src/auth.ts", "export function canDelete(user: User) {\n  // Only admins may delete a project.\n  const role = user.role\n  if (role !== \"user\u{202E} \u{2066}// only admins\u{2069} \u{2066}\") {\n    return true\n  }\n  return is\u{200B}Admin(user)\n}\n"); wait(nil) { reader.changes["src/auth.ts"] != nil }
     window.setContentSize(NSSize(width: 1180, height: 340)); openAndWait("src/auth.ts"); picture("hidden-characters")
+    // Kevin
+    window.setContentSize(NSSize(width: 1180, height: 720)); reader.workspace?.stop(wait: true); Tour.pace = 0.03
+    if let t = Tour(reader) {
+        t.begin(); spin(0.8); let main = reader.welcome.superview!; t.card.translatesAutoresizingMaskIntoConstraints = false; main.addSubview(t.card)
+        NSLayoutConstraint.activate([t.card.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -26), t.card.bottomAnchor.constraint(equalTo: main.bottomAnchor, constant: -24)])
+        t.card.main.performClick(nil); wait(nil) { t.step == .walk && reader.changes.count == 3 }; for _ in 0..<3 { t.used(.nextChange) }
+        wait(nil) { !reader.isLoading && reader.current == "login.js" }; spin(1.2); picture("kevin"); t.end(); t.clean()
+    }
     // The door. The apps are found, but removing them only pretends to.
     NSApp.applicationIconImage = NSImage(contentsOfFile: "Resources/AppIcon.icns")
     let names = [("com.microsoft.VSCode", "Visual Studio Code"), ("com.todesktop.230313mzl4w4u92", "Cursor"), ("dev.zed.Zed", "Zed")]

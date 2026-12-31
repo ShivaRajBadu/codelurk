@@ -5,7 +5,7 @@ import ReaderCore
 /// Opening files, live edits, the change list, finding and searching.
 func checkReading() {
     window.layoutIfNeeded()
-    check(!code.message.convert(code.message.bounds, to: nil).intersects(reader.openButton.convert(reader.openButton.bounds, to: nil)), "open button does not cover its message")
+    check(!reader.welcome.isHidden && code.isHidden && !reader.welcome.openButton.isHiddenOrHasHiddenAncestor, "an empty window welcomes")
     shot("0-empty")
     let source = (1...400).map { "export function step\($0)(name: string) { // step \($0)\n  return `hi ${name}` + \($0);\n}" }.joined(separator: "\n") + "\n"
     write("src/main.ts", source)

@@ -81,10 +81,18 @@ enum MainMenu {
         item("Search in All Files…", #selector(ReaderWindow.showSearch), "f", [.command, .shift]),
     ] }
 
+    private static var looks: NSMenuItem {
+        let top = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: ""), menu = NSMenu(title: "Appearance")
+        for (i, title) in ["Same as the Mac", "Light", "Dark"].enumerated() { menu.addItem(item(title, #selector(AppDelegate.chooseLook(_:)), tag: i)) }
+        top.submenu = menu
+        return top
+    }
     private static var view: [NSMenuItem] { [
         item("Files", #selector(ReaderWindow.showFiles), "1"),
         item("Changes", #selector(ReaderWindow.showChanged), "2"),
-        item("Show or Hide Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "b"),
+        item("Show or Hide Sidebar", #selector(ReaderWindow.toggleSidebar(_:)), "b"),
+        item("Code Map", #selector(ReaderWindow.toggleCodeMap)),
+        looks,
         line,
         item("Preview", #selector(ReaderWindow.togglePreview), "m", [.command, .shift]),
         item("Open in Browser", #selector(ReaderWindow.openInBrowser), "b", [.command, .option]),
@@ -154,6 +162,7 @@ enum MainMenu {
     ] }
 
     private static var help: [NSMenuItem] { [
+        item("Meet Kevin (Tour)", #selector(AppDelegate.startTour)),
         item("Acknowledgements", #selector(AppDelegate.showAcknowledgements)),
     ] }
 }

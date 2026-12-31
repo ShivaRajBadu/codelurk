@@ -15,9 +15,12 @@ struct CodeText {
     var words: [NSRange] = []
     /// How wide each row is, counted as `LineWrap` does.
     private(set) var widths: [Int32] = []
+    private(set) var widest: Int32 = 0
+    /// How many brackets are open where each row starts. Empty if brackets have no colours.
+    private(set) var depths: [Int16] = []
 
     init() {}
-    init(units: [UInt16], tokens: [Token], starts: [Int32], words: [NSRange] = []) {
+    init(units: [UInt16], tokens: [Token], starts: [Int32], words: [NSRange] = [], depths: [Int16] = []) {
         self.units = units
         hidden = HiddenCharacters.ranges(units)
         shown = hidden.isEmpty ? units : HiddenCharacters.replaced(units, hidden)
@@ -25,7 +28,9 @@ struct CodeText {
         self.tokens = tokens
         self.starts = starts
         self.words = words
+        self.depths = depths
         widths = starts.indices.map { Int32(LineWrap.width(of: shown[Int(starts[$0])..<($0 + 1 < starts.count ? Int(starts[$0 + 1]) - 1 : units.count)])) }
+        widest = widths.max() ?? 0
     }
     var hiddenCount: Int { HiddenCharacters.count(units, in: hidden) }
 }
@@ -47,9 +52,14 @@ final class CodeTextView: NSView {
     // Used in CodeTextView+Selecting
     /// The selection reaches from one of these places to the other. When they are the same, nothing is selected, and they
     /// mark the line that commands apply to.
-    var anchor = 0, head = 0
+    var anchor = 0
+    var head = 0 { didSet { if head != oldValue { onMove?() } } }
+    /// Someone tried to type.
+    var onType: (() -> Void)?
+    /// The cursor is somewhere else.
+    var onMove: (() -> Void)?
     /// Whether the person or a jump has put the cursor somewhere, so its line is worth showing.
-    var showsCursorLine = false
+    var showsCursorLine = false { didSet { if showsCursorLine != oldValue { onMove?() } } }
     /// A row that stands for hidden lines was clicked.
     var onGap: ((Int) -> Void)?
     var dragStart = NSRange(), dragStep = Step.character
@@ -64,6 +74,10 @@ final class CodeTextView: NSView {
     var matches: [NSRange] = [] { didSet { needsDisplay = true } }
 
     func show(_ rows: [Row], _ text: CodeText) {
+        // Nobody may ask for places before all of the new text has one.
+        let tell = onMove
+        onMove = nil
+        defer { onMove = tell; tell?() }
         self.rows = rows
         self.text = text
         matches = []
@@ -83,7 +97,9 @@ final class CodeTextView: NSView {
     /// From the top of a row to the line the letters stand on.
     private var baseline: CGFloat = 15
     /// The width of one character.
-    private var column: CGFloat = 8
+    private(set) var column: CGFloat = 8
+    /// The columns between two lines that show how code is indented. 0 shows none.
+    var guides = 0 { didSet { needsDisplay = true } }
     /// The widest row. Characters outside the font are only measured once they are drawn, so this can grow.
     private var widest: CGFloat = 0
 
@@ -127,7 +143,7 @@ final class CodeTextView: NSView {
     private func layOut() {
         lines.removeAll(keepingCapacity: true)
         pieces.removeAll(keepingCapacity: true)
-        widest = CGFloat(text.widths.max() ?? 0) / CGFloat(LineWrap.unit) * column
+        widest = CGFloat(text.widest) / CGFloat(LineWrap.unit) * column
         tops = nil
         needed = []
         wrappedAt = room.width
@@ -214,7 +230,7 @@ final class CodeTextView: NSView {
     private var lines: [Int: CTLine] = [:]
     private typealias Style = [NSAttributedString.Key: Any]
     /// How plain code looks, and the colour of each kind of token, for the present look of the window.
-    private var styles: (plain: Style, tokens: [TokenKind: CGColor], hidden: CGColor)?
+    private var styles: (plain: Style, tokens: [TokenKind: CGColor], hidden: CGColor, brackets: [CGColor])?
 
     private func line(_ piece: Piece) -> CTLine {
         if let line = lines[piece.start] { return line }
@@ -228,6 +244,7 @@ final class CodeTextView: NSView {
             if let color = styles.tokens[t.kind] { s.addAttribute(Self.color, value: color, range: NSRange(location: from - piece.start, length: to - from)) }
             i += 1
         }
+        for (place, depth) in brackets(from: piece.start, to: piece.end) { s.addAttribute(Self.color, value: styles.brackets[depth % styles.brackets.count], range: NSRange(location: place - piece.start, length: 1)) }
         for h in Self.part(of: text.hidden, inside: piece.start..<piece.end) {
             let from = max(piece.start, h.location), to = min(piece.end, NSMaxRange(h))
             s.addAttribute(Self.color, value: styles.hidden, range: NSRange(location: from - piece.start, length: to - from))
@@ -238,24 +255,42 @@ final class CodeTextView: NSView {
     }
     private static let color = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
 
-    private func firstToken(endingAfter index: Int) -> Int {
+    /// The brackets in a part of a row, and how deep each pair is.
+    func brackets(from start: Int, to end: Int) -> [(place: Int, depth: Int)] {
+        if text.depths.isEmpty || start >= end { return [] }
+        let row = row(at: start)
+        var i = Int(text.starts[row]), depth = Int(text.depths[row]), k = firstToken(endingAfter: i), out: [(Int, Int)] = []
+        while i < end {
+            while k < text.tokens.count, Int(text.tokens[k].start + text.tokens[k].length) <= i { k += 1 }
+            if k < text.tokens.count, Int(text.tokens[k].start) <= i, Brackets.isText(text.tokens[k].kind) { i = Int(text.tokens[k].start + text.tokens[k].length); continue }
+            let step = Brackets.step(text.units[i])
+            if step < 0 { depth = max(0, depth - 1) }
+            if step != 0, i >= start { out.append((i, depth)) }
+            if step > 0 { depth += 1 }
+            i += 1
+        }
+        return out
+    }
+
+    func firstToken(endingAfter index: Int) -> Int {
         var low = 0, high = text.tokens.count
         while low < high { let mid = (low + high) / 2; if Int(text.tokens[mid].start + text.tokens[mid].length) <= index { low = mid + 1 } else { high = mid } }
         return low
     }
 
-    private func makeStyles() -> (plain: Style, tokens: [TokenKind: CGColor], hidden: CGColor) {
+    private func makeStyles() -> (plain: Style, tokens: [TokenKind: CGColor], hidden: CGColor, brackets: [CGColor]) {
         let p = NSMutableParagraphStyle()
         p.tabStops = []
         p.defaultTabInterval = column * CGFloat(LineWrap.tab / LineWrap.unit)
         p.baseWritingDirection = .leftToRight // Code starts on the left, whatever its comments are written in.
-        var plain: Style = [:], tokens: [TokenKind: CGColor] = [:], hidden = Theme.hidden.cgColor
+        var plain: Style = [:], tokens: [TokenKind: CGColor] = [:], hidden = Theme.hidden.cgColor, brackets: [CGColor] = []
         effectiveAppearance.performAsCurrentDrawingAppearance {
             plain = [.font: font, .paragraphStyle: p, .ligature: 0, Self.color: Theme.text.cgColor]
             for kind in TokenKind.allCases { tokens[kind] = Theme.color(kind).cgColor }
             hidden = Theme.hidden.cgColor
+            brackets = Theme.brackets.map(\.cgColor)
         }
-        return (plain, tokens, hidden)
+        return (plain, tokens, hidden, brackets)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -374,6 +409,7 @@ final class CodeTextView: NSView {
             Theme.cursorLine.setFill()
             NSRect(x: dirty.minX, y: y(ofRow: row), width: dirty.width, height: height(ofRow: row)).fill(using: .sourceOver)
         }
+        drawGuides(visible)
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         var wide = widest
         for row in visible {
@@ -390,6 +426,23 @@ final class CodeTextView: NSView {
             widest = wide
             DispatchQueue.main.async { [weak self] in self?.resize() } // Not while drawing.
         }
+    }
+
+    /// Where the lines go that show how a row is indented, in columns. An empty row continues those around it.
+    func guideColumns(ofRow row: Int) -> [Int] {
+        if guides <= 0 { return [] }
+        func columns(_ i: Int) -> Int? { rows[i].kind == .filler || rows[i].kind == .gap ? nil : Indentation.columns(text.units[Range(characters(ofRow: i))!]) }
+        guard let n = columns(row) ?? {
+            guard rows[row].kind != .filler else { return nil }
+            let above = (max(0, row - 60)..<row).last { columns($0) != nil }, below = (row + 1..<max(row + 1, min(rows.count, row + 60))).first { columns($0) != nil }
+            return above.flatMap { a in below.map { min(columns(a)!, columns($0)!) } }
+        }() else { return [] }
+        return Array(stride(from: 0, to: min(n, 200), by: guides))
+    }
+    private func drawGuides(_ visible: Range<Int>) {
+        if guides <= 0 { return }
+        Theme.guide.setFill()
+        for i in visible { for c in guideColumns(ofRow: i) { NSRect(x: Self.margin.width + CGFloat(c) * column, y: y(ofRow: i), width: 1, height: height(ofRow: i)).fill(using: .sourceOver) } }
     }
 
     // MARK: Hidden characters

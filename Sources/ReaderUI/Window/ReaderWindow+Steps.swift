@@ -3,7 +3,7 @@ import ReaderCore
 
 /// Going through all changes, from one file to the next.
 extension ReaderWindow {
-    @objc func nextChange() { step(1) }
+    @objc func nextChange() { step(1); used(.nextChange) }
     @objc func previousChange() { step(-1) }
     @objc func nextChangedFile() { stepFile(1) }
     @objc func previousChangedFile() { stepFile(-1) }

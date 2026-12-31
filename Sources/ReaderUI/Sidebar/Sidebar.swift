@@ -53,12 +53,16 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     let outline = NSOutlineView()
     let table = NSTableView()
     let search = SearchPane()
-    let compare = NSPopUpButton()
+    let compare = FlatPopUp()
     /// A quiet remark about the list below it.
     let remark = NSTextField(wrappingLabelWithString: "")
     /// Takes the position of the choice.
     var onCompare: ((Int) -> Void)?
-    let tabs = NSSegmentedControl(labels: ["Files", "Changes", "Search"], trackingMode: .selectOne, target: nil, action: nil)
+    /// The list on screen: files, changes or search.
+    private(set) var tab = 0
+    /// The list or the number of changes is another one.
+    var onTab: (() -> Void)?
+    let heading = NSTextField(labelWithString: "")
     private let outlineScroll = NSScrollView(), tableScroll = NSScrollView()
     let empty = NSTextField(wrappingLabelWithString: "")
     private(set) var rootNode: Node?
@@ -73,18 +77,18 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private(set) var counts: [String: LineCount] = [:]
     private var changedFolders: Set<String> = []
     private var updating = false
-    private static let folderIcon = NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder")
-    private static let fileIcon = NSImage(systemSymbolName: "doc.text", accessibilityDescription: "File")
 
     override func loadView() {
-        let v = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 600))
+        let v = PanelView()
+        v.frame = NSRect(x: 0, y: 0, width: 270, height: 600)
         for t in [outline, table] {
             let column = NSTableColumn(identifier: .init("main"))
             column.resizingMask = .autoresizingMask
             t.addTableColumn(column)
             t.headerView = nil
-            t.style = .sourceList
-            t.rowHeight = 24
+            t.style = .inset // The usual one for sidebars dims all pictures.
+            t.rowHeight = 23
+            t.intercellSpacing.height = 0
             t.backgroundColor = .clear
             t.target = self
             t.doubleAction = #selector(doubleClicked)
@@ -106,10 +110,10 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             s.hasVerticalScroller = true
             s.autohidesScrollers = true
         }
-        tabs.target = self
-        tabs.action = #selector(tabChanged)
-        tabs.selectedSegment = 0
-        tabs.segmentDistribution = .fillProportionally
+        heading.font = .systemFont(ofSize: 12, weight: .medium)
+        heading.textColor = Theme.panelText
+        heading.lineBreakMode = .byTruncatingMiddle
+        heading.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         compare.controlSize = .small
         compare.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         compare.target = self
@@ -127,14 +131,14 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         empty.textColor = .secondaryLabelColor
         empty.alignment = .center
         empty.isSelectable = false
-        for s in [tabs, outlineScroll, above, tableScroll, search, empty] as [NSView] { s.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(s) }
+        for s in [heading, outlineScroll, above, tableScroll, search, empty] as [NSView] { s.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(s) }
         var c = [
-            tabs.topAnchor.constraint(equalTo: v.safeAreaLayoutGuide.topAnchor, constant: 8), tabs.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), tabs.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10),
+            heading.topAnchor.constraint(equalTo: v.topAnchor, constant: 10), heading.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 14), heading.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10),
             empty.centerYAnchor.constraint(equalTo: v.centerYAnchor), empty.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 20), empty.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -20),
         ]
-        c += [above.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8), above.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), above.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10), compare.widthAnchor.constraint(equalTo: above.widthAnchor), remark.widthAnchor.constraint(equalTo: above.widthAnchor)]
+        c += [above.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 8), above.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), above.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10), compare.widthAnchor.constraint(equalTo: above.widthAnchor), remark.widthAnchor.constraint(equalTo: above.widthAnchor)]
         for s in [outlineScroll, tableScroll, search] as [NSView] {
-            c += [s.topAnchor.constraint(equalTo: s === tableScroll ? above.bottomAnchor : tabs.bottomAnchor, constant: 8), s.leadingAnchor.constraint(equalTo: v.leadingAnchor), s.trailingAnchor.constraint(equalTo: v.trailingAnchor), s.bottomAnchor.constraint(equalTo: v.bottomAnchor)]
+            c += [s.topAnchor.constraint(equalTo: s === tableScroll ? above.bottomAnchor : heading.bottomAnchor, constant: 2), s.leadingAnchor.constraint(equalTo: v.leadingAnchor), s.trailingAnchor.constraint(equalTo: v.trailingAnchor), s.bottomAnchor.constraint(equalTo: v.bottomAnchor)]
         }
         NSLayoutConstraint.activate(c)
         view = v
@@ -152,23 +156,32 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             for t in titles { compare.menu?.addItem(withTitle: t, action: nil, keyEquivalent: "") }
         }
         compare.selectItem(at: selected)
-        empty.stringValue = text.visible
+        emptyText = text.visible
         remark.stringValue = note.visible
         tabChanged()
     }
 
+    /// What an empty list of changes says, if there is a folder.
+    private var emptyText = ""
+    private func updateEmpty() {
+        empty.stringValue = rootNode == nil ? "Open a folder, or drop one here." : emptyText
+        empty.isHidden = rootNode != nil && (tab != 1 || !ordered.isEmpty) || rootNode == nil && tab == 2
+    }
+
     func showTab(_ i: Int) {
-        tabs.selectedSegment = i
+        tab = i
         tabChanged()
     }
 
-    @objc private func tabChanged() {
-        outlineScroll.isHidden = tabs.selectedSegment != 0
-        tableScroll.isHidden = tabs.selectedSegment != 1
-        compare.isHidden = tabs.selectedSegment != 1
-        remark.isHidden = tabs.selectedSegment != 1 || remark.stringValue.isEmpty
-        search.isHidden = tabs.selectedSegment != 2
-        empty.isHidden = tabs.selectedSegment != 1 || !ordered.isEmpty
+    private func tabChanged() {
+        heading.stringValue = tab == 0 ? rootNode.map(\.name.visible) ?? "Files" : tab == 1 ? "Changes" : "Search"
+        outlineScroll.isHidden = tab != 0
+        tableScroll.isHidden = tab != 1
+        compare.isHidden = tab != 1
+        remark.isHidden = tab != 1 || remark.stringValue.isEmpty
+        search.isHidden = tab != 2
+        updateEmpty()
+        onTab?()
     }
 
     func setRoot(_ path: String) {
@@ -178,6 +191,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let n = Node(name: (path as NSString).lastPathComponent, rel: "", isDirectory: true)
         n.reload(root: path)
         rootNode = n
+        tabChanged()
         updating = true
         outline.reloadData()
         updating = false
@@ -209,8 +223,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         table.reloadData()
         selectInTable()
         updating = false
-        tabs.setLabel(new.isEmpty ? "Changes" : "Changes (\(new.count))", forSegment: 1)
-        empty.isHidden = tabs.selectedSegment != 1 || !ordered.isEmpty
+        onTab?()
+        updateEmpty()
     }
 
     private var openFile: String?
@@ -265,7 +279,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func outlineView(_ o: NSOutlineView, viewFor column: NSTableColumn?, item: Any) -> NSView? {
         let n = item as! Node
         let c = cell(o)
-        c.imageView?.image = n.isDirectory ? Self.folderIcon : Self.fileIcon
+        c.imageView?.image = n.isDirectory ? FileIcon.folder(n.name, isOpen: o.isItemExpanded(n)) : FileIcon.file(n.name)
         c.textField?.stringValue = n.name.visible
         c.toolTip = n.rel.visible
         if let change = changes[n.rel] { style(c, change) }
@@ -275,11 +289,30 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             c.badge.textColor = Theme.modified
             c.badge.setAccessibilityLabel("Contains changes")
         } else {
-            c.textField?.textColor = Workspace.skippedDirectories.contains(n.name) && n.isDirectory ? .secondaryLabelColor : .labelColor
+            c.textField?.textColor = Workspace.skippedDirectories.contains(n.name) && n.isDirectory ? Theme.quietText : Theme.panelText
             c.badge.stringValue = ""
             c.badge.setAccessibilityLabel(nil)
         }
         return c
+    }
+
+    func outlineView(_ o: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? { PanelRow() }
+    func outlineView(_ o: NSOutlineView, didAdd view: NSTableRowView, forRow row: Int) { drawGuides(view, row) }
+    /// A line below each open folder that a file is in, under the middle of the folder's arrow.
+    private func drawGuides(_ view: NSTableRowView, _ row: Int) {
+        guard let view = view as? PanelRow else { return }
+        let level = outline.level(forRow: row), first = level > 0 ? outline.frameOfOutlineCell(atRow: row).midX : 0
+        // Files have no arrow, so their place is worked out from the cell.
+        let own = first > 0 ? first : outline.frameOfCell(atColumn: 0, row: row).minX - 9
+        view.guides = level > 0 ? (1...level).map { (own - CGFloat($0) * outline.indentationPerLevel).rounded() } : []
+    }
+    /// The picture of a folder shows whether it is open.
+    func outlineViewItemDidExpand(_ n: Notification) { showFolder(n) }
+    func outlineViewItemDidCollapse(_ n: Notification) { showFolder(n) }
+    private func showFolder(_ n: Notification) {
+        guard let node = n.userInfo?["NSObject"] as? Node else { return }
+        let row = outline.row(forItem: node)
+        if row >= 0, let c = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? RowCell { c.imageView?.image = FileIcon.folder(node.name, isOpen: outline.isItemExpanded(node)) }
     }
 
     func outlineViewSelectionDidChange(_ n: Notification) {
@@ -336,6 +369,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         if visible.length > 0 { table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
     }
 
+    func tableView(_ t: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PanelRow() }
     func numberOfRows(in t: NSTableView) -> Int { plainCount + (hasGroup ? 1 + (isGroupOpen ? ordered.count - plainCount : 0) : 0) }
     func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool { file(atRow: row) != nil }
 
@@ -350,7 +384,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             c.toolTip = "Lock files and others that a program writes"
             return c
         }
-        c.imageView?.image = Self.fileIcon
+        c.imageView?.image = FileIcon.file(rel)
         let folder = (rel as NSString).deletingLastPathComponent
         c.textField?.stringValue = ((rel as NSString).lastPathComponent + (folder.isEmpty ? "" : "  \(folder)")).visible
         c.toolTip = rel.visible

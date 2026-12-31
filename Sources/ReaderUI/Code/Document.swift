@@ -58,6 +58,12 @@ struct Document {
     var folds: Set<Fold> = []
     /// Unchanged lines that are shown because someone asked for them.
     var parts: [ClosedRange<Int32>] = []
+    /// Where the changes are. Worked out here, since looking at every row takes too long for the window in a long file.
+    private(set) var marks: [MarkStrip.Mark] = []
+    var indentation: Indentation?
+    /// How the file ends its lines, if it has more than one.
+    var lineEnding: String?
+    var languageName: String?
     var marking = Marking.fromDisk
     /// Where each line of the text that was on screen is now. Empty if none has moved.
     var moved: [Int32] = []
@@ -94,6 +100,7 @@ struct Document {
                 if !old.units.isEmpty { doc.rows = (0..<old.lineCount).map { Row(kind: .removed, line: Int32($0)) } }
                 doc.removed = doc.rows.count
                 doc.compose(new: SourceText(""), old: old, language: old.units.isEmpty ? byName : Language.forFile(name, text: old))
+                doc.mark()
             } else { doc.message = "This file can’t be found. It may have been moved or deleted." }
             return doc
         }
@@ -120,6 +127,9 @@ struct Document {
             return doc
         }
         let language = Language.forFile(name, text: new)
+        doc.indentation = Indentation(new)
+        doc.languageName = language?.title
+        if let end = data.firstIndex(of: 10) { doc.lineEnding = end > data.startIndex && data[end - 1] == 13 ? "CRLF" : "LF" }
         if let shown = request.shown, shown != data, let before = SourceText(data: shown), before.units.count + new.units.count <= 2 * maxHighlightUnits {
             var next: Int32 = 0
             for r in LineDiff.rows(old: before, new: new) { if r.kind != .added { doc.moved.append(next) }; if r.kind != .removed { next += 1 } }
@@ -183,7 +193,18 @@ struct Document {
             doc.rows = rows
         }
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
+        doc.mark()
         return doc
+    }
+
+    private mutating func mark() {
+        for i in 0..<rows.count - (isCut ? 1 : 0) {
+            let kind = rows[i].kind
+            if kind == .same || kind == .gap && !changedGaps.contains(i) { continue }
+            // Beside the earlier version, an empty row stands for a removed line.
+            let mark: MarkStrip.Kind = kind == .added || kind == .gap ? .added : .removed
+            if let last = marks.last, last.kind == mark, last.rows.upperBound == i { marks[marks.count - 1].rows = last.rows.lowerBound..<i + 1 } else { marks.append(.init(rows: i..<i + 1, kind: mark)) }
+        }
     }
 
     /// Puts one row in place of each range, and says how many lines it stands for and what the next lines belong to.
@@ -223,13 +244,15 @@ struct Document {
             return Highlighter.tokens(t, language)
         }
         let newTokens = tokens(new), oldTokens = tokens(old)
+        func depths(_ t: SourceText?, _ tokens: [Token]) -> [Int16] { t.map { tokens.isEmpty || isProse ? [] : Brackets.depths($0, tokens) } ?? [] }
+        let newDepths = depths(new, newTokens), oldDepths = depths(old, oldTokens)
         let starts = new.lineStarts
         // Usually the text is the file as it is.
         if old == nil, rest == 0, rows.count == starts.count, !rows.contains(where: { $0.kind == .filler }),
            starts.indices.allSatisfy({ ($0 + 1 < starts.count ? starts[$0 + 1] : new.units.count) - starts[$0] <= Self.maxLineUnits }) {
             var units = new.units
             if units.last == 10 { units.removeLast() }
-            text = CodeText(units: units, tokens: newTokens, starts: starts.map(Int32.init), words: words.map { NSRange($0) })
+            text = CodeText(units: units, tokens: newTokens, starts: starts.map(Int32.init), words: words.map { NSRange($0) }, depths: newDepths)
             return
         }
         var units: [UInt16] = []
@@ -261,11 +284,13 @@ struct Document {
             if end < r.upperBound { units.append(contentsOf: Array("  … \(r.upperBound - end) more characters".utf16)) }
         }
 
-        var places: [Int32] = [], gap = 0
+        var places: [Int32] = [], gap = 0, depths: [Int16] = []
         places.reserveCapacity(rows.count + 1)
         for (i, row) in rows.enumerated() {
             if i > 0 { units.append(10) }
             places.append(Int32(units.count))
+            let depth = row.kind == .removed && old != nil ? oldDepths : newDepths
+            if !newDepths.isEmpty || !oldDepths.isEmpty { depths.append(row.kind != .filler && row.kind != .gap && depth.indices.contains(Int(row.line)) ? depth[Int(row.line)] : 0) }
             if row.kind == .filler { continue }
             if row.kind == .gap {
                 let title = Array(gapTitles[gap].utf16)
@@ -283,6 +308,6 @@ struct Document {
             places.append(Int32(units.count))
             units += Array("… \(rest.formatted()) more \(rest == 1 ? "line isn’t" : "lines aren’t") shown".utf16)
         }
-        text = CodeText(units: units, tokens: spans, starts: places, words: marked)
+        text = CodeText(units: units, tokens: spans, starts: places, words: marked, depths: depths)
     }
 }

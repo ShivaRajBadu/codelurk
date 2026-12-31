@@ -75,19 +75,37 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     let tabBar = TabBar()
     private var tabHeight: NSLayoutConstraint!
     private let path = NSTextField(labelWithString: "")
+    let split = NSSplitViewController(), activity = ActivityBar()
+    private(set) lazy var titleBar = TitleBar(self)
+    private(set) lazy var statusBar = StatusBar(self)
+    /// Where the cursor is in the open file, as folders, a file and a function.
+    private(set) var crumbs: [String] = []
     let status = NSTextField(labelWithString: "")
     var notice: String?
     private var noticeID = 0
     /// Says how many characters of the open file can’t be seen, and goes from one to the next.
     let hiddenButton = NSButton(title: "", target: nil, action: nil)
-    let formatButton = NSButton(title: "Show Preview", target: nil, action: nil)
-    let markButton = NSButton(title: "Mark as Read", target: nil, action: nil)
-    let openButton = NSButton(title: "Open Folder…", target: nil, action: nil)
+    let formatButton = FlatButton("Show Preview")
+    let markButton = FlatButton("Mark as Read", isMain: true)
+    /// In place of the code while no file is open.
+    let welcome = WelcomeView()
+
+    // The tour
+    enum Use { case nextChange, comment, markRead, typing }
+    private(set) var tour: Tour?
+    /// Tells the tour, if there is one.
+    func used(_ what: Use) { tour?.used(what) }
 
     init() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         super.init(window: window)
         window.title = "CodeLurk"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        // Empty. It only makes the title bar as tall as ours.
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unifiedCompact
+        window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.minSize = NSSize(width: 560, height: 320)
@@ -103,14 +121,12 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         let main = NSViewController()
         main.view = BackgroundView(frame: NSRect(x: 0, y: 0, width: 850, height: 720))
         path.lineBreakMode = .byTruncatingHead
-        path.font = .systemFont(ofSize: 12, weight: .medium)
+        path.font = .systemFont(ofSize: 12)
         path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         status.font = .systemFont(ofSize: 12)
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
         status.setContentCompressionResistancePriority(.init(400), for: .horizontal)
-        openButton.controlSize = .large
-        for b in [formatButton, markButton] { b.controlSize = .small }
         hiddenButton.isBordered = false
         hiddenButton.font = .systemFont(ofSize: 12, weight: .medium)
         hiddenButton.contentTintColor = Theme.hidden
@@ -121,36 +137,66 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         let header = NSStackView(views: [path, status, hiddenButton, spacer, formatButton, markButton])
         header.spacing = 12
         header.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
-        let line = NSBox()
-        line.boxType = .separator
-        for v in [tabBar, header, line, code, openButton] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; main.view.addSubview(v) }
+        for v in [tabBar, header, code, welcome] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; main.view.addSubview(v) }
         codeLeading = code.leadingAnchor.constraint(equalTo: main.view.leadingAnchor)
         tabHeight = tabBar.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: main.view.safeAreaLayoutGuide.topAnchor), tabBar.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), tabBar.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), tabHeight,
-            header.topAnchor.constraint(equalTo: tabBar.bottomAnchor), header.heightAnchor.constraint(equalToConstant: 34), header.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), header.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
-            line.topAnchor.constraint(equalTo: header.bottomAnchor), line.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), line.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
-            code.topAnchor.constraint(equalTo: line.bottomAnchor), codeLeading, code.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), code.bottomAnchor.constraint(equalTo: main.view.bottomAnchor),
-            openButton.centerXAnchor.constraint(equalTo: main.view.centerXAnchor), openButton.topAnchor.constraint(equalTo: code.message.bottomAnchor, constant: 16),
+            tabBar.topAnchor.constraint(equalTo: main.view.topAnchor), tabBar.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), tabBar.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), tabHeight,
+            header.topAnchor.constraint(equalTo: tabBar.bottomAnchor), header.heightAnchor.constraint(equalToConstant: 28), header.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), header.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
+            code.topAnchor.constraint(equalTo: header.bottomAnchor), codeLeading, code.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), code.bottomAnchor.constraint(equalTo: main.view.bottomAnchor),
+            welcome.topAnchor.constraint(equalTo: main.view.topAnchor), welcome.bottomAnchor.constraint(equalTo: main.view.bottomAnchor), welcome.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), welcome.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
         ])
 
-        let split = NSSplitViewController()
-        let side = NSSplitViewItem(sidebarWithViewController: sidebar)
-        side.minimumThickness = 230
+        // A plain item, since the usual sidebar brings its own see-through background.
+        let side = NSSplitViewItem(viewController: sidebar)
+        side.minimumThickness = 200
         side.maximumThickness = 480
         side.canCollapse = true
+        side.holdingPriority = .init(260)
         split.addSplitViewItem(side)
         let mainItem = NSSplitViewItem(viewController: main)
-        mainItem.minimumThickness = 320
+        mainItem.minimumThickness = 300
         split.addSplitViewItem(mainItem)
-        window.contentViewController = split
+        let root = NSViewController(), all = DropView()
+        all.onDrop = { [weak self] in self?.onOpenFolder?($0) }
+        all.frame = NSRect(x: 0, y: 0, width: 1100, height: 720)
+        root.view = all
+        root.addChild(split)
+        for v in [titleBar, activity, split.view, statusBar] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; all.addSubview(v) }
+        let titleHeight = titleBar.heightAnchor.constraint(equalToConstant: TitleBar.height)
+        titleHeight.priority = .defaultLow
+        // In full screen there are no window buttons to leave room for, but the height stays the same.
+        NSLayoutConstraint.activate([
+            titleBar.topAnchor.constraint(equalTo: all.topAnchor), titleBar.leadingAnchor.constraint(equalTo: all.leadingAnchor), titleBar.trailingAnchor.constraint(equalTo: all.trailingAnchor), titleHeight, titleBar.bottomAnchor.constraint(greaterThanOrEqualTo: all.safeAreaLayoutGuide.topAnchor), titleBar.heightAnchor.constraint(greaterThanOrEqualToConstant: TitleBar.height),
+            activity.topAnchor.constraint(equalTo: titleBar.bottomAnchor), activity.leadingAnchor.constraint(equalTo: all.leadingAnchor), activity.widthAnchor.constraint(equalToConstant: ActivityBar.width), activity.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            split.view.topAnchor.constraint(equalTo: titleBar.bottomAnchor), split.view.leadingAnchor.constraint(equalTo: activity.trailingAnchor), split.view.trailingAnchor.constraint(equalTo: all.trailingAnchor), split.view.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: all.leadingAnchor), statusBar.trailingAnchor.constraint(equalTo: all.trailingAnchor), statusBar.bottomAnchor.constraint(equalTo: all.bottomAnchor), statusBar.heightAnchor.constraint(equalToConstant: StatusBar.height),
+        ])
+        window.contentViewController = root
         window.setContentSize(NSSize(width: 1100, height: 720))
         window.center()
+        all.layoutSubtreeIfNeeded()
+        split.splitView.setPosition(270, ofDividerAt: 0)
     }
 
     private func connect() {
-        openButton.action = #selector(AppDelegate.openFolder)
+        welcome.openButton.action = #selector(AppDelegate.openFolder)
+        welcome.tourButton.target = self
+        welcome.tourButton.action = #selector(startTour)
+        welcome.onOpen = { [weak self] in self?.onOpenFolder?($0) }
+        code.textView.onType = { [weak self] in
+            guard let self else { return }
+            if self.tour?.isOver != false { self.notify(["Nope. Your AI writes, you lurk.", "Nice try. This is a reading app.", "Not a single key does anything here. Press ⌘E to comment."].randomElement()!) }
+            self.used(.typing)
+        }
         for (button, action) in [(markButton, #selector(markRead)), (formatButton, #selector(togglePreview)), (hiddenButton, #selector(goToHidden))] { button.target = self; button.action = action }
+        activity.onChoose = { [weak self] tab in
+            guard let self else { return }
+            // As in other apps, the icon of the list on screen hides it.
+            if self.sidebar.tab == tab, !self.isSidebarHidden { self.toggleSidebar(nil) } else if tab == 2 { self.showSearch() } else { self.revealSidebar(tab: tab) }
+        }
+        sidebar.onTab = { [weak self] in self?.updateBars() }
+        code.onPlace = { [weak self] in self?.updatePlace() }
         sidebar.onOpen = { [weak self] in self?.open($0) }
         sidebar.onKeep = { [weak self] in self?.keep($0) }
         sidebar.onCompare = { [weak self] in self?.chooseComparison($0) }
@@ -180,12 +226,16 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             reload()
         case Settings.ignoreSpaces.key: forgetCounts(); reload()
         case Settings.onlyChanges.key: shownParts = []; reload()
-        case Settings.sideBySide.key: reload()
+        case Settings.sideBySide.key: reload(); updateBars()
+        case Settings.codeMap.key: code.updateMap(); updateBars()
         case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
         default: break
         }
     }
 
+    // In full screen the empty bar would cover ours.
+    func windowWillEnterFullScreen(_ n: Notification) { window?.toolbar?.isVisible = false }
+    func windowDidExitFullScreen(_ n: Notification) { window?.toolbar?.isVisible = true }
     func windowDidBecomeKey(_ n: Notification) { gitChanged() }
 
     /// Lets go of everything the window holds, so closing one of several gives its memory back.
@@ -196,13 +246,38 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         generation += 1
         note?.popover.close()
         endLineJob()
+        endTour()
         onClose?(self)
+    }
+
+    // MARK: Tour
+
+    /// Opens Kevin's practice folder here if the window is free, and otherwise in a window of its own.
+    @objc func startTour() {
+        if tour != nil { return }
+        if workspace != nil { onNewTour?(); return }
+        guard let t = Tour(self), let main = welcome.superview else { return }
+        tour = t
+        t.onEnd = { Settings.sawTour.value = true }
+        t.begin()
+        t.card.translatesAutoresizingMaskIntoConstraints = false
+        main.addSubview(t.card)
+        NSLayoutConstraint.activate([t.card.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -26), t.card.bottomAnchor.constraint(equalTo: main.bottomAnchor, constant: -24)])
+    }
+    var onNewTour: (() -> Void)?
+    /// The practice folder goes when nothing shows it any more.
+    func endTour() {
+        guard let t = tour else { return }
+        tour = nil
+        t.end()
+        t.clean()
     }
 
     // MARK: Folder
 
     func openFolder(_ path: String, thenFile file: String? = nil) {
         workspace?.stop()
+        if let tour, tour.folder != path { endTour() }
         let ws = Workspace(root: path)
         workspace = ws
         changes = [:]
@@ -221,6 +296,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         forward = []
         lastFollowed = Date()
         window?.title = ws.root.lastComponent.visible
+        titleBar.search.title = ws.root.lastComponent.visible
         window?.representedURL = URL(fileURLWithPath: ws.root)
         sidebar.setRoot(ws.root)
         sidebar.search.reset()
@@ -372,14 +448,17 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     func updateHeader() {
         defer { if let notice { status.stringValue = notice } }
-        openButton.isHidden = workspace != nil
+        welcome.isHidden = current != nil
+        code.isHidden = current == nil
+        if current == nil { welcome.update(hasFolder: workspace != nil) }
         tabBar.update(tabs, current: current, changes: changes)
-        tabHeight.constant = tabs.isEmpty ? 0 : 30
+        tabHeight.constant = tabs.isEmpty ? 0 : TabBar.height
+        updateBars()
+        updatePlace()
         tabBar.isHidden = tabs.isEmpty
         let type = current.flatMap(PreviewType.forFile)
         formatButton.isHidden = type?.hasSource != true
         formatButton.title = current.map(isPreviewed) == true ? "Show Source" : type?.action ?? ""
-        path.stringValue = current?.visible ?? ""
         path.toolTip = current?.visible
         let hidden = isLoading ? 0 : code.document.text.hiddenCount
         hiddenButton.isHidden = hidden == 0
@@ -397,10 +476,67 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         if !isLoading, doc.hiddenChanges > 0 { s += "  \(doc.hiddenChanges.formatted()) whitespace \(doc.hiddenChanges == 1 ? "change" : "changes") hidden" }
         if let i = sidebar.ordered.firstIndex(of: current), sidebar.ordered.count > 1 { s += "  \((i + 1).formatted()) of \(sidebar.ordered.count.formatted())" }
         if comparison != .lastRead { s += "  " + comparisonName }
-        status.stringValue = s.visible
+        let words = NSMutableAttributedString(string: s.visible, attributes: [.font: status.font!, .foregroundColor: Theme.quietText])
+        if !isLoading, doc.added + doc.removed > 0 {
+            for (part, color) in [("+\(doc.added)", Theme.added), ("−\(doc.removed)", Theme.removed)] { let place = (words.string as NSString).range(of: part); if place.location != NSNotFound { words.addAttribute(.foregroundColor, value: color, range: place) } }
+        }
+        status.setSingleLine(words, truncating: .byTruncatingTail)
         status.toolTip = s.visible
         markButton.isHidden = comparison != .lastRead
         markButton.isEnabled = !isLoading
+    }
+
+    var isSidebarHidden: Bool { split.splitViewItems.first?.isCollapsed ?? true }
+    @objc func toggleSidebar(_ sender: Any?) {
+        split.splitViewItems[0].isCollapsed.toggle()
+        updateBars()
+    }
+    @objc func toggleCodeMap() { Settings.codeMap.value.toggle() }
+
+    /// The bars around the code.
+    func updateBars() {
+        activity.show(isSidebarHidden ? nil : sidebar.tab, changes: changes.count)
+        titleBar.back.isEnabled = !back.isEmpty
+        titleBar.forward.isEnabled = !forward.isEmpty
+        titleBar.search.isEnabled = workspace != nil
+        titleBar.side.isChosen = !isSidebarHidden
+        titleBar.split.isChosen = sideBySide
+        titleBar.map.isChosen = Settings.codeMap.value
+        statusBar.branch.title = (place?.branch ?? place?.commit ?? "").visible.shortened(40)
+        statusBar.branch.isHidden = place == nil
+        statusBar.changes.title = changes.isEmpty ? "No changes" : "\(changes.count.formatted()) changed \(changes.count == 1 ? "file" : "files")"
+        statusBar.changes.isHidden = workspace == nil
+        statusBar.live.isHidden = workspace == nil
+        statusBar.live.isChosen = follow
+    }
+
+    /// Where the reader is in the file: above the code and at the bottom of the window.
+    func updatePlace() {
+        let doc = code.document, text = code.textView, hasCode = current != nil && !text.rows.isEmpty && !code.isPreviewing
+        let row = hasCode ? text.showsCursorLine ? text.row(at: text.head) : text.rowRange(in: code.scroll.contentView.bounds).lowerBound : 0
+        let line = hasCode && row < text.rows.count && text.rows[row].isCurrent ? text.rows[row].line : nil
+        statusBar.place.isHidden = !hasCode
+        statusBar.place.title = !hasCode ? "" : !text.showsCursorLine ? "\(Int(doc.rows.last { $0.isCurrent }?.line ?? 0) + 1) lines" : line.map { "Ln \($0 + 1), Col \(text.head - text.characters(ofRow: row).location + 1)" } ?? "Removed line"
+        statusBar.indent.stringValue = !hasCode ? "" : doc.indentation.map { $0.usesTabs ? "Tabs" : "Spaces: \($0.width)" } ?? ""
+        statusBar.ending.stringValue = hasCode ? doc.lineEnding ?? "" : ""
+        statusBar.language.stringValue = current == nil ? "" : doc.languageName ?? (hasCode ? "Plain text" : "")
+        for l in [statusBar.indent, statusBar.ending, statusBar.language] { l.isHidden = l.stringValue.isEmpty }
+        let part = isLoading ? nil : line.flatMap { doc.folding?.around($0)?.fold.name.visible.shortened(60) }
+        let new = (current?.split(separator: "/").map { String($0).visible } ?? []) + (part.map { [$0] } ?? [])
+        if new == crumbs { return }
+        crumbs = new
+        guard let current else { path.stringValue = ""; return }
+        let s = NSMutableAttributedString(), file = current.split(separator: "/").count - 1
+        for (i, name) in new.enumerated() {
+            if i > 0 { s.append(NSAttributedString(string: "  ›  ", attributes: [.foregroundColor: Theme.quietText, .font: path.font!])) }
+            if i == file {
+                s.append(FileIcon.inText(FileIcon.file(current)))
+                s.append(NSAttributedString(string: " "))
+            }
+            s.append(NSAttributedString(string: name, attributes: [.foregroundColor: i == file ? Theme.panelText : Theme.quietText, .font: path.font!]))
+        }
+        path.setSingleLine(s, truncating: .byTruncatingHead)
+        path.setAccessibilityLabel(new.joined(separator: ", "))
     }
 
     /// Shows a short message next to the file name, then puts the usual text back.
@@ -417,6 +553,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     /// Marks what is on screen as read, and goes on to the next file that isn't.
     @objc func markRead() {
         guard let current, changes[current] != nil, !isLoading, comparison == .lastRead else { return }
+        defer { used(.markRead) }
         let next = nextUnread(after: current)
         switch code.document.marking {
         case .content(let d): workspace?.markRead(current, shown: d)
@@ -427,12 +564,12 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     }
     @objc func markAllRead() { workspace?.markAllRead() }
     @objc func toggleChanges() { showChanges.toggle(); reload() }
-    @objc func toggleFollow() { follow.toggle(); lastFollowed = Date() }
+    @objc func toggleFollow() { follow.toggle(); lastFollowed = Date(); updateBars() }
 
     @objc func showFiles() { revealSidebar(tab: 0) }
     @objc func showChanged() { revealSidebar(tab: 1) }
     func revealSidebar(tab: Int) {
-        if let side = (window?.contentViewController as? NSSplitViewController)?.splitViewItems.first, side.isCollapsed { side.isCollapsed = false }
+        if isSidebarHidden { split.splitViewItems[0].isCollapsed = false }
         sidebar.showTab(tab)
     }
 
@@ -465,6 +602,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         case #selector(markChangeRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
         case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true
+        case #selector(toggleCodeMap): item.state = Settings.codeMap.value ? .on : .off; return true
         case #selector(toggleFollow): item.state = follow ? .on : .off; return workspace != nil
         case #selector(copyPath): return current != nil
         case #selector(revealInFinder): return workspace != nil

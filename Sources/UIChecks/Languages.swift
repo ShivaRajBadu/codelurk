@@ -117,6 +117,7 @@ private func checkContrast() {
             }
             for (row, back) in [("plain", page), ("added", mix(Theme.addedRow, over: page)), ("removed", mix(Theme.removedRow, over: page))] {
                 for kind in TokenKind.allCases { test("\(kind) on \(row)", Theme.color(kind), back) }
+                for (i, c) in Theme.brackets.enumerated() { test("bracket \(i + 1) on \(row)", c, back) }
                 test("text on \(row)", Theme.text, back)
                 test("hidden on \(row)", Theme.hidden, mix(Theme.hiddenBack, over: back))
             }

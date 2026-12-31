@@ -8,11 +8,12 @@ extension ReaderWindow {
         let isLeft = oldCode.map { !$0.isHidden && window?.firstResponder === $0.textView } ?? false, side = isLeft ? oldCode! : code
         guard let path = current, let sel = side.selectedLines(beside: isLeft ? code.textView.rows : nil) else { notify(code.isPreviewing ? "Choose Show Source to comment on lines" : "Open a text file first"); return }
         func make(_ comment: String) -> AgentNote { AgentNote(path: path, first: sel.first, last: sel.last, code: sel.code, comment: comment, removed: sel.removed, commit: shownCommit?.short) }
-        let n = NotePopover(place: make("").place, onCopy: { [weak self] in self?.copy(AgentNote.text([make($0)])); self?.notify("Copied. Paste it to your agent") },
+        let n = NotePopover(place: make("").place, onCopy: { [weak self] in self?.copy(AgentNote.text([make($0)])); self?.notify("Copied. Paste it to your agent"); self?.used(.comment) },
                             onAdd: { [weak self] in
                                 guard let self else { return }
                                 self.review.append(make($0))
                                 self.notify("\(self.review.count) in review. Press ⇧⌘E to copy")
+                                self.used(.comment)
                             })
         note = n
         let place = side.selectionPlace

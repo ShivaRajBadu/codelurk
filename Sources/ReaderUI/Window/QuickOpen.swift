@@ -10,6 +10,7 @@ struct QuickList {
         /// The detail is always in view, at the end of the row, and a long title is cut instead.
         var detailAtEnd = false
         var tip: String?
+        var icon: NSImage?
     }
     /// Shown while the box is empty. Says what can be found here.
     var placeholder: String
@@ -60,13 +61,18 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
         field.delegate = self
         table.addTableColumn(NSTableColumn(identifier: .init("main")))
         table.headerView = nil
-        table.rowHeight = 26
+        table.rowHeight = 28
+        table.style = .inset
+        table.backgroundColor = .clear
+        table.intercellSpacing.height = 0
+        panel.backgroundColor = Theme.panel
         table.dataSource = self
         table.delegate = self
         table.target = self
         table.action = #selector(openSelected)
         let scroll = NSScrollView()
         scroll.documentView = table
+        scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         let content = panel.contentView!
@@ -152,9 +158,12 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     }
 
     func numberOfRows(in t: NSTableView) -> Int { shown.count }
+    func tableView(_ t: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PanelRow() }
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cell = LabelCell.reuse(in: t), r = list.row(shown[row], !field.stringValue.isEmpty)
-        let s = NSMutableAttributedString(string: r.title.visible, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
+        let s = NSMutableAttributedString()
+        if let icon = r.icon { s.append(FileIcon.inText(icon, size: 15)); s.append(NSAttributedString(string: "   ")) }
+        s.append(NSAttributedString(string: r.title.visible, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor]))
         if !r.detail.isEmpty, !r.detailAtEnd { s.append(NSAttributedString(string: "   " + r.detail.visible, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
         cell.textField?.setSingleLine(s, truncating: list.truncation)
         cell.end.stringValue = r.detailAtEnd ? r.detail.visible : ""

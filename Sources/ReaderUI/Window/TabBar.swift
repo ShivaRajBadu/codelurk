@@ -26,13 +26,14 @@ private final class TabItem: NSView {
         label.font = tab.kept ? font : NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
         label.textColor = color
         label.lineBreakMode = .byTruncatingMiddle
-        for v in [label, close] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
+        let icon = NSImageView(image: FileIcon.file(tab.path))
+        for v in [icon, label, close] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12), label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11), icon.centerYAnchor.constraint(equalTo: centerYAnchor), icon.widthAnchor.constraint(equalToConstant: 16), label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6), label.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.widthAnchor.constraint(lessThanOrEqualToConstant: 220),
             close.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 4), close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
             close.centerYAnchor.constraint(equalTo: centerYAnchor), close.widthAnchor.constraint(equalToConstant: 18),
-            heightAnchor.constraint(equalToConstant: 30),
+            heightAnchor.constraint(equalToConstant: TabBar.height),
         ])
         toolTip = tab.kept ? tab.path.visible : tab.path.visible + "\nDouble-click to keep this tab open"
         setAccessibilityElement(true)
@@ -45,13 +46,17 @@ private final class TabItem: NSView {
     override func accessibilityPerformPress() -> Bool { onSelect(); return true }
     override func mouseDown(with e: NSEvent) { if e.clickCount == 2 { onKeep() } else { onSelect() } }
     override func draw(_ dirty: NSRect) {
-        if isCurrent { Theme.background.setFill(); bounds.fill() }
-        NSColor.separatorColor.setFill()
-        NSRect(x: bounds.maxX - 1, y: 6, width: 1, height: bounds.height - 12).fill(using: .sourceOver)
+        if isCurrent {
+            Theme.background.setFill(); bounds.fill()
+            Theme.accent.setFill(); NSRect(x: 0, y: 0, width: bounds.width - 1, height: 1.5).fill()
+        }
+        Theme.border.setFill()
+        NSRect(x: bounds.maxX - 1, y: 0, width: 1, height: bounds.height).fill()
     }
 }
 
 final class TabBar: NSView {
+    static let height: CGFloat = 35
     var onSelect: ((String) -> Void)?
     var onKeep: ((String) -> Void)?
     var onClose: ((String) -> Void)?
@@ -71,7 +76,7 @@ final class TabBar: NSView {
         addSubview(scroll)
         NSLayoutConstraint.activate([
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor), scroll.topAnchor.constraint(equalTo: topAnchor), scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor), stack.topAnchor.constraint(equalTo: scroll.contentView.topAnchor), stack.heightAnchor.constraint(equalToConstant: 30),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor), stack.topAnchor.constraint(equalTo: scroll.contentView.topAnchor), stack.heightAnchor.constraint(equalToConstant: TabBar.height),
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.tabGroup)
@@ -79,7 +84,10 @@ final class TabBar: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func draw(_ dirty: NSRect) { NSColor.quaternaryLabelColor.setFill(); bounds.fill(using: .sourceOver) }
+    override func draw(_ dirty: NSRect) {
+        Theme.panel.setFill(); bounds.fill()
+        Theme.border.setFill(); NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+    }
 
     func update(_ tabs: [Tab], current: String?, changes: [String: Change]) {
         let relevant = changes.filter { c in tabs.contains { $0.path == c.key } }
@@ -100,7 +108,7 @@ final class TabBar: NSView {
             close.symbolConfiguration = .init(pointSize: 9, weight: .medium)
             close.contentTintColor = .secondaryLabelColor
             close.identifier = .init(path)
-            stack.addArrangedSubview(TabItem(tab: t, title: title, isCurrent: path == current, color: relevant[path].map { Theme.color($0.kind) } ?? (path == current ? .labelColor : .secondaryLabelColor),
+            stack.addArrangedSubview(TabItem(tab: t, title: title, isCurrent: path == current, color: relevant[path].map { Theme.color($0.kind) } ?? (path == current ? Theme.panelText : Theme.quietText),
                                              onSelect: { [weak self] in self?.onSelect?(path) }, onKeep: { [weak self] in self?.onKeep?(path) }, close: close))
         }
         layoutSubtreeIfNeeded()

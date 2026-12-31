@@ -33,7 +33,7 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
         table.headerView = nil
-        table.style = .sourceList
+        table.style = .inset
         table.backgroundColor = .clear
         table.rowHeight = 21
         table.dataSource = self
@@ -167,6 +167,7 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
 
     // MARK: Results
 
+    func tableView(_ t: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PanelRow() }
     func numberOfRows(in t: NSTableView) -> Int { items.count }
     func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool { if case .match = items[row] { return true }; return false }
 
@@ -184,7 +185,8 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
         switch items[row] {
         case .file(let path, let count):
             let p = path as NSString, folder = p.deletingLastPathComponent
-            add(p.lastPathComponent, .systemFont(ofSize: 12, weight: .semibold), .labelColor)
+            s.append(FileIcon.inText(FileIcon.file(path)))
+            add("  " + p.lastPathComponent, .systemFont(ofSize: 12, weight: .semibold), .labelColor)
             add("  \(count)" + (folder.isEmpty ? "" : "  \(folder)"), .systemFont(ofSize: 11), .secondaryLabelColor)
             cell.toolTip = path.visible
         case .match(let m):

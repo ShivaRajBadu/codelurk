@@ -3,11 +3,11 @@ import ReaderCore
 
 /// Moving around: history, symbols, definitions and uses.
 extension ReaderWindow {
-    @objc func goBack() { travel(from: &back, to: &forward) }
-    @objc func goForward() { travel(from: &forward, to: &back) }
-    func travel(from: inout [Place], to: inout [Place]) {
-        guard let target = from.popLast() else { return }
-        if let current { to.append(Place(path: current, line: code.topLine)) }
+    @objc func goBack() { travel(from: \.back, to: \.forward) }
+    @objc func goForward() { travel(from: \.forward, to: \.back) }
+    private func travel(from: ReferenceWritableKeyPath<ReaderWindow, [Place]>, to: ReferenceWritableKeyPath<ReaderWindow, [Place]>) {
+        guard let target = self[keyPath: from].popLast() else { return }
+        if let current { self[keyPath: to].append(Place(path: current, line: code.topLine)) }
         open(target.path, position: .restore(line: target.line), remember: false)
     }
 
@@ -90,7 +90,7 @@ extension ReaderWindow {
         let visit = quickOpen.show(QuickList(placeholder: "Find a file by name"), over: window)
         workspace.files { [weak self] files, partial in
             self?.quickOpen.update(visit, QuickList(placeholder: "Find a file by name" + (partial ? " (first \(Workspace.maxFiles.formatted()) files)" : ""), names: files, truncation: .byTruncatingMiddle,
-                                                    row: { i, _ in .init(title: files[i].lastComponent, detail: (files[i] as NSString).deletingLastPathComponent, tip: files[i]) },
+                                                    row: { i, _ in .init(title: files[i].lastComponent, detail: (files[i] as NSString).deletingLastPathComponent, tip: files[i], icon: FileIcon.file(files[i])) },
                                                     open: { self?.open(files[$0]) }))
         }
     }

@@ -21,7 +21,8 @@ macOS 13 or later · Apple chips and Intel · 3 MB
 AI agents write most of the code now. Your job is to read it. For that you don’t need an editor with a hundred extensions.
 You need to see **what changed, quickly, and understand it**.
 
-CodeLurk is a small native Mac app that does only that. Open a folder, let your agent work, and read along.
+CodeLurk is a small native Mac app that does only that. It looks like the editor you know, minus the editing. Open a folder,
+let your agent work, and read along.
 
 ## Why you’ll like it
 
@@ -60,6 +61,18 @@ their friends, it refuses to open until they’re gone.
 
 It’s a joke, and a harmless one. Nothing is removed unless you click that app’s button, apps only go to the Trash, your settings
 and projects stay, and an app that is open is left alone. The small link lets you in with your editors, and it never asks again.
+
+## Meet Kevin
+
+Kevin is a pretend AI, and your first two minutes with CodeLurk. He writes real code into a practice folder while you watch,
+makes everybody an admin, and tells you that you’re absolutely right. You learn everything you need by catching him.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/kevin-dark.png">
+  <img src="docs/images/kevin-light.png" alt="Kevin has just let everybody log in as an admin, and a card asks you to tell him what you think">
+</picture>
+
+Already know him? He’s waiting under **Help > Meet Kevin**.
 
 ## A closer look
 
@@ -110,6 +123,7 @@ CodeLurk shows and counts them.
 ## And the rest
 
 - Highlighting and symbols for **more than 100 languages and file types**, also inside web pages, templates and Markdown
+- A small map of the whole file, coloured pairs of brackets, and lines that show the indentation
 - Go to definition, find uses, symbols in a file, back and forward, tabs
 - Find a file by name, or text in all files
 - Compare with the last commit, the start of the branch, what isn’t pushed, or any commit
@@ -212,6 +226,7 @@ open dist/CodeLurk.app
 - **Mac only for now.** The app is built on Apple’s own frameworks, which is what keeps it small and fast.
 - Definitions and symbols come from the shape of the code, not from a language server. That needs no setup in any language, but
   it can miss unusual code.
+- If you try to type, the app will tell you no. Politely, most of the time.
 - What you’ve read is forgotten when you close the app. Remembering it is next on the list.
 - Files that usually hold secrets, such as `.env`, are never copied.
 

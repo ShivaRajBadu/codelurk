@@ -123,8 +123,8 @@ extension CodeTextView: NSMenuItemValidation {
         else if event.charactersIgnoringModifiers == " ", event.modifierFlags.isDisjoint(with: [.command, .control, .option]) { page(forward: !event.modifierFlags.contains(.shift)) }
         else { interpretKeyEvents([event]) }
     }
-    /// Nothing can be typed here.
-    override func insertText(_ string: Any) { NSSound.beep() }
+    /// Nothing can be typed here. Whoever tries is told.
+    override func insertText(_ string: Any) { if let onType { onType() } else { NSSound.beep() } }
 
     private static let moves: [Selector: (step: Step, isForward: Bool, extends: Bool)] = {
         var out: [Selector: (Step, Bool, Bool)] = [:]
