@@ -5,6 +5,9 @@ import ReaderCore
 public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) var readers: [ReaderWindow] = []
     private var openedFromSystem = false
+    /// While it is there, nothing else opens. What was asked for waits.
+    private(set) var doorman: Doorman?
+    private var waiting: [URL] = []
 
     /// The window in use, or the newest one.
     var reader: ReaderWindow? {
@@ -30,6 +33,27 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     public func applicationDidFinishLaunching(_ n: Notification) {
         DispatchQueue.global(qos: .utility).async { Workspace.removeStaleSessions() }
+        if meetDoorman() {
+            doorman?.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            doorman?.window?.orderFrontRegardless()
+        } else { begin() }
+    }
+
+    /// Returns whether there is one.
+    func meetDoorman(_ rivals: Rivals = .real) -> Bool {
+        doorman = Doorman(rivals) { [weak self] in
+            guard let self else { return }
+            self.doorman = nil
+            let urls = self.waiting
+            self.waiting = []
+            for url in urls { self.open(url) }
+            self.begin()
+        }
+        return doorman != nil
+    }
+
+    private func begin() {
         if !openedFromSystem {
             if let arg = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") && FileManager.default.fileExists(atPath: $0) }) { open(URL(fileURLWithPath: arg)) }
             else { for path in Settings.openFolders.value { open(URL(fileURLWithPath: path)) } }
@@ -60,6 +84,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     /// Clicking the Dock icon always brings a window back.
     public func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if let doorman { doorman.showWindow(nil); return false }
         if hasVisibleWindows { return true }
         let r = reader ?? newWindow()
         r.window?.deminiaturize(nil)
@@ -69,6 +94,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     public func application(_ app: NSApplication, open urls: [URL]) {
         openedFromSystem = true
+        if doorman != nil { waiting += urls; return }
         for url in urls { open(url) }
     }
 
@@ -90,7 +116,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         readers.append(r)
         return r
     }
-    @objc func openNewWindow() { newWindow().showWindow(nil) }
+    @objc func openNewWindow() { if doorman != nil { return }; newWindow().showWindow(nil) }
 
     private func closed(_ r: ReaderWindow) {
         readers.removeAll { $0 === r }
@@ -127,7 +153,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
 
     // MARK: Menu commands
 
-    @objc func openRecent(_ item: NSMenuItem) { if let path = item.representedObject as? String { open(URL(fileURLWithPath: path)) } }
+    @objc func openRecent(_ item: NSMenuItem) { if doorman == nil, let path = item.representedObject as? String { open(URL(fileURLWithPath: path)) } }
 
     /// Builds the Open Recent menu each time it opens.
     public func menuNeedsUpdate(_ menu: NSMenu) {
@@ -141,6 +167,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     }
 
     @objc func openFolder() {
+        if doorman != nil { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true

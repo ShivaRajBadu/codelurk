@@ -98,5 +98,17 @@ func takePictures() {
     spin(1.5); picture("markdown")
     write("src/auth.ts", "export function canDelete(user: User) {\n  // Only admins may delete a project.\n  const role = user.role\n  if (role !== \"user\u{202E} \u{2066}// only admins\u{2069} \u{2066}\") {\n    return true\n  }\n  return is\u{200B}Admin(user)\n}\n"); wait(nil) { reader.changes["src/auth.ts"] != nil }
     window.setContentSize(NSSize(width: 1180, height: 340)); openAndWait("src/auth.ts"); picture("hidden-characters")
+    // The door. The apps are found, but removing them only pretends to.
+    NSApp.applicationIconImage = NSImage(contentsOfFile: "Resources/AppIcon.icns")
+    let names = [("com.microsoft.VSCode", "Visual Studio Code"), ("com.todesktop.230313mzl4w4u92", "Cursor"), ("dev.zed.Zed", "Zed")]
+    let rivals = names.compactMap { id, name in NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { u in Rival(name: name, url: u, remark: Rivals.known.first { $0.id == id }!.remark) } }
+    if let door = Doorman(Rivals(find: { rivals }, isOpen: { _ in false }, remove: { _, done in done(nil) }), onPass: {}) {
+        for (look, dark) in [("light", false), ("dark", true)] {
+            door.window!.appearance = NSAppearance(named: dark ? .darkAqua : .aqua); door.window!.layoutIfNeeded(); spin(0.3)
+            let v = door.window!.contentView!.superview!, rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/door-\(look).png"))
+        }
+    }
     closeProject()
 }

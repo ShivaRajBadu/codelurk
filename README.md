@@ -46,6 +46,21 @@ CodeLurk is a small native Mac app that does only that. Open a folder, let your 
 
 <sub>Measured on a Mac with an M5 chip. Run them yourself: `scripts/numbers.sh`.</sub>
 
+## It’s them or me
+
+CodeLurk doesn’t like to share a Mac with apps that can edit code. If it finds VS Code, Cursor, Zed, a JetBrains app or one of
+their friends, it refuses to open until they’re gone.
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/door-dark.png">
+  <img src="docs/images/door-light.png" width="520" alt="A window that says: It’s them or me. It lists the editors on this Mac, each with a Move to Trash button. Below, a small link says: I’m keeping them. Let me in anyway">
+</picture>
+</div>
+
+It’s a joke, and a harmless one. Nothing is removed unless you click that app’s button, apps only go to the Trash, your settings
+and projects stay, and an app that is open is left alone. The small link lets you in with your editors, and it never asks again.
+
 ## A closer look
 
 ### Only what changed
@@ -105,9 +120,9 @@ CodeLurk shows and counts them.
 
 ## Install
 
-1. Download `CodeLurk-0.1.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
+1. Download `CodeLurk-0.2.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
 2. Drag CodeLurk to Applications.
-3. Open it. **The first time, macOS will say that it can’t check the app**, because it isn’t registered with Apple yet. Close
+3. Open it, and choose between your editors and us. **The first time, macOS will say that it can’t check the app**, because it isn’t registered with Apple yet. Close
    that message, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
 
 To open folders from Terminal, choose **CodeLurk > Set Up Terminal Command** and paste the line it copies. Then:
@@ -205,3 +220,7 @@ More in [How it works](docs/details.md).
 ## Built with
 
 Swift and AppKit, and one third-party part: [Mermaid](https://github.com/mermaid-js/mermaid), which draws the diagrams on your Mac.
+
+## Licence
+
+[MIT](LICENSE). Use it, change it, share it. Just don’t add editing.<br><sub>(You may. It’s the MIT licence. We’d just be sad.)</sub>

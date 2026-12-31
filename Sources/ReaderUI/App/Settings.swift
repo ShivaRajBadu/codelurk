@@ -29,6 +29,8 @@ enum Settings {
     static let ignoreSpaces = Setting(key: "ignoreSpaces", initial: false)
     /// Leave out unchanged lines far from any change.
     static let onlyChanges = Setting(key: "onlyChanges", initial: false)
+    /// The person won’t part with their editors, so CodeLurk no longer asks.
+    static let keepsEditors = Setting(key: "keepsEditors", initial: false)
     static let sideBySide = Setting(key: "sideBySide", initial: false)
     /// Folders open when the app was last used, so they can be opened again.
     static let openFolders = Setting(key: "openFolders", initial: [String]())
