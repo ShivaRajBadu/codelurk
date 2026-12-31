@@ -147,6 +147,60 @@ check(Git.committed(root: gdir + "/app", path: "नाम one.txt") == Data("1\n
 check(!FileManager.default.fileExists(atPath: gdir + "/hacked"), "repository settings cannot run programs")
 try? FileManager.default.removeItem(atPath: gdir)
 
+// Repositories made to start a program when looked at. Each is first shown to work on plain git, so the check means something.
+func trap(_ name: String, folder: String = "", plain: [String], ours: (String) -> Void, _ make: (_ repo: String, _ mark: String) -> Void) {
+    let repo = NSTemporaryDirectory() + "codelurk-trap-\(getpid())", mark = repo + ".mark", place = repo + folder
+    try! FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+    @discardableResult func g(_ a: [String], in d: String) -> Int32 { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["-C", d, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.run(); p.waitUntilExit(); return p.terminationStatus }
+    for a in [["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "start"]] { g(a, in: repo) }
+    make(repo, mark)
+    g(plain, in: place)
+    let works = FileManager.default.fileExists(atPath: mark)
+    unlink(mark)
+    ours(place)
+    check(works && !FileManager.default.fileExists(atPath: mark), "\(name) can’t start a program" + (works ? "" : " (the trap itself doesn’t work)"))
+    unlink(mark)
+    try? FileManager.default.removeItem(atPath: repo)
+}
+func put(_ path: String, _ text: String, append: Bool = false) { try! (((append ? try? String(contentsOfFile: path, encoding: .utf8) : nil) ?? "") + text).write(toFile: path, atomically: true, encoding: .utf8) }
+func sh(_ d: String, _ command: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", command]; p.currentDirectoryURL = URL(fileURLWithPath: d); p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.run(); p.waitUntilExit() }
+
+// Git LFS set up for the person, but the program can't be found: the list of changes must still work.
+let ldir = NSTemporaryDirectory() + "codelurk-lfs-\(getpid())"
+try! FileManager.default.createDirectory(atPath: ldir + "/repo", withIntermediateDirectories: true)
+put(ldir + "/settings", "[filter \"lfs\"]\n\tclean = codelurk-no-such-program clean -- %f\n\tprocess = codelurk-no-such-program filter-process\n\trequired = true\n")
+put(ldir + "/repo/big.bin", "1\n"); put(ldir + "/repo/plain.txt", "1\n"); put(ldir + "/repo/.gitattributes", "")
+sh(ldir + "/repo", "git init -q && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x")
+put(ldir + "/repo/.gitattributes", "*.bin filter=lfs\n"); put(ldir + "/repo/big.bin", "2\n"); put(ldir + "/repo/plain.txt", "2\n")
+setenv("GIT_CONFIG_GLOBAL", ldir + "/settings", 1)
+check(Git.changes(root: ldir + "/repo")?["plain.txt"]?.kind == .modified, "changes still listed when a filter program is missing")
+unsetenv("GIT_CONFIG_GLOBAL")
+try? FileManager.default.removeItem(atPath: ldir)
+
+let commitAll = "git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm x"
+let lookAt: (String) -> Void = { _ = Git.changes(root: $0); _ = Git.committed(root: $0, path: "a.txt") }
+trap("a filter in the folder’s settings", plain: ["status"], ours: lookAt) { repo, mark in
+    put(repo + "/a.txt", "a\n"); put(repo + "/.gitattributes", "*.txt filter=odd=name\n"); sh(repo, commitAll)
+    put(repo + "/.git/config", "[filter \"odd=name\"]\n\tclean = touch '\(mark)'; cat\n\trequired = true\n", append: true); put(repo + "/a.txt", "b\n")
+}
+trap("a filter in an included settings file", plain: ["status"], ours: lookAt) { repo, mark in
+    put(repo + "/a.txt", "a\n"); put(repo + "/.gitattributes", "*.txt filter=x\n"); sh(repo, commitAll)
+    put(repo + "/.git/more", "[filter \"x\"]\n\tprocess = touch '\(mark)'\n"); put(repo + "/.git/config", "[include]\n\tpath = more\n", append: true); put(repo + "/a.txt", "b\n")
+}
+trap("a repository inside the folder", plain: ["status"], ours: lookAt) { repo, mark in
+    sh(repo, "git init -q sub && cd sub && echo a > a.txt && echo '*.txt filter=x' > .gitattributes && \(commitAll)"); sh(repo, commitAll)
+    put(repo + "/sub/.git/config", "[filter \"x\"]\n\tclean = touch '\(mark)'; cat\n", append: true); put(repo + "/sub/a.txt", "b\n")
+}
+trap("a folder laid out like a repository", folder: "/data", plain: ["status"], ours: lookAt) { repo, mark in
+    sh(repo, "git init -q --bare data && echo x > data/a.txt")
+    put(repo + "/data/config", "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = touch '\(mark)'; false\n"); sh(repo + "/data", "git --git-dir=. --work-tree=. -c core.fsmonitor=false add a.txt")
+}
+trap("fetching missing content", plain: ["cat-file", "blob", "HEAD:./a.txt"], ours: lookAt) { repo, mark in
+    put(repo + "/a.txt", "only here \(getpid())\n"); sh(repo, commitAll)
+    sh(repo, "id=$(git rev-parse HEAD:a.txt); rm -f .git/objects/$(echo $id | cut -c1-2)/$(echo $id | cut -c3-)")
+    put(repo + "/.git/config", "[core]\n\trepositoryformatversion = 1\n\tsshCommand = touch '\(mark)'; false\n[extensions]\n\tpartialClone = origin\n[remote \"origin\"]\n\turl = ssh://example.invalid/x\n\tpromisor = true\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n", append: true)
+}
+
 var lateUpdate = false
 let cancelledSearch = FileSearch()
 cancelledSearch.start(root: sdir, files: ["a.ts"], query: "x") { _, _ in lateUpdate = true }
