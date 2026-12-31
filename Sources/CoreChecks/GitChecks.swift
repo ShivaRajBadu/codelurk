@@ -8,16 +8,12 @@ let commitAll = "git add -A && git -c user.name=t -c user.email=t@example.invali
 /// Runs a script, and gives back what it printed. In it, `g` is git with the same settings on every Mac.
 @discardableResult
 func script(_ dir: String, _ text: String) -> String {
-    let p = Process(), out = Pipe()
+    let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/sh")
     p.arguments = ["-c", "g() { git -c user.name=Ann -c user.email=ann@example.invalid -c commit.gpgsign=false -c init.defaultBranch=main -c protocol.file.allow=always \"$@\"; }\n" + text]
     p.currentDirectoryURL = URL(fileURLWithPath: dir)
-    p.standardOutput = out
     p.standardError = FileHandle.nullDevice
-    let waitForEnd = try! p.begin()
-    let data = out.fileHandleForReading.readDataToEndOfFile()
-    waitForEnd()
-    return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+    return String(decoding: try! p.output(), as: UTF8.self).trimmingCharacters(in: .newlines)
 }
 
 /// An empty folder that is removed afterwards.
@@ -350,6 +346,12 @@ private func checkLimits() {
         let input = Data(repeating: 97, count: 5_000_000)
         check(Git.oneLine(Git.run(root, ["hash-object", "--stdin"], input: input)) == script(root, "head -c 5000000 /dev/zero | tr '\\0' a | git hash-object --stdin"), "git gets a large input whole")
         check(Git.run(root, ["rev-parse", "--no-such-option-\(getpid())", "--verify"], input: input) == nil, "git may stop before it has read everything")
+
+        // Each question needs a few open files, and a program may only have so many.
+        func openFiles() -> Int { (0..<Int32(4096)).filter { fcntl($0, F_GETFD) != -1 }.count }
+        let before = openFiles()
+        for i in 0..<300 { _ = Git.run(root, ["rev-parse", i % 3 == 0 ? "nothing" : "HEAD"]) }
+        check(openFiles() < before + 20, "300 questions leave no files open (\(before) before, \(openFiles()) after)")
     }
 }
 

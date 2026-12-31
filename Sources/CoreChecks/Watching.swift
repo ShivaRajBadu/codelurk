@@ -67,6 +67,9 @@ func checkWatching() {
         w.baseline("big.log") { if case .content = $0 { isRead = true } else { isRead = false } }
         until("its old version isn’t read into memory") { isRead == false }
     }
+    put("q", "1\n"); put("r/s", "1\n")
+    open { _, changes, _ in put("q", "2\n"); put("r/s", "2\n"); until("names with a single letter work as well") { changes() == ["q": .modified, "r/s": .modified] } }
+    check("x".parentFolder == "" && "x/y".parentFolder == "x" && "é/日/z.txt".parentFolder == "é/日" && "".parentFolder == "", "the folder of a path")
     try? fm.removeItem(atPath: dir)
 
     // Text

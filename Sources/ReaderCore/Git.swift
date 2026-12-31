@@ -127,6 +127,8 @@ public enum Git {
     private static func execute(_ folder: String, _ arguments: [String], _ extra: [String: String], _ input: Data?, _ most: Int, _ end: Date, _ job: Job?) -> Data? {
         guard let executable, job?.isCancelled != true else { return nil }
         let p = Process(), out = Pipe()
+        // Left alone, this would stay open until much later. A program may only have so many files open.
+        defer { try? out.fileHandleForReading.close() }
         p.executableURL = URL(fileURLWithPath: executable)
         p.arguments = ["--no-optional-locks", "--no-pager"] + safeSettings.flatMap { ["-c", $0] } + ["-C", folder] + arguments
         p.environment = environment.merging(extra) { $1 }

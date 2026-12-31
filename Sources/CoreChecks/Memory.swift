@@ -1,7 +1,7 @@
 import Foundation
 @testable import ReaderCore
 
-// What the app still knows after it was closed. Run only these with: CoreChecks --memory, or --memory --random for more rounds.
+// What the app still knows after it was closed. --memory --random does more rounds.
 
 private let files = FileManager.default
 
@@ -71,9 +71,11 @@ func checkMemory(random: Bool) {
 
     // Large files
     let large = String(repeating: "0123456789\n", count: 200_000); put("large.txt", large); put("other large.txt", large + "x"); s = Session(p); s.w.markAllRead(); until { s.changes.isEmpty }
-    put("large.txt", large + "more\n"); until { s.changes["large.txt"] != nil }; check(s.before("large.txt") == large, "while it is open, a large file is compared as well"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
+    put("large.txt", large + "more\n"); until { s.changes["large.txt"] != nil }; 
+    // Elsewhere a copy takes as much room as the file, so there are none of large files.
+    let canClone = System.clone(p + "/large.txt", home + "/clone"); check(s.before("large.txt") == (canClone ? large : nil), "while it is open, a large file is compared as well, if the disk can make clones"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
     until { !kept().contains("large.txt") }; check(!kept().contains { $0.contains("large") } && kept().contains("a.txt"), "but no copy of one stays when it closes \(kept())")
-    s = Session(p); check(s.list.isEmpty, "it is still known as read"); put("large.txt", large); until { s.changes["large.txt"] != nil }; check(s.before("large.txt") == large + "more\n", "and compared again while it is open"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close(); until { !kept().contains("large.txt") }
+    s = Session(p); check(s.list.isEmpty, "it is still known as read"); put("large.txt", large); until { s.changes["large.txt"] != nil }; check(s.before("large.txt") == (canClone ? large + "more\n" : nil), "and compared again while it is open"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close(); until { !kept().contains("large.txt") }
     put("large.txt", large + "again\n"); s = Session(p); check(s.list == ["large.txt modified"] && s.before("large.txt") == nil, "changed meanwhile, it is listed without a comparison \(s.list)"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
     delete("large.txt"); delete("other large.txt"); s = Session(p); check(s.list == ["large.txt deleted", "other large.txt deleted"], "and so is one that is gone \(s.list)"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
 
@@ -102,7 +104,6 @@ func checkMemory(random: Bool) {
     check(FolderMemory.name("/a/b") == "b-" + String(0xcbf2_9ce4_8422_2325 as UInt64, radix: 16).prefix(0) + FolderMemory.name("/a/b").dropFirst(2) && FolderMemory.name("/a/b") != FolderMemory.name("/c/b") && FolderMemory.name("/") .hasPrefix("disk-"), "each folder has a name of its own")
 
     randomMemory(p, rounds: random ? 400 : 40, crash: crash)
-    speedOfMemory(home + "/big")
 }
 
 /// Changes files at random while the folder is closed or open, reads some, and compares the app's answer with a simple list of
@@ -147,12 +148,17 @@ private func randomMemory(_ p: String, rounds: Int, crash: (Session, () -> Void)
     check(wrong.isEmpty, "\(rounds) random openings and closings, with edits and reading in between (seed \(seed)) \(wrong)")
 }
 
-private func speedOfMemory(_ p: String) {
+func checkMemorySpeed() {
+    let home = String(cString: realpath(NSTemporaryDirectory(), nil)) + "/codelurk-memory-speed-\(getpid())", p = home + "/big"
+    FolderMemory.place = home + "/kept"
+    defer { FolderMemory.place = nil; try? files.removeItem(atPath: home) }
     for i in 0..<100 { try! files.createDirectory(atPath: p + "/d\(i % 10)/e\(i)", withIntermediateDirectories: true); for k in 0..<50 { files.createFile(atPath: p + "/d\(i % 10)/e\(i)/f\(k).txt", contents: Data("file \(i) \(k)\n".utf8)) } }
     func time(_ body: () -> Void) -> Double { let t = Date(); body(); return Date().timeIntervalSince(t) * 1000 }
     var s: Session!; let first = time { s = Session(p) }; let quit = time { s.close() }, again = time { s = Session(p) }; check(s.list.isEmpty && s.all.count == 5000, "5,000 files are known again"); s.close()
     for i in stride(from: 0, to: 100, by: 2) { for k in 0..<50 { files.createFile(atPath: p + "/d\(i % 10)/e\(i)/f\(k).txt", contents: Data("file \(i) \(k) changed\n".utf8)) } }
     let many = time { s = Session(p) }; check(s.changes.count == 2500, "2,500 changes are found (\(s.changes.count))"); s.close()
-    print(String(format: "      5,000 files: opened in %.0f ms, closed in %.0f, opened again in %.0f, with 2,500 changes in %.0f", first, quit, again, many))
-    check(again < 1500 && quit < 300, "quickly")
+    // A busy computer is slow at everything, so what counts then is how long only looking at all the files takes.
+    var st = stat(); let look = time { for f in files.enumerator(atPath: p)! { lstat(p + "/\(f)", &st) } }
+    print(String(format: "      5,000 files: opened in %.0f ms, closed in %.0f, opened again in %.0f, with 2,500 changes in %.0f. Only looking takes %.0f", first, quit, again, many, look))
+    check(quit < max(200, 5 * look) && again < max(300, 8 * look) && many < max(500, 15 * look), "quickly")
 }

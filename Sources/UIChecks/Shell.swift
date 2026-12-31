@@ -65,10 +65,9 @@ func checkShell() {
     try! fm.copyItem(atPath: fm.currentDirectoryPath + "/scripts/lurk", toPath: fakeApp + "/Contents/Resources/lurk")
     try! fm.createSymbolicLink(atPath: dir + "/lurk-link", withDestinationPath: fakeApp + "/Contents/Resources/lurk")
     func lurk(_ a: [String]) -> (String, Int32) {
-        let p = Process(), o = Pipe(); p.executableURL = URL(fileURLWithPath: dir + "/lurk-link"); p.arguments = a; p.currentDirectoryURL = URL(fileURLWithPath: dir + "/src")
-        p.environment = ["LURK_DRY_RUN": "1", "PATH": "/usr/bin:/bin", "CDPATH": dir + "/decoy"]; p.standardOutput = o; p.standardError = FileHandle.nullDevice; let waitForEnd = try! p.begin()
-        let d = o.fileHandleForReading.readDataToEndOfFile(); waitForEnd()
-        return (String(decoding: d, as: UTF8.self).trimmingCharacters(in: .newlines).replacingOccurrences(of: "/private", with: ""), p.terminationStatus)
+        let p = Process(); p.executableURL = URL(fileURLWithPath: dir + "/lurk-link"); p.arguments = a; p.currentDirectoryURL = URL(fileURLWithPath: dir + "/src")
+        p.environment = ["LURK_DRY_RUN": "1", "PATH": "/usr/bin:/bin", "CDPATH": dir + "/decoy"]; p.standardError = FileHandle.nullDevice
+        return (String(decoding: try! p.output(), as: UTF8.self).trimmingCharacters(in: .newlines).replacingOccurrences(of: "/private", with: ""), p.terminationStatus)
     }
     let bare = dir.replacingOccurrences(of: "/private", with: ""), appPath = bare + "/My Apps/CodeLurk.app|" + bare
     check(lurk([]) == (appPath + "/src", 0) && lurk(["a.ts"]) == (appPath + "/src/a.ts", 0) && lurk([".."]) == (appPath, 0), "lurk opens folders and files \(lurk([]))")

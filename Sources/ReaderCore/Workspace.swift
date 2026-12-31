@@ -443,7 +443,7 @@ public final class Workspace {
         if ignoreRules.isEmpty { return false }
         var base = rel
         while !base.isEmpty {
-            base = (base as NSString).deletingLastPathComponent
+            base = base.parentFolder
             guard let rules = ignoreRules[base] else { continue }
             let inside = base.isEmpty ? rel : String(rel.dropFirst(base.count + 1))
             if rules.contains(where: { $0.matches(path: inside, name: name) }) { return true }
@@ -453,10 +453,10 @@ public final class Workspace {
 
     /// Whether any folder above this path is ignored.
     private func isInsideIgnored(_ rel: String) -> Bool {
-        var folder = (rel as NSString).deletingLastPathComponent
+        var folder = rel.parentFolder
         while !folder.isEmpty {
             if isIgnoredFolder(folder, name: (folder as NSString).lastPathComponent) { return true }
-            folder = (folder as NSString).deletingLastPathComponent
+            folder = folder.parentFolder
         }
         return false
     }
@@ -569,7 +569,7 @@ public final class Workspace {
             let rel = String(path.dropFirst(root.count + 1)), name = (rel as NSString).lastPathComponent
             if rel.hasPrefix(".git/"), Self.isGitState(rel.dropFirst(4)) { gitChanged = true }
             if name == ".DS_Store" || isInsideIgnored(rel) { continue }
-            let parent = (rel as NSString).deletingLastPathComponent
+            let parent = rel.parentFolder
             // The tree doesn't need to know about a file that came and went, or not yet.
             defer { if truncated || known.contains(rel) || before[rel] != nil || changes[rel] == nil && what.contains(.isFolder) || changes[rel] != nil && !isUnsettled(rel) { folders.insert(parent) } }
             if !what.isDisjoint(with: [.isFolder, .lookInside]) {
@@ -599,7 +599,7 @@ public final class Workspace {
             if includingSelf, folders.contains(rel) { return true }
             var p = rel
             while !p.isEmpty {
-                p = (p as NSString).deletingLastPathComponent
+                p = p.parentFolder
                 if folders.contains(p) { return true }
             }
             return false
@@ -694,7 +694,7 @@ public final class Workspace {
             var folders: Set<String> = [], st = stat()
             for rel in self.fresh.filter({ $0.value <= limit }).keys {
                 self.fresh[rel] = nil
-                if lstat(self.root + "/" + rel, &st) != 0 { self.evaluate(rel) } else { folders.insert((rel as NSString).deletingLastPathComponent) }
+                if lstat(self.root + "/" + rel, &st) != 0 { self.evaluate(rel) } else { folders.insert(rel.parentFolder) }
             }
             if !folders.isEmpty { self.publish(folders) }
             if !self.fresh.isEmpty { self.checkFresh() }
@@ -740,4 +740,10 @@ public final class Workspace {
         }
         DispatchQueue.main.async { [weak self] in self?.onChange?(list, folders) }
     }
+}
+
+extension String {
+    /// For paths inside the opened folder: "src/app" for "src/app/main.ts", and nothing for "main.ts".
+    /// What Foundation has for this ends the program on Linux when a name has only one letter.
+    var parentFolder: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[..<$0]) } ?? "" }
 }

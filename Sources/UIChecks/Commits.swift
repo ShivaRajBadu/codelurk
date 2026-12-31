@@ -5,14 +5,10 @@ import ReaderCore
 private let list = reader.sidebar
 private var titles: [String] { list.compare.itemTitles }
 private func hash(_ rev: String) -> String {
-    let p = Process(), out = Pipe()
+    let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
     p.arguments = ["-C", dir, "rev-parse", rev]
-    p.standardOutput = out
-    let waitForEnd = try! p.begin()
-    let d = out.fileHandleForReading.readDataToEndOfFile()
-    waitForEnd()
-    return String(decoding: d, as: UTF8.self).trimmingCharacters(in: .newlines)
+    return String(decoding: try! p.output(), as: UTF8.self).trimmingCharacters(in: .newlines)
 }
 private func commit(_ message: String) { git("add", "-A"); git("commit", "-q", "-m", message) }
 /// Chooses in the pop-up, as a click would.

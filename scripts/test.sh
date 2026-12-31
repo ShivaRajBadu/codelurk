@@ -6,8 +6,9 @@ cd "$(dirname "$0")/.."
 swift build || exit 1
 logs=$(mktemp -d)
 # Such as "CoreChecks-saving".
-parts=$(for program in CoreChecks UIChecks; do ".build/debug/$program" --list | sed "s/^/$program-/"; done)
-timed=$(.build/debug/UIChecks --list --timed | sed 's/^/UIChecks-/')
+names() { for program in CoreChecks UIChecks; do ".build/debug/$program" --list "$@" | sed "s/^/$program-/"; done; }
+parts=$(names)
+timed=$(names --timed)
 # How many at once, then their names.
 run() {
   count=$1; names=$2; shift 2

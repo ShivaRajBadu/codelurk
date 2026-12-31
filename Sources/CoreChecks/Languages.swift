@@ -48,7 +48,6 @@ func checkLanguages() {
     checkTrickyColours()
     checkSymbols()
     checkOddInput()
-    checkLanguageSpeed()
     checkHiddenCharacters()
 }
 
@@ -146,7 +145,7 @@ private func checkOddInput() {
     for f in faults.prefix(5) { print("   ", f) }
 }
 
-private func checkLanguageSpeed() {
+func checkLanguageSpeed() {
     // A megabyte of one thing must take as long per character as a quarter of it, or at least very little.
     let parts = ["(", "/*", "\"", "`", "<", "#", "{", "'", "a", "${", "<a ", "f(", "a: ", "\n"]
     let files = ["a.ts", "a.tsx", "a.py", "a.c", "a.json", "a.swift", "a.rs", "a.go", "a.rb", "a.sh", "a.php", "a.cs", "a.kt", "a.sql", "a.md", "a.yml", "a.html", "a.vue", "a.scss", "a.pl", "a.hs", "Dockerfile", "Makefile"]
