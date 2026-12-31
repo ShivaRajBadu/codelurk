@@ -234,6 +234,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         if case .keep = position, isLoading, rel == current, let loadingPosition { position = loadingPosition }
         loadingPosition = position
         current = rel
+        workspace.follow(rel)
         shownChange = change
         generation += 1
         isLoading = true
@@ -275,6 +276,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         generation += 1
         isLoading = false
         current = nil
+        workspace?.follow(nil)
         shownChange = nil
         showOld(Document())
         code.show(message: "Choose a file on the left, or press ⌘P to find one by name.")

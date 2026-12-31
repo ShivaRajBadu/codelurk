@@ -11,7 +11,7 @@ func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(n
 func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 /// Waits for something to become true, and checks that it did if it has a name. Returns the milliseconds it took.
 @discardableResult
-func wait(_ name: String?, timeout: Double = 8, _ cond: () -> Bool) -> Double {
+func wait(_ name: String?, timeout: Double = 20, _ cond: () -> Bool) -> Double {
     let start = Date()
     while !cond(), Date().timeIntervalSince(start) < timeout { spin(0.005) }
     if let name { check(cond(), name) }

@@ -26,10 +26,10 @@ public final class Workspace {
     /// Called on the main queue with all unread changes and the folders whose listing may have changed.
     public var onChange: (([String: Change], Set<String>) -> Void)?
 
-    /// Not a background priority: edits must show up promptly while an agent keeps the machine busy.
     /// Called on the main queue after a commit, checkout or staging in the opened folder's repository.
     public var onGitChange: (() -> Void)?
 
+    /// Not a background priority: edits must show up promptly while an agent keeps the machine busy.
     private let queue = DispatchQueue(label: "codelurk.workspace", qos: .userInitiated)
     private let store: String
     private var known: Set<String> = []
@@ -40,6 +40,10 @@ public final class Workspace {
     private var truncated = false
     private let openedAt = Date().timeIntervalSince1970
     private var stream: FSEventStreamRef?
+    private let watchesFolder: Bool
+    private var followed: DispatchSourceFileSystemObject?
+    private var followedPath: String?
+    private var isCheckPending = false
     private let stopLock = NSLock()
     private var stopRequested = false
     /// The file list during the first copy, and anyone waiting for it. Guarded by `stopLock`.
@@ -51,7 +55,9 @@ public final class Workspace {
     private static let sessions = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("CodeLurk/sessions").path
 
-    public init(root path: String) {
+    /// - Parameter watchesFolder: False only in tests, to see what works without folder events.
+    public init(root path: String, watchesFolder: Bool = true) {
+        self.watchesFolder = watchesFolder
         // FSEvents reports real paths, so /tmp must become /private/tmp.
         if let real = realpath(path, nil) { root = String(cString: real); free(real) } else { root = path }
         store = Self.sessions + "/\(getpid())-\(UUID().uuidString)"
@@ -76,7 +82,7 @@ public final class Workspace {
 
     public func start(ready: (() -> Void)? = nil) {
         try? FileManager.default.createDirectory(atPath: store, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        startWatching()
+        if watchesFolder { startWatching() }
         queue.async { [self] in
             let scan = scan("")
             truncated = scan.truncated
@@ -99,6 +105,9 @@ public final class Workspace {
                 FSEventStreamRelease(stream)
             }
             stream = nil
+            followed?.cancel()
+            followed = nil
+            followedPath = nil
             Self.discard(store)
         }
         if wait { queue.sync(execute: work) } else { queue.async(execute: work) }
@@ -334,6 +343,56 @@ public final class Workspace {
         FSEventStreamStart(stream)
     }
 
+    /// Watches one file directly: the one on screen. Folder events can arrive many seconds late when thousands
+    /// of files change at once, as during an install.
+    public func follow(_ rel: String?) {
+        queue.async { [self] in
+            guard rel != followedPath, !isStopping else { return }
+            followedPath = rel
+            watchFollowed(tries: 1)
+        }
+    }
+
+    private func watchFollowed(tries: Int) {
+        followed?.cancel()
+        followed = nil
+        guard let rel = followedPath, !isStopping else { return }
+        // Opening a pipe would wait for its other end and stop everything here, so never wait.
+        let fd = open(root + "/" + rel, O_EVTONLY | O_NONBLOCK)
+        if fd < 0 {
+            // Most tools replace a file instead of writing into it, so it can be missing for a moment.
+            if tries < 5 { queue.asyncAfter(deadline: .now() + 0.05 * Double(tries)) { [weak self] in if let self, self.followedPath == rel, self.followed == nil { self.watchFollowed(tries: tries + 1) } } }
+            return
+        }
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { close(fd); return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: queue)
+        source.setCancelHandler { close(fd) }
+        source.setEventHandler { [weak self, weak source] in
+            guard let self, let source, source === self.followed else { return }
+            // What was watched is no longer the file at this path, so find the one that replaced it.
+            if !source.data.isDisjoint(with: [.delete, .rename]) { self.watchFollowed(tries: 1) }
+            self.checkFollowed()
+        }
+        followed = source
+        source.resume()
+        if tries > 1 { checkFollowed() }
+    }
+
+    /// Waits a moment, so a file written in pieces is looked at once.
+    private func checkFollowed() {
+        guard !isCheckPending else { return }
+        isCheckPending = true
+        queue.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+            guard let self else { return }
+            self.isCheckPending = false
+            guard let rel = self.followedPath, !self.isStopping else { return }
+            let before = self.changes[rel]
+            self.evaluate(rel)
+            if self.changes[rel] != before { self.publish([]) }
+        }
+    }
+
     private func handle(_ paths: [String], _ flags: [FSEventStreamEventFlags]) {
         let before = changes
         var gitChanged = false
@@ -358,6 +417,7 @@ public final class Workspace {
             } else {
                 if name == ".gitignore" { ignoreRules[parent] = IgnoreRule.read(path) }
                 evaluate(rel)
+                if rel == followedPath, followed == nil { watchFollowed(tries: 1) } // It came back.
             }
         }
         if gitChanged { DispatchQueue.main.async { [weak self] in self?.onGitChange?() } }

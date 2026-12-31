@@ -1,3 +1,5 @@
+import Foundation
+
 // Usage: UIChecks [--list | --<part>...] [folder for screenshots]. Runs every part by default.
 // To add a part, put its function in a new file and list it here.
 let parts: [(name: String, run: () -> Void)] = [
@@ -11,6 +13,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("shell", checkShell),
     ("previews", checkPreviews),
 ]
+setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
 if arguments.contains("--list") { for p in parts { print(p.name) } } else {
     _ = window // Made first, so no part counts the time it takes.
     let chosen = parts.filter { arguments.contains("--" + $0.name) }

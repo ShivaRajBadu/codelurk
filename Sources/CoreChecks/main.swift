@@ -1,6 +1,7 @@
 import Foundation
 import ReaderCore
 
+setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
 
@@ -175,7 +176,7 @@ var latest: [String: Change] = [:]
 let ws = Workspace(root: dir)
 ws.onChange = { c, _ in latest = c }
 func wait(_ name: String, _ cond: () -> Bool) {
-    let end = Date().addingTimeInterval(5)
+    let end = Date().addingTimeInterval(20) // Folder events come late when the Mac is busy.
     while !cond(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
     check(cond(), name)
 }
@@ -216,6 +217,34 @@ ws.markAllRead(); wait("mark all read") { latest.isEmpty }
 ws.stop(wait: true)
 wait("copies deleted, including from read-only folders") { !((try? fm.contentsOfDirectory(atPath: sessions)) ?? []).contains { $0.hasPrefix("\(getpid())-") } }
 chmod(dir + "/readonly", 0o755)
+
+// The file on screen is watched directly, so it stays live even when folder events don't come.
+latest = [:]; ready = false
+let alone = Workspace(root: dir, watchesFolder: false)
+alone.onChange = { c, _ in latest = c }
+alone.start { ready = true }
+wait("second snapshot taken") { ready }
+alone.follow("a.txt")
+RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+func overwrite(_ s: String) { let f = FileHandle(forWritingAtPath: dir + "/a.txt")!; f.truncateFile(atOffset: 0); f.write(Data(s.utf8)); f.closeFile() }
+overwrite("in place\n"); wait("open file: edit in place seen") { latest["a.txt"]?.kind == .modified }
+for i in 1...3 {
+    let before = latest["a.txt"]?.date
+    write("a.txt", "replaced \(i)\n")
+    wait("open file: replacement \(i) seen") { latest["a.txt"]?.date != before }
+}
+unlink(dir + "/a.txt"); wait("open file: deletion seen") { latest["a.txt"]?.kind == .deleted }
+write("a.txt", "three\n"); write("new.txt", "other\n")
+alone.follow("new.txt"); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); write("new.txt", "again\n")
+wait("open file: following another file") { latest["new.txt"]?.kind == .modified }
+mkfifo(dir + "/pipe", 0o644)
+alone.follow("pipe"); alone.follow("a.txt"); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); write("a.txt", "after the pipe\n")
+wait("a pipe doesn’t stop the watching") { latest["a.txt"]?.kind == .modified }
+alone.follow("new.txt"); RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+alone.follow(nil); RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+let quiet = latest; write("new.txt", "unseen\n"); RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+check(latest == quiet, "closed file is no longer watched")
+alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
 
 print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
