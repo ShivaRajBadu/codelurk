@@ -378,6 +378,7 @@ check(latest == quiet, "closed file is no longer watched")
 alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
 checkWatching()
+checkPartialRead()
 
 print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

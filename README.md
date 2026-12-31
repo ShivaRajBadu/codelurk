@@ -4,7 +4,8 @@ A small, fast, read-only code viewer for Mac, for reading and checking code that
 Native Swift and AppKit, with no third-party packages.
 
 - Folder tree with syntax highlighting
-- Live view of changes: edited files are marked in the tree and listed under Changes, newest first
+- Live view of changes: edited files are marked in the tree and listed under Changes, newest first, with how many
+  lines changed. Lock files and other generated files come last, in a group of their own
 - Shows exactly what changed since you last read a file, with or without git
 - Compare with your last commit, the start of the branch, what isn't pushed yet or any commit, or look at one commit alone
 - See a file's history and who changed a line, including which AI agent helped, and copy a web link to the lines
@@ -57,6 +58,7 @@ Choose CodeLurk > Set Up Terminal Command. It copies one line to paste into Term
 | ⌥⌘↓ / ⌥⌘↑ | Next / previous change, going on to the next file |
 | ⌃⌘↓ / ⌃⌘↑ | Next / previous changed file |
 | ⌘K / ⇧⌘K | Mark as read and open the next changed file / mark all as read |
+| ⌥⌘K | Mark only the change at the cursor as read |
 | ⌘D | Show or hide changes in the code |
 | ⌥⌘S | Side by side |
 | ⌃⌘W | Ignore changes in spaces and tabs |

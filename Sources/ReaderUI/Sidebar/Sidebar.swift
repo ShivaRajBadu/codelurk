@@ -64,7 +64,13 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     private(set) var rootNode: Node?
     private var rootPath = ""
     private(set) var changes: [String: Change] = [:]
+    /// Newest first, and then the files that nobody reads.
     private(set) var ordered: [String] = []
+    /// Rows before the group of generated files, and whether that is open.
+    private var plainCount = 0, showsGenerated = false
+    /// A changed file came into view, and its lines haven't been counted.
+    var onCount: ((String) -> Void)?
+    private(set) var counts: [String: LineCount] = [:]
     private var changedFolders: Set<String> = []
     private var updating = false
     private static let folderIcon = NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder")
@@ -167,6 +173,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func setRoot(_ path: String) {
         rootPath = path
         openFile = nil
+        showsGenerated = false
         let n = Node(name: (path as NSString).lastPathComponent, rel: "", isDirectory: true)
         n.reload(root: path)
         rootNode = n
@@ -179,6 +186,11 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     func update(changes new: [String: Change], folders: Set<String>) {
         changes = new
         ordered = new.keys.sorted { new[$0]!.date != new[$1]!.date ? new[$0]!.date > new[$1]!.date : $0 < $1 }
+        let generated = new.isEmpty ? GeneratedFiles() : GeneratedFiles(root: rootPath)
+        let last = ordered.filter(generated.contains)
+        if !last.isEmpty { let some = Set(last); ordered = ordered.filter { !some.contains($0) } + last }
+        plainCount = ordered.count - last.count
+        counts = counts.filter { new[$0.key] != nil }
         changedFolders = []
         for path in new.keys {
             var p = (path as NSString).deletingLastPathComponent
@@ -194,7 +206,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let visible = outline.rows(in: outline.visibleRect)
         if visible.length > 0 { outline.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
         table.reloadData()
-        if let openFile, let i = ordered.firstIndex(of: openFile) { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
+        selectInTable()
         updating = false
         tabs.setLabel(new.isEmpty ? "Changes" : "Changes (\(new.count))", forSegment: 1)
         empty.isHidden = tabs.selectedSegment != 1 || !ordered.isEmpty
@@ -229,7 +241,9 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let row = n === rootNode ? -1 : outline.row(forItem: n)
         if row >= 0 { outline.selectRowIndexes([row], byExtendingSelection: false); outline.scrollRowToVisible(row) }
         openFile = rel
-        if let i = ordered.firstIndex(of: rel) { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
+        if let i = ordered.firstIndex(of: rel), i >= plainCount, !isGroupOpen { showsGenerated = true; table.reloadData() }
+        selectInTable()
+        if table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
     }
 
     // MARK: File tree
@@ -279,33 +293,88 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     }
 
     @objc private func tableClicked() {
-        if ordered.indices.contains(table.clickedRow), ordered[table.clickedRow] != openFile { onOpen?(ordered[table.clickedRow]) }
+        if hasGroup, table.clickedRow == plainCount { toggleGenerated(); return }
+        if let rel = file(atRow: table.clickedRow), rel != openFile { onOpen?(rel) }
     }
 
     @objc private func doubleClicked(_ t: NSTableView) {
-        if t === table { if ordered.indices.contains(t.clickedRow) { onKeep?(ordered[t.clickedRow]) } }
+        if t === table { if let rel = file(atRow: t.clickedRow) { onKeep?(rel) } }
         else if let node = outline.item(atRow: outline.clickedRow) as? Node, !node.isDirectory { onKeep?(node.rel) }
     }
 
     // MARK: Changes
 
-    func numberOfRows(in t: NSTableView) -> Int { ordered.count }
+    private var hasGroup: Bool { plainCount < ordered.count }
+    /// With nothing else to show, the group is always open.
+    private var isGroupOpen: Bool { showsGenerated || plainCount == 0 }
+    /// The file in a row of the list. Nil for the title of the group.
+    func file(atRow row: Int) -> String? {
+        if row < 0 || row == plainCount && hasGroup { return nil }
+        let i = row < plainCount ? row : row - 1
+        return ordered.indices.contains(i) ? ordered[i] : nil
+    }
+    private func selectInTable() {
+        let i = openFile.flatMap(ordered.firstIndex).map { $0 < plainCount ? $0 : isGroupOpen ? $0 + 1 : -1 } ?? -1
+        if i >= 0 { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
+    }
+    func toggleGenerated() {
+        showsGenerated.toggle()
+        updating = true
+        table.reloadData()
+        selectInTable()
+        updating = false
+    }
+    func setCount(_ c: LineCount, for rel: String) {
+        guard changes[rel] != nil else { return }
+        counts[rel] = c
+        if let i = ordered.firstIndex(of: rel) { let row = i < plainCount ? i : i + 1; if row < table.numberOfRows { table.reloadData(forRowIndexes: [row], columnIndexes: [0]) } }
+    }
+    func forgetCounts() {
+        counts = [:]
+        let visible = table.rows(in: table.visibleRect)
+        if visible.length > 0 { table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
+    }
+
+    func numberOfRows(in t: NSTableView) -> Int { plainCount + (hasGroup ? 1 + (isGroupOpen ? ordered.count - plainCount : 0) : 0) }
+    func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool { file(atRow: row) != nil }
 
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let rel = ordered[row]
         let c = cell(t)
+        guard let rel = file(atRow: row) else {
+            c.imageView?.image = NSImage(systemSymbolName: isGroupOpen ? "chevron.down" : "chevron.right", accessibilityDescription: isGroupOpen ? "Open" : "Closed")
+            c.textField?.stringValue = "Generated files (\((ordered.count - plainCount).formatted()))"
+            c.textField?.textColor = .secondaryLabelColor
+            c.badge.stringValue = ""
+            c.badge.setAccessibilityLabel(nil)
+            c.toolTip = "Lock files and others that a program writes"
+            return c
+        }
         c.imageView?.image = Self.fileIcon
         let folder = (rel as NSString).deletingLastPathComponent
         c.textField?.stringValue = (rel as NSString).lastPathComponent + (folder.isEmpty ? "" : "  \(folder)")
         c.toolTip = rel
-        if let change = changes[rel] { style(c, change) }
+        if let change = changes[rel] {
+            style(c, change)
+            let count = counts[rel]
+            if let added = count?.added, let removed = count?.removed, added + removed > 0 {
+                func short(_ n: Int) -> String { n < 1000 ? "\(n)" : n < 10_000 ? String(format: "%.1fk", Double(n / 100) / 10) : "\(n / 1000)k" }
+                let s = NSMutableAttributedString()
+                func add(_ text: String, _ color: NSColor, _ weight: NSFont.Weight) { s.append(NSAttributedString(string: text, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: weight), .foregroundColor: color])) }
+                if added > 0 { add("+\(short(added)) ", Theme.added, .regular) }
+                if removed > 0 { add("−\(short(removed)) ", Theme.removed, .regular) }
+                add(" " + c.badge.stringValue, Theme.color(change.kind), .bold)
+                c.badge.attributedStringValue = s
+                c.badge.setAccessibilityLabel("\(Theme.label(change)), \(added) added, \(removed) removed")
+            }
+            if count?.change != change { onCount?(rel) }
+        }
         return c
     }
 
     func tableViewSelectionDidChange(_ n: Notification) {
-        guard !updating, ordered.indices.contains(table.selectedRow) else { return }
-        openFile = ordered[table.selectedRow]
-        onOpen?(ordered[table.selectedRow])
+        guard !updating, let rel = file(atRow: table.selectedRow) else { return }
+        openFile = rel
+        onOpen?(rel)
     }
 
     private func cell(_ t: NSTableView) -> RowCell {
