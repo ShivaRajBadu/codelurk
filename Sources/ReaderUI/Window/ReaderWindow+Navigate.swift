@@ -12,6 +12,12 @@ extension ReaderWindow {
     }
 
     @objc func showSymbols() {
+        if let window, let all = code.preview?.headings {
+            quickOpen.show(QuickList(placeholder: all.isEmpty ? "No headings found in this file" : "Go to a heading in this file", names: all.map(\.title), limit: 2000, row: { i, isFiltered in
+                .init(title: (isFiltered ? "" : String(repeating: " ", count: (all[i].level - 1) * 3)) + all[i].title, detail: "\(all[i].line + 1)")
+            }, open: { [weak self] in self?.goTo(line: Int32(all[$0].line)) }), over: window)
+            return
+        }
         guard let window, current != nil, case .content(let data) = code.document.marking, let text = SourceText(data: data),
               let language = Language.forFile(((current ?? "") as NSString).lastPathComponent) else { notify("No symbols to show for this file"); return }
         let all = text.units.count > Document.maxHighlightUnits ? [] : Symbol.list(text, language)
@@ -29,7 +35,12 @@ extension ReaderWindow {
         }), over: window)
     }
     /// Shows a line of the file that is open. The first line is 0.
-    func goTo(line: Int32) { if let current { open(current, position: .match(line: line, text: "")) } }
+    func goTo(line: Int32) {
+        guard let current else { return }
+        // A page that knows its lines stays formatted.
+        if !isLoading, code.preview?.topLine != nil { rememberPlace(); _ = code.preview?.show(line: Int(line), isJump: true); return }
+        open(current, position: .match(line: line, text: ""))
+    }
 
     var nameAtCursor: String? { code.textView.name(at: code.textView.selectedRange().location) }
     @objc func goToDefinitionAtCursor() { if let n = nameAtCursor { goToDefinition(of: n) } else { notify("Click a name first") } }

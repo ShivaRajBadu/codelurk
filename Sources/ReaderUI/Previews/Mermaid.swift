@@ -16,9 +16,9 @@ enum Mermaid {
     static var idleTime = 30.0
     static var isLoaded: Bool { queue.sync { script != nil } }
 
-    /// Pictures already drawn, so an edit to one part of a page doesn't draw the others again.
+    /// Pictures already drawn, up to a total length of their sources, so an edit to one part of a page doesn't draw the others again.
     private final class Kept { let outcome: Outcome; init(_ o: Outcome) { outcome = o } }
-    private static let kept: NSCache<NSString, Kept> = { let c = NSCache<NSString, Kept>(); c.countLimit = 400; return c }()
+    private static let kept: NSCache<NSString, Kept> = { let c = NSCache<NSString, Kept>(); c.countLimit = 400; c.totalCostLimit = 400_000; return c }()
     /// What came of a diagram, or nil if it wasn't drawn yet.
     static func known(_ source: String) -> Outcome? { kept.object(forKey: source as NSString)?.outcome }
 
@@ -29,7 +29,7 @@ enum Mermaid {
         return queue.sync {
             if let known = known(source) { return known }
             let result = autoreleasepool { run(source) }
-            kept.setObject(Kept(result), forKey: source as NSString)
+            kept.setObject(Kept(result), forKey: source as NSString, cost: source.utf16.count)
             uses += 1
             let use = uses
             queue.asyncAfter(deadline: .now() + idleTime) { if use == uses { script = nil } }
@@ -82,7 +82,7 @@ enum Mermaid {
             return true
         }
         image.cacheMode = .never // Shapes and words are drawn anew at every size, so they stay sharp.
-        image.accessibilityDescription = "Diagram: " + light.spoken
+        image.accessibilityDescription = "Diagram: " + (light.spoken.count > 2000 ? light.spoken.prefix(2000) + "…" : light.spoken)
         return .picture(image)
     }
 }

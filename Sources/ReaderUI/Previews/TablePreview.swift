@@ -69,7 +69,7 @@ final class TablePreview: NSView, PreviewView, NSTableViewDataSource, NSTableVie
         guard let data else { return }
         order = Array(data.rows.indices.dropFirst())
         if let d = view.sortDescriptors.first, let key = d.key, let c = Int(key), c < data.columnCount {
-            let cells = data.rows.map { c < $0.count ? $0[c] : "" }, numbers = cells.map(Double.init)
+            let cells = data.rows.map { c < $0.count ? $0[c] : "" }, numbers = cells.map { Double($0).flatMap { $0.isNaN ? nil : $0 } } // “NaN” is a word here: it is neither more nor less than any number.
             order.sort { a, b in
                 let up: Bool
                 if let x = numbers[a], let y = numbers[b] { if x == y { return a < b }; up = x < y }

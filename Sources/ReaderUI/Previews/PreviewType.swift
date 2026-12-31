@@ -15,7 +15,7 @@ struct PreviewType {
     var action = "Show Preview"
     fileprivate let load: (PreviewInput) -> LoadedPreview?
 
-    static let all: [PreviewType] = [.markdown, .web, .svg, .pdf, .table]
+    static let all: [PreviewType] = [.markdown, .diagram, .web, .svg, .pdf, .table]
 
     static func forFile(_ rel: String) -> PreviewType? {
         let ending = (rel as NSString).pathExtension.lowercased()
@@ -56,6 +56,8 @@ struct PreviewInput {
     let text: SourceText?
     /// The size of ordinary text.
     let size: CGFloat
+    /// The width it is going to be shown at.
+    let width: CGFloat
 }
 
 /// A file that is ready to be shown.
@@ -75,6 +77,15 @@ final class PreviewHost {
 protocol PreviewView: NSView {
     /// The text on screen, for finding and copying. Nil if it isn't in a text view.
     var textView: NSTextView? { get }
+    /// The first line of the file on screen, counted from 0, for previews that know which line is where.
+    var topLine: Int? { get }
+    /// Scrolls to a line of the file, and marks it if the reader asked for it. Returns false if this preview can’t.
+    func show(line: Int, isJump: Bool) -> Bool
+    /// Scrolls to a heading or another place that links lead to, by its name.
+    func show(part: String) -> Bool
+    var headings: [MarkdownPage.Heading]? { get }
+    /// The lines of the file that a comment would be about, and where they are on screen.
+    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)?
     /// Files in the folder changed, and the preview may be using them.
     func filesChanged()
     /// The view left the screen for good.
@@ -82,6 +93,11 @@ protocol PreviewView: NSView {
 }
 extension PreviewView {
     var textView: NSTextView? { nil }
+    var topLine: Int? { nil }
+    func show(line: Int, isJump: Bool) -> Bool { false }
+    func show(part: String) -> Bool { false }
+    var headings: [MarkdownPage.Heading]? { nil }
+    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)? { nil }
     func filesChanged() {}
     func close() {}
 }

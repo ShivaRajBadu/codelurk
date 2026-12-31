@@ -30,7 +30,7 @@ func checkMarkdown() {
     reader.togglePreview(); wait("switch to source") { !reader.isLoading && !code.isPreviewing }
     reader.togglePreview(); wait(nil) { !reader.isLoading }; reader.showGoToLine(); reader.quickOpen.field.stringValue = "4"; reader.quickOpen.openSelected()
     wait("go to line shows the source") { !reader.isLoading && !code.isPreviewing && code.selectedLines()?.first == 4 }
-    for bad in ["", "#", "|a|\n|-", "```\n", "- \n  - ", "\0", "---\n", "---\n---\n", "[x](", String(repeating: "> ", count: 300) + "x", String(repeating: "- a\n", count: 3000)] { _ = Markdown.render(bad, size: 14) }
+    for bad in ["", "#", "|a|\n|-", "```\n", "- \n  - ", "\0", "---\n", "---\n---\n", "[x](", String(repeating: "> ", count: 300) + "x", String(repeating: "- a\n", count: 3000)] { _ = Markdown.render(SourceText(bad), size: 14)?.layOut(width: 500) }
     check(true, "broken Markdown does not crash")
     closeProject()
 }

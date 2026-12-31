@@ -223,12 +223,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         if case .match = position { previewChoice[rel] = false }
         showInTab(rel)
         // A live edit that lands mid-load must not lose the place this load was heading for.
-        if case .keep = position {} else if remember, let current {
-            let here = Place(path: current, line: code.topLine)
-            if back.last?.path != here.path || back.last?.line != here.line { back.append(here) }
-            if back.count > 200 { back.removeFirst() }
-            forward = []
-        }
+        if case .keep = position {} else if remember { rememberPlace() }
         if case .keep = position, isLoading, rel == current, let loadingPosition { position = loadingPosition }
         loadingPosition = position
         current = rel
@@ -242,10 +237,14 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         request.showChanges = showChanges
         request.sideBySide = sideBySide
         request.previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
+        request.previewWidth = code.bounds.width - (NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)
         earlier(rel) { [weak self] version in
             request.earlier = version
             DispatchQueue.global(qos: .userInitiated).async {
                 let doc = Document.load(request)
+                // A link to a heading of a file that opens as source.
+                var target = target
+                if case .part(let name) = target, doc.preview == nil, let line = Self.line(ofPart: name, in: doc) { target = .match(line: line, text: "") }
                 DispatchQueue.main.async {
                     // A newer request replaces this one, so fast clicking never shows the wrong file.
                     guard let self, id == self.generation else { return }
@@ -259,6 +258,21 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         }
         sidebar.reveal(rel)
         updateHeader()
+    }
+
+    /// Notes where the reader is, for going back.
+    func rememberPlace() {
+        guard let current else { return }
+        let here = Place(path: current, line: code.topLine)
+        if back.last?.path != here.path || back.last?.line != here.line { back.append(here) }
+        if back.count > 200 { back.removeFirst() }
+        forward = []
+    }
+
+    private static func line(ofPart name: String, in doc: Document) -> Int32? {
+        guard case .content(let data) = doc.marking, doc.isProse, let text = SourceText(data: data), text.units.count <= Document.maxHighlightUnits else { return nil }
+        var names = HeadingNames()
+        return Symbol.list(text, Language.forFile("x.md")!).first { names.name(for: $0.name) == name.lowercased() }?.line
     }
 
     /// The version a file is compared with, on any queue. Nothing for a file without changes.

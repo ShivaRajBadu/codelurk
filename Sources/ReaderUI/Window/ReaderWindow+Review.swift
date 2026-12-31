@@ -4,8 +4,7 @@ import ReaderCore
 /// Comments for an agent.
 extension ReaderWindow {
     @objc func writeNote() {
-        if code.isPreviewing { notify("Choose Show Source to comment on lines"); return }
-        guard let path = current, let sel = code.selectedLines() else { notify("Open a text file first"); return }
+        guard let path = current, let sel = code.selectedLines() else { notify(code.isPreviewing ? "Choose Show Source to comment on lines" : "Open a text file first"); return }
         func make(_ comment: String) -> AgentNote { AgentNote(path: path, first: sel.first, last: sel.last, code: sel.code, comment: comment, removed: sel.removed) }
         note?.popover.close()
         let n = NotePopover(place: make("").place, onCopy: { [weak self] in self?.copy(AgentNote.text([make($0)])); self?.notify("Copied. Paste it to your agent") },
@@ -15,7 +14,8 @@ extension ReaderWindow {
                                 self.notify("\(self.review.count) in review. Press ⇧⌘E to copy")
                             })
         note = n
-        if window?.isVisible == true { n.popover.show(relativeTo: code.selectionRect, of: code.textView, preferredEdge: .maxY); n.view.window?.makeFirstResponder(n.field) }
+        let place = code.selectionPlace
+        if window?.isVisible == true { n.popover.show(relativeTo: place.rect, of: place.view, preferredEdge: .maxY); n.view.window?.makeFirstResponder(n.field) }
     }
     @objc func copyReview() {
         guard !review.isEmpty else { return }

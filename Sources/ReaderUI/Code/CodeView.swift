@@ -107,14 +107,19 @@ final class CodeView: NSView {
         gutter.isHidden = true
     }
 
-    enum Position { case top, firstChange, keep, match(line: Int32, text: String), restore(line: Int32) }
+    enum Position { 
+        case top, firstChange, keep, match(line: Int32, text: String), restore(line: Int32)
+        /// A heading that a link leads to, by its name.
+        case part(String)
+    }
 
     func show(_ doc: Document, position: Position) {
         if let m = doc.message { show(message: m, image: doc.image); document = doc; return }
         show(image: nil)
-        if case .keep = position { show(preview: doc.preview, isSameFile: true) } else { show(preview: doc.preview, isSameFile: false) }
-        var anchor: (line: Int32, offset: CGFloat)?
-        if case .keep = position { anchor = topAnchorLine() }
+        var anchor: (line: Int32, offset: CGFloat)?, isSameFile = false
+        if case .keep = position { isSameFile = true; anchor = preview?.topLine.map { (Int32($0), 0) } ?? topAnchorLine() }
+        let before = preview
+        show(preview: doc.preview, isSameFile: isSameFile)
         let x = scroll.contentView.bounds.minX
         document = doc
         message.isHidden = !doc.rows.isEmpty || preview != nil
@@ -129,7 +134,7 @@ final class CodeView: NSView {
         gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + 24
         layoutSubtreeIfNeeded()
         switch position {
-        case .top: scroll(toRow: 0, offset: 0)
+        case .top, .part: scroll(toRow: 0, offset: 0)
         case .firstChange: scroll(toRow: hunks.first ?? 0, offset: hunks.isEmpty ? 0 : scroll.contentView.bounds.height / 4)
         case .match(let line, let query):
             // The file may have been edited since the search, so the line can be gone.
@@ -140,6 +145,15 @@ final class CodeView: NSView {
             if let row = textView.row(ofLine: line) { scroll(toRow: row, offset: 0) }
         case .keep:
             if let anchor, let row = textView.row(ofLine: anchor.line) { scroll(toRow: row, offset: anchor.offset, x: x) }
+        }
+        if let preview {
+            switch position {
+            case .restore(let line), .match(let line, _): _ = preview.show(line: Int(line), isJump: false)
+            case .part(let name): _ = preview.show(part: name)
+            // From the source to the page. A page that was there already keeps its own place.
+            case .keep: if let anchor, preview !== before { _ = preview.show(line: Int(anchor.line), isJump: false) }
+            case .top, .firstChange: break
+            }
         }
         gutter.needsDisplay = true
         // The same search goes on in the new text.
@@ -163,12 +177,17 @@ final class CodeView: NSView {
         scroll.reflectScrolledClipView(clip)
     }
 
-    var topLine: Int32 { topAnchorLine()?.line ?? 0 }
+    var topLine: Int32 { preview?.topLine.map(Int32.init) ?? topAnchorLine()?.line ?? 0 }
 
     /// The selected lines, or the line with the cursor, as they are numbered in the current file.
     func selectedLines() -> (first: Int, last: Int, code: String, removed: Bool)? {
         let rows = textView.rows, range = textView.selectedRange()
         guard !rows.isEmpty, document.message == nil else { return nil }
+        if let preview {
+            guard let lines = preview.selectedLines()?.lines, let a = textView.row(ofLine: Int32(lines.lowerBound)) else { return nil }
+            let shown = rows[a...].prefix { !$0.isCurrent || $0.line <= lines.upperBound }.indices.filter { rows[$0].isCurrent }
+            return (lines.lowerBound + 1, lines.lowerBound + max(1, shown.count), shown.map { textView.substring(textView.characters(ofRow: $0)) }.joined(separator: "\n"), false)
+        }
         let a = textView.row(at: range.location)
         // Dragging to the start of the next line doesn't include that line.
         let b = range.length == 0 ? a : textView.row(at: NSMaxRange(range) - 1)
@@ -180,7 +199,8 @@ final class CodeView: NSView {
     }
 
     /// Where the selection is on screen, for placing a popover.
-    var selectionRect: NSRect {
+    var selectionPlace: (view: NSView, rect: NSRect) { preview?.selectedLines().map { ($0.view, $0.place) } ?? (textView, selectionRect) }
+    private var selectionRect: NSRect {
         let s = textView.selectedRange()
         let cursor = NSRect(origin: textView.place(of: s.location), size: NSSize(width: 1, height: textView.lineHeight))
         let r = textView.rects(for: s, within: textView.rowRange(in: textView.visibleRect)).reduce(s.length == 0 ? cursor : .null) { $0.union($1) }

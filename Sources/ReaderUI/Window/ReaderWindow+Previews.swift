@@ -30,10 +30,17 @@ extension ReaderWindow {
             if ["http", "https", "mailto"].contains(scheme) { openExternally(link) } else { notify("This kind of link can’t be opened") }
             return
         }
+        let part = (link.fragment?.removingPercentEncoding ?? link.fragment).flatMap { $0.isEmpty ? nil : $0 }
+        if link.path.isEmpty, let part {
+            guard let preview = code.preview, preview.topLine != nil else { return }
+            rememberPlace()
+            if !preview.show(part: part) { notify("There is no “\(part)” in this file") }
+            return
+        }
         guard let workspace, let current, let raw = link.path.removingPercentEncoding, !raw.isEmpty else { return }
         var isDirectory: ObjCBool = false
         guard let rel = PreviewFiles.resolve(raw, from: current), FileManager.default.fileExists(atPath: workspace.root + "/" + rel, isDirectory: &isDirectory), !isDirectory.boolValue else { notify("“\(raw)” isn’t a file in this folder"); return }
-        open(rel)
+        open(rel, position: part.map { .part($0) })
     }
 
     /// The menu item may be used while the sidebar has the keyboard, so send it to the text directly.
