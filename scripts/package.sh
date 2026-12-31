@@ -12,7 +12,7 @@ trap 'rm -rf "$inside"' EXIT
 cp -R dist/CodeLurk.app "$inside/"
 ln -s /Applications "$inside/Applications"
 rm -f "dist/$name"* dist/update.txt
-hdiutil create -quiet -volname CodeLurk -srcfolder "$inside" -fs HFS+ -format UDZO "dist/$name.dmg"
+hdiutil create -quiet -volname CodeLurk -srcfolder "$inside" -fs HFS+ -format ULMO "dist/$name.dmg"
 ditto -c -k --keepParent dist/CodeLurk.app "dist/$name-update.zip"
 swift scripts/sign-update.swift "$key" dist/CodeLurk.app "dist/$name-update.zip" dist/update.txt
 (cd dist && shasum -a 256 "$name.dmg" > "$name.dmg.sha256" && cat "$name.dmg.sha256")

@@ -8,11 +8,12 @@ private let files = FileManager.default
 /// A folder that is open, as in a window.
 private final class Session {
     let w: Workspace
-    private(set) var changes: [String: Change] = [:], returned: Int?, ready = false
+    private(set) var changes: [String: Change] = [:], returned: Int?, ready = false, troubles: [Workspace.Trouble?] = []
     init(_ root: String, remembers: Bool = true) {
         w = Workspace(root: root, remembers: remembers)
         w.onChange = { [weak self] c, _ in self?.changes = c }
         w.onReturn = { [weak self] in self?.returned = $0 }
+        w.onTrouble = { [weak self] in self?.troubles.append($0) }
         w.start { [weak self] in self?.ready = true }
         until { ready }
     }
@@ -86,6 +87,16 @@ func checkMemory(random: Bool) {
     s = Session(p); put("a.txt", "after\n"); until { s.changes["a.txt"] != nil }; crash(s); s = Session(p); check(s.list == ["a.txt modified"] && s.before("a.txt") == "a3\n", "a crash loses nothing \(s.list)"); s.w.markAllRead(); until { s.changes.isEmpty }; crash(s)
     s = Session(p); check(s.list.isEmpty, "nor does one after reading \(s.list)"); s.close(); unlink(mine + "/state.json"); put("a.txt", "x\n"); s = Session(p); check(s.returned == nil && s.list.isEmpty, "copies that were never finished count for nothing"); s.close()
     for junk in ["", "{", "[]", #"{"format":2,"root":"\#(p)","isPartial":false,"stamps":{}}"#, #"{"format":1,"root":"/another","isPartial":false,"stamps":{}}"#] { try! junk.write(toFile: mine + "/state.json", atomically: true, encoding: .utf8); s = Session(p); check(s.returned == nil && s.list.isEmpty && s.all.contains("a.txt"), "nor does a damaged note (\(junk.prefix(12)))"); s.close() }
+
+    // When it can't be looked at. Inside a container these programs may read everything, so there's no difference there.
+    let isRoot = geteuid() == 0; put("shut/in/a.txt", "a\n"); put("shut/b.txt", "b\n"); put("a.txt", "before\n"); s = Session(p); s.w.markAllRead(); until { s.changes.isEmpty }; put("b.txt", "unread\n"); until { s.changes["b.txt"] != nil }
+    chmod(p + "/shut", 0); put("c.txt", "c\n"); until { s.changes["c.txt"] != nil }; check(s.list == ["b.txt added", "c.txt added"], "files in a folder that is closed for now don't count as deleted \(s.list)"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
+    s = Session(p); check(s.list.isEmpty && s.all.contains("shut/in/a.txt"), "nor when it is opened again \(s.list)"); chmod(p + "/shut", 0o755); put("shut/b.txt", "b2\n"); until { s.changes["shut/b.txt"] != nil }; check(s.list == ["shut/b.txt modified"] && s.before("shut/b.txt") == "b\n", "and all is known once it opens \(s.list)"); s.close()
+    chmod(p, 0); s = Session(p); check(isRoot || s.troubles == [.locked] && s.list.isEmpty, "a closed project says so \(s.troubles) \(s.list)"); s.w.markAllRead(); s.close(); chmod(p, 0o755); s = Session(p); check(s.troubles.isEmpty && s.list == ["shut/b.txt modified"] && s.before("shut/b.txt") == "b\n", "and nothing is lost by it \(s.list)")
+    check(rename(p, aside + " project") == 0 && until { s.troubles == [.gone] } && s.list == ["shut/b.txt modified"], "one that was moved away doesn't count as deleted \(s.troubles) \(s.list)"); s.w.markAllRead(); _ = s.all; try! "late\n".write(toFile: aside + " project/a.txt", atomically: true, encoding: .utf8)
+    rename(aside + " project", p); check(until { s.troubles == [.gone, nil] && s.list.count == 2 } && s.list == ["a.txt modified", "shut/b.txt modified"], "and when it is back, so is what wasn't read \(s.troubles) \(s.list)"); delete("b.txt"); delete("c.txt"); until { s.changes["c.txt"] != nil }; s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
+    if !isRoot { let new = home + "/new"; try! files.createDirectory(atPath: new, withIntermediateDirectories: true); try! "1\n".write(toFile: new + "/one.txt", atomically: true, encoding: .utf8); chmod(new, 0); s = Session(new); check(s.troubles == [.locked] && s.all.isEmpty, "a new project may be closed as well"); s.close(); s = Session(new); check(!s.w.isReturn, "which isn't remembered as an empty one")
+        chmod(new, 0o755); check(until { s.troubles == [.locked, nil] && s.all == ["one.txt"] } && s.list.isEmpty, "once it opens, it counts as read \(s.troubles) \(s.list)"); try! "2\n".write(toFile: new + "/one.txt", atomically: true, encoding: .utf8); check(until { s.list == ["one.txt modified"] }, "and is watched from then on \(s.list)"); s.close(); s = Session(new); check(s.list == ["one.txt modified"], "and remembered"); s.close(); for f in [new, place + "/" + FolderMemory.name(new)] { try! files.removeItem(atPath: f) } }
 
     // Twice at once, and right after each other
     s = Session(p); let second = Session(p); check(!second.w.isReturn && second.list.isEmpty, "a second app starts from now"); put("b.txt", "b\n"); until { s.changes["b.txt"] != nil && second.changes["b.txt"] != nil }; second.w.markAllRead(); until { second.changes.isEmpty }; second.close(); check(s.list == ["b.txt added"], "and doesn't disturb the first")

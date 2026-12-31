@@ -278,6 +278,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             if let news { if tour?.isOver == false { self.news = nil } else { place(news.card) } }
         }
     }
+    /// The one that says why nothing can be seen of the folder.
+    weak var trouble: News?
     var onNewTour: (() -> Void)?
     /// The practice folder goes when nothing shows it any more.
     func endTour() {
@@ -321,6 +323,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         ws.onChange = { [weak self, weak ws] changes, folders in
             guard let self, let ws, ws === self.workspace else { return }
             self.received(changes, folders)
+        }
+        say(nil)
+        ws.onTrouble = { [weak self, weak ws] trouble in
+            guard let self, let ws, ws === self.workspace else { return }
+            self.say(trouble)
         }
         ws.onReturn = { [weak self, weak ws] changed in
             guard let self, let ws, ws === self.workspace, changed > 0 else { return }

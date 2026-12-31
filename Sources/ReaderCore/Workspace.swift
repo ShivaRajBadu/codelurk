@@ -136,27 +136,58 @@ public final class Workspace {
             isReturn = before != nil
             if !isReturn { memory?.clear() }
             try? FileManager.default.createDirectory(atPath: store, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let scan = scan("")
-            truncated = scan.truncated
-            publishFirstList(scan)
-            if let before { recall(before, scan) } else {
-                known = Set(scan.files)
-                keepCopies(scan)
+            if canLook() { look(before) } else {
+                publishFirstList(Scan())
+                if let before { recall(before, Scan()) }
+                stopLock.lock(); firstList = nil; stopLock.unlock()
+                isComplete = isReturn
             }
-            stopLock.lock(); firstList = nil; stopLock.unlock()
             if isStopping, !isReturn { return }
-            isComplete = true
-            if let memory {
-                if !isReturn { memory.save(isPartial: truncated, stamps: stamps) } // From here on, even a crash loses nothing.
-                // Nobody waits for this.
-                let all = known, folder = copyPath("") + "/"
-                DispatchQueue.global(qos: .utility).async { [weak self] in let h = Self.tooMuch(all, in: folder); self?.queue.async { [weak self] in self?.heavy = h } }
-            }
             if let ready { DispatchQueue.main.async(execute: ready) }
         }
     }
+    /// The first look at the folder. If it wasn't open before, everything in it counts as read from now on.
+    private func look(_ before: FolderMemory.State?) {
+        let scan = scan("")
+        truncated = scan.truncated
+        publishFirstList(scan)
+        if let before { recall(before, scan) } else {
+            known = Set(scan.files)
+            keepCopies(scan)
+        }
+        stopLock.lock(); firstList = nil; stopLock.unlock()
+        if isStopping, before == nil { return }
+        isComplete = true
+        guard let memory else { return }
+        if before == nil { memory.save(isPartial: truncated, stamps: stamps) } // From here on, even a crash loses nothing.
+        // Nobody waits for this.
+        let all = known, folder = copyPath("") + "/"
+        DispatchQueue.global(qos: .utility).async { [weak self] in let h = Self.tooMuch(all, in: folder); self?.queue.async { [weak self] in self?.heavy = h } }
+    }
     /// The folder was open before, and this knows what was read then. Good to read once `start` has called back.
     public private(set) var isReturn = false
+
+    /// Why the opened folder can't be looked at. Until that is over, everything stays as it was last known.
+    public enum Trouble {
+        /// It was moved or deleted, or its disk isn't connected.
+        case gone
+        /// The system asked the person, who said no.
+        case notAllowed
+        /// The folder's own rights don't let this person in, or the disk has a problem.
+        case locked
+    }
+    /// Called on the main queue when that begins, and with nil when it is over.
+    public var onTrouble: ((Trouble?) -> Void)?
+    private var trouble: Trouble?
+    private func canLook() -> Bool {
+        var now: Trouble?
+        if let d = opendir(root) { closedir(d) } else { now = Self.isGone(errno) ? .gone : errno == EPERM ? .notAllowed : .locked }
+        if now != trouble {
+            trouble = now
+            DispatchQueue.main.async { [weak self] in self?.onTrouble?(now) }
+        }
+        return now == nil
+    }
 
     // MARK: Memory
 
@@ -174,11 +205,25 @@ public final class Workspace {
         }
         compare(scan, in: [""])
         // What wasn't worth keeping is, for as long as the app is open.
-        for rel in before.stamps.keys where changes[rel] == nil && !isSecret(rel) { removeCopy(rel); keepCopy(rel) }
+        for (rel, stamp) in before.stamps where changes[rel] == nil && !isSecret(rel) { copyAgain(rel, stamp) }
         fresh = [:] // Whatever is new has been there for a while.
         let all = changes.count
         if all > 0 { publish([]) }
         DispatchQueue.main.async { [weak self] in self?.onReturn?(all) }
+    }
+
+    /// Copies a file of which only the size and date was kept, if it still has those.
+    private func copyAgain(_ rel: String, _ stamp: Stamp) {
+        var st = stat()
+        guard lstat(root + "/" + rel, &st) == 0, st.st_mode & S_IFMT == S_IFREG, Stamp(st) == stamp else { return }
+        makeParent(rel)
+        stamps[rel] = nil
+        keepCopy(rel)
+        if stamps[rel] == nil, lstat(copyPath(rel), &st) == 0, Stamp(st) == stamp { return }
+        // Too large, or changed in this very moment.
+        try? FileManager.default.removeItem(atPath: copyPath(rel))
+        stamps[rel] = stamp
+        evaluate(rel)
     }
 
     /// The copies that must not stay when the app closes.
@@ -317,17 +362,21 @@ public final class Workspace {
 
     public func markAllRead() {
         queue.async { [self] in
-            for rel in Array(changes.keys) where !isUnsettled(rel) { acceptDisk(rel) } // Only what could be seen.
+            if canLook() { for rel in Array(changes.keys) where !isUnsettled(rel) { acceptDisk(rel) } } // Only what could be seen.
             publish([])
         }
     }
 
     private func acceptDisk(_ rel: String) {
-        removeCopy(rel)
         var st = stat()
-        if lstat(root + "/" + rel, &st) == 0 { known.insert(rel); makeParent(rel); keepCopy(rel) } else { known.remove(rel) }
+        let isThere = lstat(root + "/" + rel, &st) == 0
+        if !isThere, !Self.isGone(errno) { return }
+        removeCopy(rel)
+        if isThere { known.insert(rel); makeParent(rel); keepCopy(rel) } else { known.remove(rel) }
         changes[rel] = nil
     }
+    /// Other errors mean that nobody knows, for example because the folder is closed to the app for now.
+    private static func isGone(_ error: Int32) -> Bool { error == ENOENT || error == ENOTDIR }
 
     // MARK: Copies
 
@@ -561,7 +610,8 @@ public final class Workspace {
         for (path, what) in events {
             // The opened folder itself was moved, deleted, or needs a full check.
             if path == root || what.contains(.rootChanged) {
-                if !what.isDisjoint(with: [.rootChanged, .lookInside]) { toRescan.insert("") }
+                let couldNotLook = trouble != nil
+                if canLook(), couldNotLook || !what.isDisjoint(with: [.rootChanged, .lookInside]) { toRescan.insert("") }
                 continue
             }
             if let gitFolder, path.hasPrefix(gitFolder), Self.isGitState(path.dropFirst(gitFolder.count)) { gitChanged = true }
@@ -604,7 +654,11 @@ public final class Workspace {
             }
             return false
         }
-        if folders.isEmpty { return }
+        if folders.isEmpty || !canLook() { return }
+        if !isComplete { // It couldn't be looked at when it was opened.
+            look(nil)
+            return publish([""])
+        }
         for rel in folders where !isCovered(rel, includingSelf: false) { compare(scan(rel), in: []) }
         compare(Scan(), in: folders)
     }
@@ -672,7 +726,11 @@ public final class Workspace {
             } else if known.contains(rel) || truncated {
                 if Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9 > openedAt { kind = .modified }
             } else { kind = .added }
-        } else if known.contains(rel) { kind = .deleted }
+        } else {
+            // Its folder may be closed to the app for a while, or on a disk that was unplugged. Only what is surely gone was deleted.
+            guard Self.isGone(errno), lstat(root, &st) == 0 else { return }
+            if known.contains(rel) { kind = .deleted }
+        }
         if let kind {
             let modified = Date(timeIntervalSince1970: Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9)
             let date = kind == .deleted ? (changes[rel]?.kind == .deleted ? changes[rel]!.date : Date()) : modified

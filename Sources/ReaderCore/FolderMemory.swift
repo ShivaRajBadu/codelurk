@@ -87,15 +87,17 @@ final class FolderMemory {
             let path = place + "/" + name, state = path + "/state.json"
             let date = (try? FileManager.default.attributesOfItem(atPath: state))?[.modificationDate] as? Date
             let root = FileManager.default.contents(atPath: state).flatMap { try? JSONDecoder().decode(State.self, from: $0) }?.root
-            if !all, let date, let root, now.timeIntervalSince(date) < maxAge, isThere(root) { kept.append((path, date)) } else { forget(path) }
+            if !all, let date, let root, now.timeIntervalSince(date) < maxAge, mayBeThere(root) { kept.append((path, date)) } else { forget(path) }
         }
         for old in kept.sorted(by: { $0.date > $1.date }).dropFirst(maxFolders) { forget(old.path) }
     }
-    /// A folder on a disk that isn't connected now may be back tomorrow.
-    private static func isThere(_ root: String) -> Bool {
-        let parts = root.split(separator: "/")
-        if parts.count > 1, ["Volumes", "media", "mnt"].contains(parts[0]), !FileManager.default.fileExists(atPath: "/" + parts.prefix(2).joined(separator: "/")) { return true }
-        return FileManager.default.fileExists(atPath: root)
+    /// A disk that isn't connected now may be back tomorrow. And looking into some places makes the system ask the person for
+    /// permission, which must not happen just to clean up.
+    private static func mayBeThere(_ root: String) -> Bool {
+        let home = NSHomeDirectory() + "/"
+        if ["/Volumes/", "/media/", "/mnt/", "/run/media/"].contains(where: root.hasPrefix) || ["Documents", "Desktop", "Downloads", "Library"].contains(where: { root.hasPrefix(home + $0) }) { return true }
+        var st = stat()
+        return lstat(root, &st) == 0 || ![ENOENT, ENOTDIR].contains(errno)
     }
     private static func forget(_ path: String) {
         guard let fd = lock(path) else { return }

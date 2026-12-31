@@ -24,6 +24,13 @@ func checkReturn() {
         check(Set(r.changes.keys) == ["b.ts", "new.ts"] && r.status.stringValue == "Welcome back. 2 changed files are waiting for you", "what was read stays read \(r.changes.keys.sorted()), \(r.status.stringValue)"); r.markAllRead(); wait(nil) { r.changes.isEmpty }
         let menu = NSMenu(); d.menuNeedsUpdate(menu); check(menu.items.last?.title == "Clear Menu" && menu.items.count == 3, "the list of recent folders can be cleared"); d.forgetFolders(); spin(0.2); check(Settings.recentFolders.value.isEmpty, "which empties it"); d.menuNeedsUpdate(menu); check(menu.items.map(\.title) == ["No Recent Folders"], "and says so")
     }
+    app { _, r in
+        let was = r.changes.count; rename(project, project + " moved"); wait("it asks where the folder went") { r.news?.card.title.stringValue == "Where did it go?" }; check(r.changes.count == was, "instead of calling everything deleted")
+        if let shots { r.window!.appearance = NSAppearance(named: .darkAqua); spin(0.3); try! draw(r.window!.contentView!).image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/folder-gone.png")); r.window!.appearance = nil }
+        rename(project + " moved", project); wait("and is quiet once it is back") { r.news == nil }; check(r.changes.count == was, "with everything as it was")
+        chmod(project, 0); wait("a closed folder is explained") { r.news?.card.title.stringValue == "This folder is locked." }; chmod(project, 0o755); wait(nil) { r.news == nil }
+        r.say(.notAllowed); check(r.news?.card.main.title == "Open Settings", "if it was macOS that said no, there is a way to its settings"); r.say(nil)
+    }
     app { d, r in check(r.changes.isEmpty && r.workspace!.isReturn, "a folder that was open is still known"); r.window!.close(); wait(nil) { d.readers.isEmpty }; spin(0.2); d.forgetFolders(); wait("but not one that was closed") { ((try? fm.contentsOfDirectory(atPath: dir + "/kept")) ?? ["?"]).isEmpty } }
     Settings.recentFolders.value = []; Settings.openFolders.value = []; Settings.reviews.value = [:]; try? fm.removeItem(atPath: dir)
 }
