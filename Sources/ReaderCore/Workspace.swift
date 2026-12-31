@@ -91,6 +91,9 @@ public final class Workspace {
         store = Self.sessions + "/\(getpid())-\(UUID().uuidString)"
     }
 
+    /// A folder for something else that is only needed while the app runs. It goes with the copies.
+    public static func ownFolder(_ name: String) -> String { sessions + "/\(getpid())-" + name }
+
     /// Removes copies left behind by a session that crashed.
     public static func removeStaleSessions() {
         for name in (try? FileManager.default.contentsOfDirectory(atPath: sessions)) ?? [] {
@@ -100,7 +103,7 @@ public final class Workspace {
     }
 
     /// Deletes in a separate process, so quitting is instant however many files there are.
-    private static func discard(_ path: String) {
+    public static func discard(_ path: String) {
         let rm = Process()
         rm.executableURL = URL(fileURLWithPath: "/bin/rm")
         rm.arguments = ["-rf", path]

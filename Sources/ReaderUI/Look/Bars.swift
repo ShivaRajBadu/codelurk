@@ -134,11 +134,14 @@ final class SearchBox: NSButton {
     }
 }
 
-/// The icons at the left edge, one for each list in the sidebar.
+/// The icons at the left edge: one for each list in the sidebar, and a gear at the bottom.
 final class ActivityBar: PanelView {
     static let width: CGFloat = 46
     private(set) var buttons: [BarButton] = []
+    let gear = BarButton("gearshape", size: 18, help: "Settings and updates", nil, nil)
     var onChoose: ((Int) -> Void)?
+    /// The gear was clicked. It has to open a menu beside it.
+    var onGear: ((NSView) -> Void)?
 
     init() {
         super.init(edges: [.maxXEdge])
@@ -152,6 +155,22 @@ final class ActivityBar: PanelView {
             addSubview(b)
             NSLayoutConstraint.activate([b.widthAnchor.constraint(equalToConstant: 36), b.heightAnchor.constraint(equalToConstant: 36), b.centerXAnchor.constraint(equalTo: centerXAnchor), b.topAnchor.constraint(equalTo: topAnchor, constant: 6 + CGFloat(i) * 44)])
         }
+        gear.target = self
+        gear.action = #selector(showGear)
+        gear.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(gear)
+        NSLayoutConstraint.activate([gear.widthAnchor.constraint(equalToConstant: 36), gear.heightAnchor.constraint(equalToConstant: 36), gear.centerXAnchor.constraint(equalTo: centerXAnchor), gear.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6)])
+    }
+    @objc private func showGear() {
+        gear.isChosen = true
+        onGear?(gear)
+        gear.isChosen = false
+    }
+    /// Says on the gear that a new version is waiting. Nil if there is none.
+    func show(update: String?) {
+        gear.count = update == nil ? 0 : 1
+        gear.toolTip = update ?? "Settings and updates"
+        gear.setAccessibilityLabel(gear.toolTip)
     }
     required init?(coder: NSCoder) { fatalError() }
     @objc private func chosen(_ b: NSButton) { onChoose?(b.tag) }

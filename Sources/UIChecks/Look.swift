@@ -12,7 +12,7 @@ func checkLook() {
 
     // Every button can be clicked, also those in the area of the window's own title bar.
     func hits(_ v: NSView) -> Bool { let p = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.midY), to: frame.superview); return frame.hitTest(p)?.isDescendant(of: v) == true }
-    let blocked = [title.back, title.forward, title.search, title.side, title.split, title.map, status.changes, status.live].filter { !hits($0) } + bar.buttons.filter { !hits($0) }
+    let blocked = [title.back, title.forward, title.search, title.side, title.split, title.map, status.changes, status.live].filter { !hits($0) } + (bar.buttons + [bar.gear]).filter { !hits($0) }
     check(blocked.isEmpty, "all buttons in the bars can be clicked \(blocked.map { $0.accessibilityLabel() ?? "" })")
     let close = window.standardWindowButton(.closeButton)!, closeMiddle = close.convert(NSPoint(x: 0, y: close.bounds.midY), to: nil).y, middle = title.convert(NSPoint(x: 0, y: title.bounds.midY), to: nil).y
     check(abs(closeMiddle - middle) <= 1.5, "the window's buttons are in line with the bar (\(closeMiddle) and \(middle))")

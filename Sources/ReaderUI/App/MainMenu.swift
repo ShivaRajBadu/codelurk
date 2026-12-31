@@ -34,6 +34,8 @@ enum MainMenu {
 
     private static var app: [NSMenuItem] { [
         item("About CodeLurk", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        updates,
+        item("Update Automatically", #selector(AppDelegate.toggleUpdates)),
         line,
         item("Set Up Terminal Command", #selector(AppDelegate.copyTerminalSetup)),
         line,
@@ -80,6 +82,18 @@ enum MainMenu {
         line,
         item("Search in All Files…", #selector(ReaderWindow.showSearch), "f", [.command, .shift]),
     ] }
+
+    /// Says something else when there is a new version.
+    private static var updates: NSMenuItem { item("Check for Updates…", #selector(AppDelegate.checkForUpdates)) }
+    /// Opens from the gear.
+    static var gear: NSMenu {
+        let menu = NSMenu(title: "Settings")
+        [updates, item("Update Automatically", #selector(AppDelegate.toggleUpdates)), item("What’s New", #selector(AppDelegate.showWhatsNew)), line,
+         looks, item("Bigger Text", #selector(ReaderWindow.biggerText), "+"), item("Smaller Text", #selector(ReaderWindow.smallerText), "-"), line,
+         item("Code Map", #selector(ReaderWindow.toggleCodeMap)), item("Wrap Lines", #selector(ReaderWindow.toggleWrapping), "z", .option), item("Ignore Whitespace", #selector(ReaderWindow.toggleSpaces), "w", [.command, .control]), line,
+         item("Meet Kevin (Tour)", #selector(AppDelegate.startTour))].forEach(menu.addItem)
+        return menu
+    }
 
     private static var looks: NSMenuItem {
         let top = NSMenuItem(title: "Appearance", action: nil, keyEquivalent: ""), menu = NSMenu(title: "Appearance")
@@ -163,6 +177,7 @@ enum MainMenu {
 
     private static var help: [NSMenuItem] { [
         item("Meet Kevin (Tour)", #selector(AppDelegate.startTour)),
+        item("What’s New", #selector(AppDelegate.showWhatsNew)),
         item("Acknowledgements", #selector(AppDelegate.showAcknowledgements)),
     ] }
 }

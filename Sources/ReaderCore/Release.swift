@@ -26,10 +26,10 @@ public struct Version: Comparable, CustomStringConvertible {
 /// there, or between there and here, can pass something off as a new version.
 public struct Release {
     /// What to get for one system.
-    public struct Download: Decodable {
+    public struct Download {
         public let url: URL, size: Int, sha256: String
         /// The oldest version of the system that it runs on.
-        public let needs: String?
+        public let needs: Version?
 
         /// Whether this is, byte for byte, what the release means.
         public func matches(_ data: Data) -> Bool { data.count == size && Release.sum(data) == sha256 }
@@ -42,23 +42,30 @@ public struct Release {
 
     public enum Problem: Error { case notSigned, unclear }
     /// Far more than they will ever need.
-    public static let maxFileSize = 65_536, maxDownloadSize = 300_000_000
+    public static let maxFileSize = 65_536, maxDownloadSize = 100_000_000
 
-    private struct Text: Decodable { let app: String, version: String, page: URL, files: [String: Download] }
+    private struct Text: Decodable {
+        struct File: Decodable { let url: String, size: Int, sha256: String, needs: String? }
+        let app: String, version: String, page: URL, files: [String: File]
+    }
 
     /// - Parameters:
+    ///   - address: Where the file came from. Links in it may start from there, and can't lead to another kind of place.
     ///   - system: Which of the downloads is wanted, such as "mac".
     ///   - app: The app that this has to be about, by its ID.
     ///   - keys: Any of these may have signed it, so that a new key can take over from an old one.
-    public init(_ file: Data, for system: String, app: String, keys: [Data]) throws {
+    public init(_ file: Data, from address: URL, for system: String, app: String, keys: [Data]) throws {
         guard file.count <= Self.maxFileSize, let end = file.firstIndex(of: 10), let signature = Data(base64Encoded: Data(file[..<end])) else { throw Problem.notSigned }
         let text = Data(file[(end + 1)...])
         guard keys.contains(where: { Self.isSigned(text, signature, by: $0) }) else { throw Problem.notSigned }
         guard let t = try? JSONDecoder().decode(Text.self, from: text), t.app == app, let version = Version(t.version), t.page.scheme == "https" else { throw Problem.unclear }
-        if let d = t.files[system] {
-            guard d.url.scheme == "https", d.url.host != nil, (1...Self.maxDownloadSize).contains(d.size), d.sha256.count == 64, d.needs.map({ Version($0) != nil }) ?? true else { throw Problem.unclear }
+        var download: Download?
+        if let f = t.files[system] {
+            let needs = f.needs.flatMap(Version.init)
+            guard let url = URL(string: f.url, relativeTo: address)?.absoluteURL, url.scheme == address.scheme, (1...Self.maxDownloadSize).contains(f.size), f.sha256.count == 64, needs != nil || f.needs == nil else { throw Problem.unclear }
+            download = Download(url: url, size: f.size, sha256: f.sha256, needs: needs)
         }
-        (self.version, page, download) = (version, t.page, t.files[system])
+        (self.version, page, self.download) = (version, t.page, download)
     }
 
     #if canImport(CryptoKit)

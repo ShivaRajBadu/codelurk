@@ -61,5 +61,15 @@ func checkTools() {
     check(reader.review.count == 2, "comments collected"); reader.copyReview()
     check(copied().hasPrefix("Please address these 2 review comments") && copied().contains("two") && reader.review.isEmpty, "review copied together")
     reader.copyPath(); check(copied() == "src/store.ts", "path copied")
+
+    // Comments outlive the window, until they are copied
+    let root = reader.workspace!.root; write(".env", "KEY=1\n")
+    for c in ["three", "four"] { reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = c; reader.note!.addNote() }
+    openAndWait(".env"); text.setSelectedRange(NSRange(location: 0, length: 5)); reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = "secret"; reader.note!.addNote(); check(reader.review.count == 3, "also on a file with secrets")
+    reader.openFolder(dir); check(reader.review.map(\.comment) == ["three", "four"] && reader.status.stringValue.contains("2 comments"), "comments that weren't copied are still there later, but nothing from a file with secrets (\(reader.review.map(\.comment)))")
+    check(!Settings.reviews.value.values.contains { String(decoding: $0, as: UTF8.self).contains("KEY=1") }, "and that was never written down")
+    reader.copyReview(); reader.openFolder(dir); check(reader.review.isEmpty && Settings.reviews.value.isEmpty, "once they are copied, they are gone")
+    let kept = [AgentNote(path: "a", first: 1, last: 1, code: "x", comment: "c", removed: false)], then = Date(timeIntervalSinceNow: -31 * 86_400); SavedReviews.set(kept, for: "/old", now: then); check(SavedReviews.notes(for: "/old", now: then) == kept && SavedReviews.notes(for: "/old").isEmpty, "after a month nobody needs them")
+    SavedReviews.set(kept, for: root); check(Array(Settings.reviews.value.keys) == [root], "and they are cleaned up"); SavedReviews.set([], for: root); check(Settings.reviews.value.isEmpty, "nothing stays behind")
     closeProject()
 }

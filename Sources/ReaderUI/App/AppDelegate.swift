@@ -8,6 +8,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     /// While it is there, nothing else opens. What was asked for waits.
     private(set) var doorman: Doorman?
     private var waiting: [URL] = []
+    /// Only in the app that we publish.
+    var updater: Updater?
 
     /// The window in use, or the newest one.
     var reader: ReaderWindow? {
@@ -68,6 +70,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         // macOS may decline to activate the app; its window should still appear.
         reader?.window?.orderFrontRegardless()
         bringIntoView(tries: 4)
+        startUpdater(.real())
     }
 
     /// Started from an app in full screen, the window opens on another desktop, and macOS doesn't always switch to it.
@@ -104,7 +107,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
-    public func applicationWillTerminate(_ n: Notification) { for r in readers { r.workspace?.stop(wait: true); r.endTour() } }
+    public func applicationWillTerminate(_ n: Notification) {
+        for r in readers { r.workspace?.stop(wait: true); r.endTour() }
+        updater?.install()
+    }
 
     // MARK: Windows
 
@@ -120,6 +126,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
             window.cascadeTopLeft(from: front.cascadeTopLeft(from: .zero))
         } else { r.window?.setFrameAutosaveName("main") }
         readers.append(r)
+        showUpdateSign()
         return r
     }
     @objc func openNewWindow() { if doorman != nil { return }; newWindow().showWindow(nil) }
@@ -164,6 +171,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         Settings.applyLook()
     }
     public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if let ok = validateUpdates(item) { return ok }
         if item.action == #selector(chooseLook(_:)) { item.state = Settings.look.value == ["", "light", "dark"][item.tag] ? .on : .off }
         return true
     }

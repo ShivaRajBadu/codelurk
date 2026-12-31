@@ -38,8 +38,20 @@ enum Settings {
     static func applyLook() { NSApp.appearance = ["light": .aqua, "dark": .darkAqua][look.value].flatMap { NSAppearance(named: $0) } }
     /// The tour was finished or skipped.
     static let sawTour = Setting(key: "sawTour", initial: false)
+    /// "yes" or "no" once the person has said whether the app may look for new versions.
+    static let updatesItself = Setting(key: "updatesItself", initial: "")
+    /// When it last found out, in seconds since 1970.
+    static let lastUpdateCheck = Setting(key: "lastUpdateCheck", initial: 0.0)
+    /// A version that macOS didn’t let the app put in place.
+    static let failedUpdate = Setting(key: "failedUpdate", initial: "")
+    /// The version that ran last.
+    static let lastVersion = Setting(key: "lastVersion", initial: "")
+    /// The newest version that the person was told to get.
+    static let toldVersion = Setting(key: "toldVersion", initial: "")
     static let sideBySide = Setting(key: "sideBySide", initial: false)
     /// Folders open when the app was last used, so they can be opened again.
     static let openFolders = Setting(key: "openFolders", initial: [String]())
     static let recentFolders = Setting(key: "recentFolders", initial: [String]())
+    /// See `SavedReviews`.
+    static let reviews = Setting(key: "reviews", initial: [String: Data]())
 }

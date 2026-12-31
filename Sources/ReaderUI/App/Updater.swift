@@ -1,0 +1,145 @@
+import AppKit
+import ReaderCore
+
+/// Keeps the app up to date, if the person wants that. About once a day it asks whether there is a newer version, gets it in
+/// the background, and puts it in the place of this one when the app quits. Nobody ever waits for it.
+final class Updater {
+    enum State: Equatable {
+        case quiet, looking
+        /// Answers to someone who asked.
+        case newest, noAnswer, notGenuine
+        /// Unpacked and checked. It moves in when the app quits.
+        case ready(Version)
+        /// It is there, but the person has to put it in place.
+        case manual(Version, Reason)
+    }
+    enum Reason: Equatable {
+        /// The app runs from where nothing can be written, such as the disk image it came in.
+        case readOnly
+        /// The app belongs to someone else on this Mac, or macOS said no.
+        case notAllowed
+        case needs(Version)
+        case notForMac
+    }
+
+    /// What it needs from the world. Replaced in checks.
+    struct World {
+        var app: URL, id: String, version: Version, address: URL, keys: [Data]
+        var system: Version = { let v = ProcessInfo.processInfo.operatingSystemVersion; return Version("\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)")! }()
+        /// Gets a file of at most so many bytes. A polite one leaves people alone who are short of data. Answers on the main thread.
+        var get: (_ url: URL, _ limit: Int, _ isPolite: Bool, _ done: @escaping (Data?) -> Void) -> Void = Fetch.get
+        var now: () -> Date = Date.init
+        /// Whether the app is also running a second time, from the same place.
+        var isOpenTwice: (URL) -> Bool = { app in NSWorkspace.shared.runningApplications.contains { $0.processIdentifier != getpid() && $0.bundleURL?.resolvingSymlinksInPath().path == app.path } }
+        var quit: () -> Void = { NSApp.terminate(nil) }
+        /// Opens the app again once this one is gone.
+        var reopen: (URL) -> Void = AppSwap.reopen
+
+        /// Only what we publish updates itself. The address and the keys are put into the app when it is packed, so a copy that
+        /// someone built, and maybe changed, stays as it is.
+        static func real(_ bundle: Bundle = .main) -> World? {
+            guard let info = bundle.object(forInfoDictionaryKey: "CodeLurkUpdates") as? [String: Any], let address = (info["address"] as? String).flatMap(URL.init),
+                  let keys = info["keys"] as? [String], let id = bundle.bundleIdentifier, let version = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(Version.init) else { return nil }
+            return World(app: bundle.bundleURL.resolvingSymlinksInPath(), id: id, version: version, address: address, keys: keys.compactMap { Data(base64Encoded: $0) })
+        }
+    }
+
+    let world: World
+    private(set) var state = State.quiet
+    /// Called on the main thread. True if it is the answer to someone who asked.
+    var onChange: ((Bool) -> Void)?
+    /// Says what is new in the version that was found.
+    private(set) var page: URL?
+    /// The new version, waiting to be put in place.
+    private(set) var waiting: (app: URL, version: Version)?
+    private var isBusy = false, isAsked = false, restarts = false, timer: Timer?
+    private static let day = 86_400.0, retry = 4 * 3_600.0
+
+    init(_ world: World) { self.world = world }
+    deinit { timer?.invalidate() }
+
+    /// From now on it looks by itself, if that is wanted.
+    func start() {
+        let t = Timer(timeInterval: 3_600, repeats: true) { [weak self] _ in self?.lookIfDue() }
+        t.tolerance = 600
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        lookIfDue()
+    }
+    func lookIfDue() {
+        // A time in the future means that the clock was wrong.
+        let age = world.now().timeIntervalSince1970 - Settings.lastUpdateCheck.value
+        if Settings.updatesItself.value == "yes", !(0..<Self.day).contains(age) { look(isAsked: false) }
+    }
+
+    func look(isAsked: Bool) {
+        if isAsked { self.isAsked = true; state = .looking; onChange?(true) }
+        if isBusy { return }
+        isBusy = true
+        world.get(world.address, Release.maxFileSize, !isAsked) { [weak self] in self?.received($0) }
+    }
+
+    private func received(_ file: Data?) {
+        guard let file else { done(.noAnswer); return }
+        guard let release = try? Release(file, from: world.address, for: "mac", app: world.id, keys: world.keys) else { done(.notGenuine); return }
+        let new = release.version
+        guard new > world.version else { done(.newest); return }
+        page = release.page
+        // It may be weeks until the app quits. Something newer still takes the place of what is waiting.
+        if let waiting, !(new > waiting.version) { done(.ready(waiting.version)); return }
+        guard let download = release.download else { done(.manual(new, .notForMac)); return }
+        if let needs = download.needs, needs > world.system { done(.manual(new, .needs(needs))); return }
+        if let reason = AppSwap.obstacle(at: world.app) { done(.manual(new, reason)); return }
+        if Settings.failedUpdate.value == new.description { done(.manual(new, .notAllowed)); return }
+        world.get(download.url, download.size, !isAsked) { [weak self] data in
+            guard let self else { return }
+            guard let data else { self.done(.noAnswer); return }
+            let world = self.world
+            DispatchQueue.global(qos: .utility).async {
+                let app = download.matches(data) ? AppSwap.unpack(data, id: world.id, version: new, beside: world.app) : nil
+                DispatchQueue.main.async {
+                    guard let app else { self.done(.notGenuine); return }
+                    self.waiting = (app, new)
+                    self.done(.ready(new))
+                }
+            }
+        }
+    }
+
+    private func done(_ new: State) {
+        let wasAsked = isAsked, now = world.now().timeIntervalSince1970, isAnswer = new != .noAnswer && new != .notGenuine
+        isBusy = false
+        isAsked = false
+        // Without a proper answer it tries again a little later.
+        Settings.lastUpdateCheck.value = isAnswer ? now : now - Self.day + Self.retry
+        switch new {
+        case .ready, .manual: state = new
+        default: state = wasAsked ? new : waiting.map { .ready($0.version) } ?? .quiet
+        }
+        onChange?(wasAsked)
+    }
+
+    /// Quits, and opens the new version.
+    func restart() {
+        restarts = true
+        world.quit()
+    }
+
+    /// The last thing the app does. True if the new version is in place.
+    @discardableResult
+    func install() -> Bool {
+        defer {
+            // What was unpacked, or the old version, which is there now.
+            if let place = waiting?.app.deletingLastPathComponent().deletingLastPathComponent().path { Workspace.discard(place) }
+            waiting = nil
+            if restarts { world.reopen(world.app) }
+        }
+        // The person may have put another version there meanwhile, or thrown the app away. A second copy that is still running needs its files.
+        guard let waiting, AppSwap.version(of: world.app, id: world.id) == world.version, !world.isOpenTwice(world.app) else { return false }
+        guard AppSwap.isGenuine(waiting.app, id: world.id, version: waiting.version) else { return false } // Something cleaned up in the meantime.
+        let ok = AppSwap.swap(waiting.app, with: world.app)
+        // Trying the same again every day would get nowhere.
+        Settings.failedUpdate.value = ok ? "" : waiting.version.description
+        return ok
+    }
+}

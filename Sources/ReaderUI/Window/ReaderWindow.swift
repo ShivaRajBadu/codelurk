@@ -62,7 +62,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     var isSyncing = false
 
     // Comments and searches
-    var review: [AgentNote] = []
+    var review: [AgentNote] = [] { didSet { if let root = workspace?.root { SavedReviews.set(review, for: root) } } }
     var note: NotePopover?
     var definitionJob: FileSearch?
     /// Who changed a line, and a link that is being made.
@@ -195,6 +195,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             // As in other apps, the icon of the list on screen hides it.
             if self.sidebar.tab == tab, !self.isSidebarHidden { self.toggleSidebar(nil) } else if tab == 2 { self.showSearch() } else { self.revealSidebar(tab: tab) }
         }
+        activity.onGear = { let menu = MainMenu.gear; menu.popUp(positioning: menu.items.last, at: NSPoint(x: $0.bounds.maxX + 6, y: $0.bounds.midY), in: $0) }
         sidebar.onTab = { [weak self] in self?.updateBars() }
         code.onPlace = { [weak self] in self?.updatePlace() }
         sidebar.onOpen = { [weak self] in self?.open($0) }
@@ -256,13 +257,26 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     @objc func startTour() {
         if tour != nil { return }
         if workspace != nil { onNewTour?(); return }
-        guard let t = Tour(self), let main = welcome.superview else { return }
+        guard let t = Tour(self) else { return }
+        news = nil
         tour = t
         t.onEnd = { Settings.sawTour.value = true }
         t.begin()
-        t.card.translatesAutoresizingMaskIntoConstraints = false
-        main.addSubview(t.card)
-        NSLayoutConstraint.activate([t.card.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -26), t.card.bottomAnchor.constraint(equalTo: main.bottomAnchor, constant: -24)])
+        place(t.card)
+    }
+    /// In the corner, above the code.
+    private func place(_ card: EyesCard) {
+        guard let main = welcome.superview else { return }
+        card.translatesAutoresizingMaskIntoConstraints = false
+        main.addSubview(card)
+        NSLayoutConstraint.activate([card.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -26), card.bottomAnchor.constraint(equalTo: main.bottomAnchor, constant: -24)])
+    }
+    /// One at a time, and not while Kevin is talking.
+    var news: News? {
+        didSet {
+            oldValue?.close()
+            if let news { if tour?.isOver == false { self.news = nil } else { place(news.card) } }
+        }
     }
     var onNewTour: (() -> Void)?
     /// The practice folder goes when nothing shows it any more.
@@ -289,7 +303,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         gitPlace.cancel()
         definitionJob?.cancel()
         note?.popover.close()
-        review = []
+        review = SavedReviews.notes(for: ws.root)
         tabs = []
         previewChoice = [:]
         back = []
@@ -316,6 +330,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             ws.markRead(current, shown: shown)
         }
         if let file { open(file) }
+        if !review.isEmpty { notify("\(review.count == 1 ? "1 comment is" : "\(review.count) comments are") still here. Press ⇧⌘E to copy") }
     }
 
     private func received(_ new: [String: Change], _ folders: Set<String>) {

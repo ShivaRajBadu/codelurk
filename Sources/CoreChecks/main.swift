@@ -169,6 +169,9 @@ check(note.text == "src/a b.ts:3-4\n````\nx\n```\n````\nfix this", "note text")
 check(AgentNote(path: "a", first: 1, last: 1, code: "x", comment: "", removed: false, commit: "1a2b3c4").place == "a:1 in commit 1a2b3c4", "a note on an earlier version says which")
 check(AgentNote.text([note, note]).hasPrefix("Please address these 2 review comments:\n\n1. src/a b.ts:3-4") , "several notes")
 check(!AgentNote(path: "a", first: 1, last: 90, code: String(repeating: "x\n", count: 89), comment: "c", removed: false).text.contains("```"), "long selection sends only the place")
+let wide = String(repeating: "x", count: 1_000_000), gone = AgentNote(path: "a", first: 1, last: 1, code: wide, comment: "c", removed: true)
+check(AgentNote(path: "a", first: 1, last: 1, code: wide, comment: "c", removed: false).text == "a:1\nc" && gone.text.count < 21_000 && gone.text.hasPrefix("a (deleted lines near 1)\n```\nxxx"), "and so does one endless line, but some of what was deleted is shown")
+check((try? JSONDecoder().decode([AgentNote].self, from: JSONEncoder().encode([note, gone]))) == [note, gone], "notes can be saved")
 
 // Git, in a throwaway repository
 let gdir = NSTemporaryDirectory() + "codelurk-git-\(getpid())"

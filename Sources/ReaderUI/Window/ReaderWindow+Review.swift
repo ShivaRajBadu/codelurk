@@ -36,3 +36,23 @@ extension ReaderWindow {
         }
     }
 }
+
+/// Comments that weren't copied yet, kept for each folder. Nobody should have to write them twice, whatever closed the app.
+enum SavedReviews {
+    private struct Saved: Codable { let date: Date, notes: [AgentNote] }
+    /// After this they would only be in the way.
+    static let maxAge = 30 * 86_400.0
+    private static func read(_ data: Data?, _ now: Date) -> Saved? {
+        data.flatMap { try? PropertyListDecoder().decode(Saved.self, from: $0) }.flatMap { now.timeIntervalSince($0.date) < maxAge ? $0 : nil }
+    }
+
+    static func notes(for root: String, now: Date = Date()) -> [AgentNote] { read(Settings.reviews.value[root], now)?.notes ?? [] }
+    static func set(_ all: [AgentNote], for root: String, now: Date = Date()) {
+        // Lines from a file with secrets are never written anywhere.
+        let notes = Tour.isPractice(root) ? [] : all.filter { !Workspace.isSecret($0.path) }, before = Settings.reviews.value
+        if notes == self.notes(for: root, now: now) { return }
+        var new = before.filter { read($0.value, now) != nil }
+        new[root] = notes.isEmpty ? nil : try? PropertyListEncoder().encode(Saved(date: now, notes: notes))
+        Settings.reviews.value = new
+    }
+}
