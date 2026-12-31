@@ -26,6 +26,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         NSApp.activate(ignoringOtherApps: true)
         // macOS may decline to activate the app; its window should still appear.
         reader.window?.orderFrontRegardless()
+        bringIntoView(tries: 4)
+    }
+
+    /// Started from an app in full screen, the window opens on another desktop, and macOS doesn't always switch to it.
+    /// Asks again until the window has been in view once, so it never pulls the user back after that.
+    private func bringIntoView(tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, tries > 0, let window = self.reader.window, window.isVisible, !(NSApp.isActive && window.isOnActiveSpace) else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            // Asking through the system, as the Dock does, works when asking directly is declined.
+            if tries < 4, Bundle.main.bundleIdentifier != nil {
+                let c = NSWorkspace.OpenConfiguration()
+                c.activates = true
+                NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c)
+            }
+            self.bringIntoView(tries: tries - 1)
+        }
     }
 
     /// Clicking the Dock icon always brings the window back.
