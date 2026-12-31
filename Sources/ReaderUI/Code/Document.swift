@@ -83,25 +83,31 @@ struct Document {
             if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
             return doc
         }
+        var words = WordDiff.Marks()
         if request.showChanges, let old {
             doc.rows = LineDiff.rows(old: old, new: new)
-            for r in doc.rows { if r.kind == .added { doc.added += 1 } else if r.kind == .removed { doc.removed += 1 } }
+            let blocks = LineDiff.blocks(doc.rows)
+            for b in blocks { doc.added += b.new.count; doc.removed += b.old.count }
+            words = WordDiff.marks(blocks, old: old, new: new)
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
         if request.sideBySide, doc.added + doc.removed > 0, let old {
-            let sides = LineDiff.sideBySide(doc.rows)
+            let sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
             var left = Document()
             left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
-            left.compose(new: old, old: nil, language: language, attributes: attributes)
+            left.compose(new: old, old: nil, language: language, attributes: attributes, words: (words.old, Theme.removedWord))
             doc.oldRows = sides.old
             doc.oldStarts = left.starts
             doc.oldText = left.text
             doc.rows = sides.new
         }
-        doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, attributes: attributes)
+        doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, attributes: attributes, words: (words.new, Theme.addedWord), oldWords: (words.old, Theme.removedWord))
         return doc
     }
 
-    private mutating func compose(new: SourceText, old: SourceText?, language: Language?, attributes: [NSAttributedString.Key: Any]) {
+    /// Parts of a text to point out, in order.
+    private typealias Marks = (places: [Range<Int>], color: NSColor)
+
+    private mutating func compose(new: SourceText, old: SourceText?, language: Language?, attributes: [NSAttributedString.Key: Any], words: Marks = ([], .clear), oldWords: Marks = ([], .clear)) {
         func tokens(_ t: SourceText?) -> [Token] {
             guard let t, let language, t.units.count <= Self.maxHighlightUnits else { return [] }
             return Highlighter.tokens(t, language)
@@ -111,10 +117,11 @@ struct Document {
         units.reserveCapacity(new.units.count + 64)
         var spans: [Token] = []
         spans.reserveCapacity(newTokens.count)
+        var marked: [(range: NSRange, color: NSColor)] = []
         // Rows visit each version's lines in order, so one cursor per version is enough.
-        var newCursor = 0, oldCursor = 0
+        var newCursor = 0, oldCursor = 0, newWord = 0, oldWord = 0
 
-        func append(_ t: SourceText, _ line: Int, _ tokens: [Token], _ cursor: inout Int) {
+        func append(_ t: SourceText, _ line: Int, _ tokens: [Token], _ cursor: inout Int, _ words: Marks, _ word: inout Int) {
             let r = t.lineRange(line)
             var end = min(r.upperBound, r.lowerBound + Self.maxLineUnits)
             if end < r.upperBound, t.units[end - 1] & 0xFC00 == 0xD800 { end -= 1 } // Don't split an emoji.
@@ -127,6 +134,11 @@ struct Document {
                 if length > 0 { spans.append(Token(start: Int32(Int(k.start) + shift), length: Int32(length), kind: k.kind)) }
                 cursor += 1
             }
+            while word < words.places.count, words.places[word].lowerBound < r.upperBound {
+                let place = words.places[word]
+                if place.lowerBound >= r.lowerBound { marked.append((NSRange(location: place.lowerBound + shift, length: place.count), words.color)) }
+                word += 1
+            }
             if end < r.upperBound { units.append(contentsOf: Array("  … \(r.upperBound - end) more characters".utf16)) }
         }
 
@@ -136,12 +148,13 @@ struct Document {
             if i > 0 { units.append(10) }
             starts.append(Int32(units.count))
             if row.kind == .filler { continue }
-            if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor) }
-            else { append(new, Int(row.line), newTokens, &newCursor) }
+            if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor, oldWords, &oldWord) }
+            else { append(new, Int(row.line), newTokens, &newCursor, words, &newWord) }
         }
         let result = NSMutableAttributedString(string: NSString(characters: units, length: units.count) as String, attributes: attributes)
         result.beginEditing()
         for s in spans { result.addAttribute(.foregroundColor, value: Theme.color(s.kind), range: NSRange(location: Int(s.start), length: Int(s.length))) }
+        for m in marked { result.addAttribute(.backgroundColor, value: m.color, range: m.range) }
         result.endEditing()
         text = result
     }

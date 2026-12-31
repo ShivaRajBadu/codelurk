@@ -58,6 +58,9 @@ for _ in 0..<2000 {
 }
 check(sidesOK, "2000 random diffs line up side by side")
 check(valid((0..<5000).map { "a\($0)" }, (0..<5000).map { "b\($0)" }), "huge rewrite")
+let scattered = (0..<9000).map { String($0 % 3 == 0 ? $0 : $0 % 7) }
+check(valid(scattered, scattered.enumerated().map { $0 % 4 == 1 ? "new \($0)" : $1 }) && valid(scattered, Array(scattered.reversed())), "more changes than are looked at in one go")
+checkChanges()
 
 // Search
 let index = FuzzyIndex(["src/app/main.ts", "docs/domain.md", "src/mainframe/x.ts"])

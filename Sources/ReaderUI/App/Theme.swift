@@ -50,6 +50,9 @@ enum Theme {
     static let addedRow = dynamic(0x2DA44E, 0x3FB950, alpha: 0.15)
     static let fillerRow = dynamic(0x808890, 0x808890, alpha: 0.10)
     static let removedRow = dynamic(0xE5534B, 0xF85149, alpha: 0.15)
+    /// Behind the words that differ. Solid and close to the row in brightness, so the code on top stays readable.
+    static let addedWord = dynamic(0xABF2BC, 0x135026)
+    static let removedWord = dynamic(0xFFC7C2, 0x6B2A27)
 
     private static let colors: [TokenKind: NSColor] = [
         .keyword: dynamic(0xA626A4, 0xD19AE6), .type: dynamic(0x8A5A00, 0xE5C07B), .function: dynamic(0x0550AE, 0x7DB7F5),
