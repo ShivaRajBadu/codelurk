@@ -98,9 +98,9 @@ func checkDiagrams() {
     // Opened from the page
     page.textView(page.textView!, clickedOn: all[1].cell, in: .zero, at: all[1].at)
     window.layoutIfNeeded()
-    check(page.zoom != nil && page.zoom!.magnification < 1 && window.firstResponder === page.zoom, "a click opens a diagram, fitted")
-    let fitted = page.zoom!.magnification
+    check(page.zoom != nil && page.zoom!.magnification == 1 && window.firstResponder === page.zoom, "a click opens a diagram, and a very wide one at a size that can be read")
     shot("d2-open"); shot("d2-open-dark", dark: true)
+    key("0", to: page.zoom!); let fitted = page.zoom!.magnification; check(fitted < 0.5, "0 fits it into the window")
     key("+", to: page.zoom!); check(page.zoom!.magnification > fitted, "+ makes it bigger")
     shot("d3-bigger")
     key("0", to: page.zoom!); check(abs(page.zoom!.magnification - fitted) < 0.001, "0 fits it again")
