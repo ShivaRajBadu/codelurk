@@ -1,0 +1,284 @@
+import AppKit
+import ReaderCore
+
+final class Node: NSObject {
+    let name: String
+    let rel: String
+    let isDirectory: Bool
+    var children: [Node]?
+
+    init(name: String, rel: String, isDirectory: Bool) { self.name = name; self.rel = rel; self.isDirectory = isDirectory }
+
+    /// Reads the folder, reusing nodes that still exist so expanded folders stay open. Returns whether anything changed.
+    @discardableResult
+    func reload(root: String) -> Bool {
+        let old = Dictionary(uniqueKeysWithValues: (children ?? []).map { ($0.name, $0) })
+        let entries = Workspace.list(rel.isEmpty ? root : root + "/" + rel).filter { $0.name != ".git" && $0.name != ".DS_Store" }
+        if children != nil, entries.count == old.count, entries.allSatisfy({ old[$0.name]?.isDirectory == $0.isDirectory }) { return false }
+        children = entries.map { e in
+            if let n = old[e.name], n.isDirectory == e.isDirectory { return n }
+            return Node(name: e.name, rel: rel.isEmpty ? e.name : rel + "/" + e.name, isDirectory: e.isDirectory)
+        }.sorted { $0.isDirectory != $1.isDirectory ? $0.isDirectory : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return true
+    }
+}
+
+private final class RowCell: NSTableCellView {
+    let badge = NSTextField(labelWithString: "")
+    init(id: NSUserInterfaceItemIdentifier) {
+        super.init(frame: .zero)
+        identifier = id
+        let icon = NSImageView(), label = NSTextField(labelWithString: "")
+        label.lineBreakMode = .byTruncatingMiddle
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        badge.font = .monospacedSystemFont(ofSize: 10, weight: .bold)
+        badge.setContentHuggingPriority(.required, for: .horizontal)
+        for v in [icon, label, badge] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
+        imageView = icon
+        textField = label
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2), icon.centerYAnchor.constraint(equalTo: centerYAnchor), icon.widthAnchor.constraint(equalToConstant: 16),
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 5), label.centerYAnchor.constraint(equalTo: centerYAnchor),
+            badge.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 6),
+            badge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6), badge.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    var onOpen: ((String) -> Void)?
+    let outline = NSOutlineView()
+    let table = NSTableView()
+    let search = SearchPane()
+    let compare = NSPopUpButton()
+    var onCompare: ((Bool) -> Void)?
+    let tabs = NSSegmentedControl(labels: ["Files", "Changes", "Search"], trackingMode: .selectOne, target: nil, action: nil)
+    private let outlineScroll = NSScrollView(), tableScroll = NSScrollView()
+    let empty = NSTextField(wrappingLabelWithString: "")
+    private(set) var rootNode: Node?
+    private var rootPath = ""
+    private(set) var changes: [String: Change] = [:]
+    private(set) var ordered: [String] = []
+    private var changedFolders: Set<String> = []
+    private var updating = false
+    private static let folderIcon = NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder")
+    private static let fileIcon = NSImage(systemSymbolName: "doc.text", accessibilityDescription: "File")
+
+    override func loadView() {
+        let v = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 600))
+        for t in [outline, table] {
+            let column = NSTableColumn(identifier: .init("main"))
+            column.resizingMask = .autoresizingMask
+            t.addTableColumn(column)
+            t.headerView = nil
+            t.style = .sourceList
+            t.rowHeight = 24
+            t.backgroundColor = .clear
+            t.target = self
+        }
+        outline.outlineTableColumn = outline.tableColumns[0]
+        outline.indentationPerLevel = 13
+        outline.autoresizesOutlineColumn = false
+        outline.dataSource = self
+        outline.delegate = self
+        outline.action = #selector(outlineClicked)
+        outline.setAccessibilityLabel("Files")
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityLabel("Changed files")
+        for (s, d) in [(outlineScroll, outline as NSView), (tableScroll, table)] {
+            s.documentView = d
+            s.drawsBackground = false
+            s.hasVerticalScroller = true
+            s.autohidesScrollers = true
+        }
+        tabs.target = self
+        tabs.action = #selector(tabChanged)
+        tabs.selectedSegment = 0
+        tabs.segmentDistribution = .fillProportionally
+        compare.addItems(withTitles: ["Since last read", "Since last commit"])
+        compare.controlSize = .small
+        compare.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        compare.target = self
+        compare.action = #selector(compareChanged)
+        compare.setAccessibilityLabel("Show changes")
+        empty.textColor = .secondaryLabelColor
+        empty.alignment = .center
+        empty.isSelectable = false
+        for s in [tabs, outlineScroll, compare, tableScroll, search, empty] as [NSView] { s.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(s) }
+        var c = [
+            tabs.topAnchor.constraint(equalTo: v.safeAreaLayoutGuide.topAnchor, constant: 8), tabs.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), tabs.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10),
+            empty.centerYAnchor.constraint(equalTo: v.centerYAnchor), empty.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 20), empty.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -20),
+        ]
+        c += [compare.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 8), compare.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 10), compare.trailingAnchor.constraint(equalTo: v.trailingAnchor, constant: -10)]
+        for s in [outlineScroll, tableScroll, search] as [NSView] {
+            c += [s.topAnchor.constraint(equalTo: s === tableScroll ? compare.bottomAnchor : tabs.bottomAnchor, constant: 8), s.leadingAnchor.constraint(equalTo: v.leadingAnchor), s.trailingAnchor.constraint(equalTo: v.trailingAnchor), s.bottomAnchor.constraint(equalTo: v.bottomAnchor)]
+        }
+        NSLayoutConstraint.activate(c)
+        view = v
+        showTab(0)
+    }
+
+    @objc private func compareChanged() { onCompare?(compare.indexOfSelectedItem == 1) }
+
+    func setCompare(sinceCommit: Bool, isRepository: Bool) {
+        compare.selectItem(at: sinceCommit ? 1 : 0)
+        empty.stringValue = !sinceCommit ? "No unread changes. Edits made while this folder is open appear here."
+            : isRepository ? "Nothing has changed since the last commit." : "This folder isn’t in a git repository, so there is no commit to compare with."
+    }
+
+    func showTab(_ i: Int) {
+        tabs.selectedSegment = i
+        tabChanged()
+    }
+
+    @objc private func tabChanged() {
+        outlineScroll.isHidden = tabs.selectedSegment != 0
+        tableScroll.isHidden = tabs.selectedSegment != 1
+        compare.isHidden = tabs.selectedSegment != 1
+        search.isHidden = tabs.selectedSegment != 2
+        empty.isHidden = tabs.selectedSegment != 1 || !ordered.isEmpty
+    }
+
+    func setRoot(_ path: String) {
+        rootPath = path
+        openFile = nil
+        let n = Node(name: (path as NSString).lastPathComponent, rel: "", isDirectory: true)
+        n.reload(root: path)
+        rootNode = n
+        updating = true
+        outline.reloadData()
+        updating = false
+        update(changes: [:], folders: [])
+        setCompare(sinceCommit: false, isRepository: true)
+    }
+
+    func update(changes new: [String: Change], folders: Set<String>) {
+        changes = new
+        ordered = new.keys.sorted { new[$0]!.date != new[$1]!.date ? new[$0]!.date > new[$1]!.date : $0 < $1 }
+        changedFolders = []
+        for path in new.keys {
+            var p = (path as NSString).deletingLastPathComponent
+            while !p.isEmpty, changedFolders.insert(p).inserted { p = (p as NSString).deletingLastPathComponent }
+        }
+        updating = true
+        for f in folders { if let n = loadedNode(f), n.children != nil, n.reload(root: rootPath) { outline.reloadItem(n === rootNode ? nil : n, reloadChildren: true) } }
+        // Reloading a folder drops its selection. Restore it, unless the file is in a folder the user closed.
+        if let openFile, let n = loadedNode(openFile), n !== rootNode {
+            let row = outline.row(forItem: n)
+            if row >= 0, outline.selectedRow != row { outline.selectRowIndexes([row], byExtendingSelection: false) }
+        }
+        let visible = outline.rows(in: outline.visibleRect)
+        if visible.length > 0 { outline.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
+                table.reloadData()
+        if let openFile, let i = ordered.firstIndex(of: openFile) { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
+        updating = false
+        tabs.setLabel(new.isEmpty ? "Changes" : "Changes (\(new.count))", forSegment: 1)
+        empty.isHidden = tabs.selectedSegment != 1 || !ordered.isEmpty
+    }
+
+    private var openFile: String?
+
+    private func loadedNode(_ rel: String) -> Node? {
+        var n = rootNode
+        for part in rel.split(separator: "/") { n = n?.children?.first { $0.name == part } }
+        return n
+    }
+
+    /// Selects the open file in both lists without opening it again.
+    func reveal(_ rel: String) {
+        guard let rootNode else { return }
+        updating = true
+        defer { updating = false }
+        var n = rootNode
+        for part in rel.split(separator: "/") {
+            if n.children == nil { n.reload(root: rootPath) }
+            if n !== rootNode { outline.expandItem(n) }
+            guard let next = n.children?.first(where: { $0.name == part }) else { outline.deselectAll(nil); n = rootNode; break }
+            n = next
+        }
+        let row = n === rootNode ? -1 : outline.row(forItem: n)
+        if row >= 0 { outline.selectRowIndexes([row], byExtendingSelection: false); outline.scrollRowToVisible(row) }
+        openFile = rel
+        if let i = ordered.firstIndex(of: rel) { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
+    }
+
+    // MARK: File tree
+
+    func outlineView(_ o: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        guard let n = item as? Node ?? rootNode else { return 0 }
+        if n.children == nil { n.reload(root: rootPath) }
+        return n.children?.count ?? 0
+    }
+    func outlineView(_ o: NSOutlineView, child i: Int, ofItem item: Any?) -> Any { (item as? Node ?? rootNode!).children![i] }
+    func outlineView(_ o: NSOutlineView, isItemExpandable item: Any) -> Bool { (item as! Node).isDirectory }
+
+    func outlineViewItemWillExpand(_ n: Notification) {
+        // Folders we don't watch (node_modules) may be stale by the time they are opened again.
+        (n.userInfo?["NSObject"] as? Node)?.reload(root: rootPath)
+    }
+
+    func outlineView(_ o: NSOutlineView, viewFor column: NSTableColumn?, item: Any) -> NSView? {
+        let n = item as! Node
+        let c = cell(o)
+        c.imageView?.image = n.isDirectory ? Self.folderIcon : Self.fileIcon
+        c.textField?.stringValue = n.name
+        c.toolTip = n.rel
+        if let change = changes[n.rel] { style(c, change.kind) }
+        else if n.isDirectory, changedFolders.contains(n.rel) {
+            c.textField?.textColor = Theme.modified
+            c.badge.stringValue = "•"
+            c.badge.textColor = Theme.modified
+            c.badge.setAccessibilityLabel("Contains changes")
+        } else {
+            c.textField?.textColor = Workspace.skippedDirectories.contains(n.name) && n.isDirectory ? .secondaryLabelColor : .labelColor
+            c.badge.stringValue = ""
+            c.badge.setAccessibilityLabel(nil)
+        }
+        return c
+    }
+
+    func outlineViewSelectionDidChange(_ n: Notification) {
+        guard !updating, let node = outline.item(atRow: outline.selectedRow) as? Node, !node.isDirectory else { return }
+        onOpen?(node.rel)
+    }
+
+    @objc private func outlineClicked() {
+        guard let node = outline.item(atRow: outline.clickedRow) as? Node, node.isDirectory else { return }
+        if outline.isItemExpanded(node) { outline.animator().collapseItem(node) } else { outline.animator().expandItem(node) }
+    }
+
+    // MARK: Changes
+
+    func numberOfRows(in t: NSTableView) -> Int { ordered.count }
+
+    func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        let rel = ordered[row]
+        let c = cell(t)
+        c.imageView?.image = Self.fileIcon
+        let folder = (rel as NSString).deletingLastPathComponent
+        c.textField?.stringValue = (rel as NSString).lastPathComponent + (folder.isEmpty ? "" : "  \(folder)")
+        c.toolTip = rel
+        if let change = changes[rel] { style(c, change.kind) }
+        return c
+    }
+
+    func tableViewSelectionDidChange(_ n: Notification) {
+        guard !updating, ordered.indices.contains(table.selectedRow) else { return }
+        openFile = ordered[table.selectedRow]
+        onOpen?(ordered[table.selectedRow])
+    }
+
+    private func cell(_ t: NSTableView) -> RowCell {
+        let id = NSUserInterfaceItemIdentifier("row")
+        return t.makeView(withIdentifier: id, owner: nil) as? RowCell ?? RowCell(id: id)
+    }
+
+    private func style(_ c: RowCell, _ kind: Change.Kind) {
+        c.textField?.textColor = Theme.color(kind)
+        c.badge.stringValue = Theme.badge(kind)
+        c.badge.textColor = Theme.color(kind)
+        c.badge.setAccessibilityLabel(Theme.label(kind))
+    }
+}

@@ -1,0 +1,213 @@
+import Foundation
+import ReaderCore
+
+var failures = 0
+func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
+
+func kinds(_ code: String, _ file: String) -> [String] {
+    let t = SourceText(code)
+    return Highlighter.tokens(t, Language.forFile(file)!).map {
+        "\($0.kind):" + String(decoding: t.units[Int($0.start)..<Int($0.start + $0.length)], as: UTF16.self)
+    }
+}
+
+// Text
+check(SourceText("a\r\nb\rc\n").lineCount == 3, "mixed line endings")
+check(SourceText("").lineCount == 1, "empty file")
+check(SourceText(data: Data([1, 0, 2])) == nil, "binary detected")
+
+// Highlighting
+check(kinds("const x = 'hi' // yo", "a.ts") == ["keyword:const", "string:'hi'", "comment:// yo"], "typescript")
+check(kinds("/* a\nb */ let", "a.ts") == ["comment:/* a", "comment:b */", "keyword:let"], "multi-line comment split per line")
+check(kinds("fn f<'a>(c: 'x')", "a.rs") == ["keyword:fn", "string:'x'"], "rust lifetime is not a string")
+check(kinds("a: don't # note", "a.yml") == ["comment:# note"], "yaml apostrophe")
+check(kinds("s = 'abc\\", "a.py").last == "string:'abc\\", "unterminated string at end of file")
+check(kinds("<a href=\"x\">", "a.html") == ["tag:a", "type:href", "string:\"x\""], "html")
+_ = kinds("\"\\", "a.json"); _ = kinds("'", "a.rs"); _ = kinds("`", "a.md"); _ = kinds("<", "a.html")
+
+// Diff: replaying the rows must rebuild both versions
+func valid(_ a: [String], _ b: [String]) -> Bool {
+    let o = SourceText(a.map { $0 + "\n" }.joined()), n = SourceText(b.map { $0 + "\n" }.joined())
+    var i = 0, j = 0
+    for r in LineDiff.rows(old: o, new: n) {
+        switch r.kind {
+        case .same: if i >= a.count || j >= b.count || a[i] != b[j] || Int(r.line) != j { return false }; i += 1; j += 1
+        case .removed: if Int(r.line) != i { return false }; i += 1
+        case .added: if Int(r.line) != j { return false }; j += 1
+        }
+    }
+    return i == a.count && j == b.count
+}
+check(LineDiff.rows(old: SourceText("a\nb\nc\n"), new: SourceText("a\nx\nc\n")).map(\.kind) == [.same, .removed, .added, .same], "simple diff")
+var random = SystemRandomNumberGenerator()
+var allValid = true
+for _ in 0..<3000 {
+    let a = (0..<Int.random(in: 0...12, using: &random)).map { _ in String(Int.random(in: 0...4, using: &random)) }
+    let b = (0..<Int.random(in: 0...12, using: &random)).map { _ in String(Int.random(in: 0...4, using: &random)) }
+    if !valid(a, b) { allValid = false; print(a, b); break }
+}
+check(allValid, "3000 random diffs replay correctly")
+check(valid((0..<5000).map { "a\($0)" }, (0..<5000).map { "b\($0)" }), "huge rewrite")
+
+// Search
+let index = FuzzyIndex(["src/app/main.ts", "docs/domain.md", "src/mainframe/x.ts"])
+check(index.search("main").first == "src/app/main.ts", "file name beats folder name")
+check(index.search("zzz").isEmpty, "no match")
+
+// Search across files
+let sdir = NSTemporaryDirectory() + "codelurk-search-\(getpid())"
+try! FileManager.default.createDirectory(atPath: sdir, withIntermediateDirectories: true)
+func find(_ query: String, _ files: [String: Data]) -> [SearchMatch] {
+    for (n, d) in files { FileManager.default.createFile(atPath: sdir + "/" + n, contents: d) }
+    var result: [SearchMatch]?
+    FileSearch().start(root: sdir, files: files.keys.sorted(), query: query) { m, done in if done { result = m } }
+    let end = Date().addingTimeInterval(10)
+    while result == nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+    return result ?? []
+}
+func marked(_ m: SearchMatch) -> String { (m.preview as NSString).substring(with: m.highlight) }
+let basic = find("todo", ["a.ts": Data("x\n\t// TODO one todo\n\ntodo".utf8), "b.ts": Data("none\n".utf8)])
+check(basic.map(\.line) == [1, 3] && marked(basic[0]) == "TODO" && basic[0].preview == "// TODO one todo", "ignores case, one result per line")
+check(find("Todo", ["a.ts": Data("todo\nTodo\n".utf8)]).map(\.line) == [1], "capital letter matches case")
+check(find("c", ["a.ts": Data("a\r\nb\rc\n".utf8)]).map(\.line) == [2], "line numbers match the viewer for mixed line endings")
+let nepali = find("नेपाल", ["a.ts": Data(("👩‍👩‍👧" + String(repeating: "क", count: 90) + " नेपाल " + String(repeating: "日", count: 200)).utf8)])
+check(nepali.count == 1 && marked(nepali[0]) == "नेपाल" && !nepali[0].preview.contains("\u{FFFD}"), "long line with other scripts is cut cleanly")
+check(find("ab", ["a.ts": Data([97, 98, 0, 1]), "b.ts": Data(), "c.ts": Data([97])]).isEmpty, "binary and tiny files skipped")
+check(find("a+b(", ["a.ts": Data("a+b(\naab\n".utf8)]).count == 1, "symbols are plain text")
+check(find("x", ["a.ts": Data(String(repeating: "x\n", count: 9000).utf8)]).count == FileSearch.maxMatches, "result limit")
+var searchOK = true
+for _ in 0..<150 {
+    let text = String((0..<Int.random(in: 0...60)).map { _ in "aAb\n\r".randomElement()! }), q = String((0..<Int.random(in: 1...3)).map { _ in "ab".randomElement()! })
+    let t = SourceText(text)
+    let expected = (0..<t.lineCount).filter { String(decoding: t.units[t.lineRange($0)], as: UTF16.self).lowercased().contains(q) }.map(Int32.init)
+    if find(q, ["r.ts": Data(text.utf8)]).map(\.line) != expected { searchOK = false; print(text.debugDescription, q); break }
+}
+check(searchOK, "150 random searches agree with the viewer")
+// Symbols and definitions
+func symbols(_ code: String, _ file: String) -> [String] { Symbol.list(SourceText(code), Language.forFile(file)!).map { "\($0.kind) \($0.name) \($0.line + 1)" } }
+func same(_ got: [String], _ want: [String], _ name: String) { check(got == want, name); if got != want { print("   got", got) } }
+same(symbols("import type Foo from 'x'\nexport const add = (a) => a\nexport class Box {\n  get size() { return 1 }\n  open(a: string): void {\n    if (a) { run(a) }\n    const local = 1\n    const cb = () => 2\n  }\n}\n// class Nope\nconst s = 'function no() {}'\nexport const enum E {}\ninterface P { type: string }\n", "a.ts"),
+     ["function add 2", "class Box 3", "function size 4", "function open 5", "function cb 8", "constant s 12", "enum E 13", "interface P 14"], "typescript symbols")
+same(symbols("class A:\n    def run(self):\n        x = 1\nasync def go(): pass\n", "a.py"), ["class A 1", "function run 2", "function go 4"], "python symbols")
+same(symbols("func (r *Repo) Save(x int) error {\n}\ntype Repo struct {}\nfunc main() {}\n", "a.go"), ["function Save 1", "type Repo 3", "function main 4"], "go symbols")
+same(symbols("pub const fn a() {}\npub struct S;\nmod m {}\n", "a.rs"), ["function a 1", "struct S 2", "module m 3"], "rust symbols")
+same(symbols("final class V {\n    class func make() {}\n    func open() { let x = 1 }\n}\nextension V {}\n", "a.swift"), ["class V 1", "function make 2", "function open 3", "extension V 5"], "swift symbols")
+same(symbols("static int add(int a,\n  int b) {\n  return sum(a) + 1;\n}\nint decl(int a);\nvoid A::go() const {\n  while (x) { }\n}\n", "a.cpp"), ["function add 1", "function go 6"], "c++ symbols")
+same(symbols("create table if not exists public.users (type text);\nalter table x add y int;\nCREATE VIEW v AS select 1;\n", "a.sql"), ["table public.users 1", "view v 3"], "sql symbols")
+same(symbols("# One\n```\n# no\n```\n## Two\n", "a.md"), ["heading One 1", "heading Two 5"], "markdown headings")
+for (f, c) in [("a.ts", "class"), ("a.ts", "function *"), ("a.go", "func ("), ("a.sql", "create table"), ("a.c", "f("), ("a.c", "f()"), ("a.md", "#"), ("a.ts", "const x")] { _ = symbols(c, f) }
+func define(_ name: String, _ files: [String: String]) -> [SearchMatch] {
+    for (n, t) in files { FileManager.default.createFile(atPath: sdir + "/" + n, contents: Data(t.utf8)) }
+    var r: [SearchMatch]?
+    FileSearch().definitions(root: sdir, files: files.keys.sorted(), name: name) { m, done in if done { r = m } }
+    let end = Date().addingTimeInterval(10)
+    while r == nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+    return r ?? []
+}
+let defs = define("load", ["a.ts": "load()\n// function load\n", "b.ts": "\nexport function load() {}\nfunction loader() {}\n", "c.txt": "function load"])
+check(defs.map(\.path) == ["b.ts"] && defs[0].line == 1 && marked(defs[0]) == "load", "definition found, calls and comments skipped")
+var words: [SearchMatch]?
+FileManager.default.createFile(atPath: sdir + "/w.ts", contents: Data("width id\nwidth\nId\n_id id2\nid".utf8))
+FileSearch().start(root: sdir, files: ["w.ts"], query: "id", wholeWord: true) { m, done in if done { words = m } }
+while words == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+check(words!.map(\.line) == [0, 4], "whole words only")
+
+// Notes for an agent
+let note = AgentNote(path: "src/a b.ts", first: 3, last: 4, code: "x\n```", comment: " fix this \n", removed: false)
+check(note.text == "src/a b.ts:3-4\n````\nx\n```\n````\nfix this", "note text")
+check(AgentNote.text([note, note]).hasPrefix("Please address these 2 review comments:\n\n1. src/a b.ts:3-4") , "several notes")
+check(!AgentNote(path: "a", first: 1, last: 90, code: String(repeating: "x\n", count: 89), comment: "c", removed: false).text.contains("```"), "long selection sends only the place")
+
+// Git, in a throwaway repository
+let gdir = NSTemporaryDirectory() + "codelurk-git-\(getpid())"
+try! FileManager.default.createDirectory(atPath: gdir + "/app/sub", withIntermediateDirectories: true)
+func git(_ a: String...) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["-C", gdir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.run(); p.waitUntilExit() }
+func gwrite(_ p: String, _ s: String) { try! s.write(toFile: gdir + "/" + p, atomically: true, encoding: .utf8) }
+check(Git.changes(root: gdir) == nil, "folder without git")
+git("init", "-q")
+gwrite("app/नाम one.txt", "1\n"); gwrite("app/gone.txt", "g\n"); gwrite("top.txt", "t\n"); gwrite("app/new-before.txt", "n\n")
+check(Git.changes(root: gdir)?.count == 4, "repository without commits")
+git("add", "."); git("commit", "-q", "-m", "x")
+check(Git.changes(root: gdir)?.isEmpty == true, "clean repository")
+gwrite("app/नाम one.txt", "2\n"); gwrite("app/sub/new.txt", "n\n"); gwrite("top.txt", "t2\n"); unlink(gdir + "/app/gone.txt")
+git("config", "core.fsmonitor", "touch \(gdir)/hacked; false")
+let gc = Git.changes(root: gdir + "/app")!
+check(gc.mapValues(\.kind) == ["नाम one.txt": .modified, "sub/new.txt": .added, "gone.txt": .deleted], "changes since last commit, inside a subfolder")
+check(Git.committed(root: gdir + "/app", path: "नाम one.txt") == Data("1\n".utf8) && Git.committed(root: gdir, path: "app/sub/new.txt") == nil, "committed version")
+check(!FileManager.default.fileExists(atPath: gdir + "/hacked"), "repository settings cannot run programs")
+try? FileManager.default.removeItem(atPath: gdir)
+
+var lateUpdate = false
+let cancelledSearch = FileSearch()
+cancelledSearch.start(root: sdir, files: ["a.ts"], query: "x") { _, _ in lateUpdate = true }
+cancelledSearch.cancel()
+RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+check(!lateUpdate, "cancelled search stays silent")
+try? FileManager.default.removeItem(atPath: sdir)
+
+// Workspace, against real files and real file events
+let dir = NSTemporaryDirectory() + "codelurk-checks-\(getpid())"
+let fm = FileManager.default
+try! fm.createDirectory(atPath: dir + "/sub", withIntermediateDirectories: true)
+try! fm.createDirectory(atPath: dir + "/node_modules", withIntermediateDirectories: true)
+func write(_ p: String, _ s: String) { try! s.write(toFile: dir + "/" + p, atomically: true, encoding: .utf8) }
+write("a.txt", "one\n"); write("b.txt", "b\n"); write("sub/c.txt", "c\n"); write(".env", "SECRET=1\n")
+for d in ["pkg/clean/in", "pkg/secret", "cache/x", "apps/web/tmp/y", "apps/tmp", "readonly"] { try! fm.createDirectory(atPath: dir + "/" + d, withIntermediateDirectories: true) }
+write(".gitignore", "# note\ncache/\n/apps/web/tmp\n*.log\nkeepme\n!keepme/a\n")
+write("pkg/clean/in/a.txt", "a\n"); write("pkg/secret/.env.local", "S=1\n"); write("pkg/secret/server.key", "k\n"); write("pkg/secret/ok.txt", "ok\n")
+write("cache/x/c.txt", "c\n"); write("apps/web/tmp/y/t.txt", "t\n"); write("apps/tmp/kept.txt", "k\n"); write("readonly/r.txt", "r\n")
+chmod(dir + "/readonly", 0o555)
+let sessions = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/sessions").path
+func copies() -> [String] {
+    guard let s = try? fm.contentsOfDirectory(atPath: sessions).first(where: { $0.hasPrefix("\(getpid())-") }) else { return [] }
+    return (try? fm.subpathsOfDirectory(atPath: sessions + "/" + s + "/files")) ?? []
+}
+var latest: [String: Change] = [:]
+let ws = Workspace(root: dir)
+ws.onChange = { c, _ in latest = c }
+func wait(_ name: String, _ cond: () -> Bool) {
+    let end = Date().addingTimeInterval(5)
+    while !cond(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    check(cond(), name)
+}
+var ready = false
+ws.start { ready = true }
+wait("snapshot taken") { ready }
+RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+check(latest.isEmpty, "nothing changed at start")
+let kept = copies()
+check(["a.txt", "pkg/clean/in/a.txt", "pkg/secret/ok.txt", "apps/tmp/kept.txt", "readonly/r.txt"].allSatisfy(kept.contains), "old versions kept")
+check(!kept.contains { $0.contains(".env") || $0.hasSuffix(".key") }, "no secret file is ever on disk in the copies")
+check(!kept.contains { $0.hasPrefix("cache/") || $0.hasPrefix("apps/web/tmp/") }, "folders in .gitignore are left out")
+write("cache/x/c.txt", "c2\n"); write("pkg/clean/in/a.txt", "a2\n")
+wait("edit in a folder cloned whole") { latest["pkg/clean/in/a.txt"]?.kind == .modified }
+check(latest["cache/x/c.txt"] == nil, "ignored folder stays quiet")
+write("pkg/clean/in/a.txt", "a\n"); wait("and undone") { latest["pkg/clean/in/a.txt"] == nil }
+write("a.txt", "two\n"); wait("edit detected") { latest["a.txt"]?.kind == .modified }
+var base = ""
+ws.baseline("a.txt") { if case .content(let d) = $0 { let s = String(decoding: d, as: UTF8.self); DispatchQueue.main.async { base = s } } }
+wait("old version kept") { base == "one\n" }
+write("new.txt", "n\n"); wait("new file detected") { latest["new.txt"]?.kind == .added }
+write("node_modules/x.js", "x"); write(".env", "SECRET=2\n")
+wait("secret file change noticed") { latest[".env"]?.kind == .modified }
+check(latest["node_modules/x.js"] == nil, "node_modules ignored")
+var secret = false
+ws.baseline(".env") { if case .unavailable = $0 { DispatchQueue.main.async { secret = true } } }
+wait("secret file never copied") { secret }
+try! fm.removeItem(atPath: dir + "/b.txt"); wait("delete detected") { latest["b.txt"]?.kind == .deleted }
+try! fm.moveItem(atPath: dir + "/sub", toPath: dir + "/moved")
+wait("folder rename detected") { latest["sub/c.txt"]?.kind == .deleted && latest["moved/c.txt"]?.kind == .added }
+write("a.txt", "one\n"); wait("undone edit clears itself") { latest["a.txt"] == nil }
+write("a.txt", "three\n"); wait("edited again") { latest["a.txt"] != nil }
+ws.markRead("a.txt", shown: Data("two\n".utf8))
+RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+check(latest["a.txt"]?.kind == .modified, "edit made while reading stays unread")
+ws.markRead("a.txt", shown: Data("three\n".utf8)); wait("mark read") { latest["a.txt"] == nil }
+ws.markAllRead(); wait("mark all read") { latest.isEmpty }
+ws.stop(wait: true)
+wait("copies deleted, including from read-only folders") { !((try? fm.contentsOfDirectory(atPath: sessions)) ?? []).contains { $0.hasPrefix("\(getpid())-") } }
+chmod(dir + "/readonly", 0o755)
+try? fm.removeItem(atPath: dir)
+
+print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
+exit(failures == 0 ? 0 : 1)
