@@ -38,7 +38,8 @@ public final class FileSearch {
                 if memmem(text, count, needle, needle.count) != nil { data = Data(bytes: text, count: count) }
             }
             guard let data, let source = SourceText(data: data), source.units.count <= 1_500_000, let language = Language.forFile(file, text: source) else { return [] }
-            return Symbol.list(source, language).filter { $0.name == name && $0.isDefinition }.map { s in
+            // Tables and resources can have the name of what they belong to in front: "public.users".
+            return Symbol.list(source, language).filter { $0.isDefinition && ($0.name == name || $0.name.hasSuffix("." + name)) }.map { s in
                 let line = String(decoding: source.units[source.lineRange(Int(s.line))].prefix(200), as: UTF16.self).trimmingCharacters(in: .whitespaces)
                 return SearchMatch(path: path, line: s.line, preview: line, highlight: (line as NSString).range(of: name))
             }

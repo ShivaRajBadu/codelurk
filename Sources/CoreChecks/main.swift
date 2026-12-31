@@ -4,6 +4,7 @@ import ReaderCore
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
+if CommandLine.arguments.contains("--languages") { checkLanguages(); exit(failures == 0 ? 0 : 1) }
 if CommandLine.arguments.contains("--git") { checkGit(); exit(failures == 0 ? 0 : 1) }
 
 func kinds(_ code: String, _ file: String) -> [String] {
@@ -21,10 +22,10 @@ check(SourceText(data: Data([1, 0, 2])) == nil, "binary detected")
 // Highlighting
 check(kinds("const x = 'hi' // yo", "a.ts") == ["keyword:const", "string:'hi'", "comment:// yo"], "typescript")
 check(kinds("/* a\nb */ let", "a.ts") == ["comment:/* a", "comment:b */", "keyword:let"], "multi-line comment split per line")
-check(kinds("fn f<'a>(c: 'x')", "a.rs") == ["keyword:fn", "string:'x'"], "rust lifetime is not a string")
-check(kinds("a: don't # note", "a.yml") == ["comment:# note"], "yaml apostrophe")
+check(kinds("fn f<'a>(c: 'x')", "a.rs") == ["keyword:fn", "definition:f", "variable:'a", "string:'x'"], "rust lifetime is not a string")
+check(kinds("a: don't # note", "a.yml") == ["property:a", "comment:# note"], "yaml apostrophe")
 check(kinds("s = 'abc\\", "a.py").last == "string:'abc\\", "unterminated string at end of file")
-check(kinds("<a href=\"x\">", "a.html") == ["tag:a", "type:href", "string:\"x\""], "html")
+check(kinds("<a href=\"x\">", "a.html") == ["tag:a", "property:href", "string:\"x\""], "html")
 _ = kinds("\"\\", "a.json"); _ = kinds("'", "a.rs"); _ = kinds("`", "a.md"); _ = kinds("<", "a.html")
 
 // Diff: replaying the rows must rebuild both versions
@@ -377,6 +378,7 @@ check(latest == quiet, "closed file is no longer watched")
 alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
 checkWatching()
+checkLanguages()
 
 print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

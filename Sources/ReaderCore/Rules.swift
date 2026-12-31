@@ -43,7 +43,7 @@ final class Rules {
             let isLetter = (c | 32) - 97 >= 0 && (c | 32) - 97 < 26 || c == 95, isDigit = c >= 48 && c < 58
             kinds[c] = c == 10 ? Self.newline : c <= 32 || c == 127 ? Self.space : isLetter ? Self.name | Self.inName : isDigit ? Self.digit | Self.inName : [40, 91, 123].contains(c) ? Self.open : [41, 93, 125].contains(c) ? Self.close : Self.other
         }
-        if l.marks["$"] == nil { kinds[36] = Self.name | Self.inName }
+        if l.marks["$"] == nil, !l.traits.contains(.dollarQuotes) { kinds[36] = Self.name | Self.inName }
         for c in l.nameSigns.utf16 { kinds[Int(c)] |= Self.inName }
 
         for comment in l.comments {

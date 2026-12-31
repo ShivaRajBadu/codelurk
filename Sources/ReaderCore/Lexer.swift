@@ -90,7 +90,9 @@ struct Lexer {
 
     /// Reads a part in another language, up to `end` or the sign that stops it.
     mutating func read(_ other: Language, to end: Int, stop: String = "", wantsNames: Bool = true) {
-        let old = self
+        // Emptied, so that everything found so far isn't copied for each small part of a page.
+        var old = self
+        (old.out, old.names, old.continued, old.remarks) = ([], [], [], [])
         self.end = min(end, old.end)
         (language, r, traits) = (other, other.rules, other.traits)
         self.stop = Array(stop.utf16)
@@ -101,7 +103,7 @@ struct Lexer {
         other.read(&self)
         let done = self
         self = old
-        (i, out, names, lineStart, continued, patience) = (done.i, done.out, done.names, done.lineStart, done.continued, done.patience)
+        (i, out, names, lineStart, continued, remarks, patience) = (done.i, done.out, done.names, done.lineStart, done.continued, done.remarks, done.patience)
         isStopped = false
     }
 
@@ -717,9 +719,15 @@ struct Lexer {
         case 36 where traits.contains(.dollarQuotes):
             let e = nameEnd(a + 1)
             guard at(e) == 36, a == 0 || !isName(s[a - 1]) else { return false }
-            let close = (a...e).map { s[$0] }
-            i = find(close, from: e + 1)
-            markLines(a, i, .string)
+            let close = (a...e).map { s[$0] }, stop = find(close, from: e + 1)
+            if wantsNames, matches(close, stop - close.count), stop - close.count > e, isWord("as", keywordStart) || isWord("do", keywordStart), skipBlank(keywordEnd) == a {
+                // The body of a function is a text to SQL, but code to people.
+                mark(a, e + 1, .attribute)
+                i = e + 1
+                read(language, to: stop - close.count, wantsNames: false)
+                mark(stop - close.count, stop, .attribute)
+            } else { markLines(a, stop, .string) }
+            i = stop
             value = true
             return true
         case 37, 126:
@@ -805,7 +813,7 @@ struct Lexer {
             let c = s[k]
             if c == c1 || c == c2 {
                 var entered = false
-                for p in q.inner where matches(p.open, k) {
+                for p in q.inner where hashes > 0 || matches(p.open, k) {
                     if p.close == 0 { // "$name"
                         guard let e = nameInText(k) else { continue }
                         markLines(from, k, .string)
