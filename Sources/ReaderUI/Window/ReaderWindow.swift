@@ -10,11 +10,7 @@ private final class BackgroundView: NSView {
 final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDelegate {
     let sidebar = Sidebar()
     let code = CodeView()
-    private(set) lazy var quickOpen = {
-        let q = QuickOpen { [weak self] in self?.open($0) }
-        q.onLine = { [weak self] line in if let self, let current = self.current { self.open(current, position: .match(line: line, text: "")) } }
-        return q
-    }()
+    private(set) lazy var quickOpen = QuickOpen()
     var onClose: ((ReaderWindow) -> Void)?
     private(set) var workspace: Workspace?
 

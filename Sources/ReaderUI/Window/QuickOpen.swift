@@ -1,31 +1,52 @@
 import AppKit
 import ReaderCore
 
+/// What the quick-open box offers: files, symbols, commits, commands, or a value to type.
+struct QuickList {
+    struct Row {
+        var title: String
+        /// Quieter text after the title.
+        var detail = ""
+        var tip: String?
+    }
+    /// Shown while the box is empty. Says what can be found here.
+    var placeholder: String
+    /// What typing looks through, one name for each choice.
+    var names: [String] = []
+    /// How many matches to show.
+    var limit = 50
+    var truncation = NSLineBreakMode.byTruncatingTail
+    /// How a choice looks. The second value is true once something was typed, when the list is in order of best match.
+    var row: (_ index: Int, _ isFiltered: Bool) -> Row = { _, _ in Row(title: "") }
+    var open: (_ index: Int) -> Void = { _ in }
+    /// For a value that is typed and not chosen, such as a line number. Returns false if it makes no sense.
+    var typed: ((String) -> Bool)?
+}
+
 private final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { close() }
 }
 
+/// A box for finding something by typing a few of its letters.
 final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
     let field = NSTextField()
     let table = NSTableView()
-    private(set) var results: [String] = []
-    private var index = FuzzyIndex([])
     private let panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 380), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
-    private let onOpen: (String) -> Void
-    var onLine: ((Int32) -> Void)?
-    private(set) var mode = Mode.files
-    private var symbolRows: [Symbol] = []
+    private var list = QuickList(placeholder: "")
+    private var index = FuzzyIndex([])
+    /// The choices on screen, as positions in the list.
+    private var shown: [Int] = []
+    private var visit = 0
     var isVisible: Bool { panel.isVisible }
+    var results: [String] { shown.map { list.names[$0] } }
 
-    init(onOpen: @escaping (String) -> Void) {
-        self.onOpen = onOpen
+    override init() {
         super.init()
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isReleasedWhenClosed = false
         panel.delegate = self
-        field.placeholderString = "Find a file by name"
         field.font = .systemFont(ofSize: 18)
         field.isBezeled = false
         field.drawsBackground = false
@@ -50,43 +71,42 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
         ])
     }
 
-    func show(over window: NSWindow, mode: Mode = .files) {
+    /// Opens the box. A list that takes time to make can follow later, through `update` with the number this returns.
+    @discardableResult
+    func show(_ list: QuickList, over window: NSWindow) -> Int {
+        visit += 1
         field.stringValue = ""
-        self.mode = mode
-        switch mode {
-        case .files: setFiles([])
-        case .symbols(let s):
-            field.placeholderString = s.isEmpty ? "No symbols found in this file" : "Go to a symbol in this file"
-            index = FuzzyIndex(s.map(\.name))
-            search()
-        case .line:
-            field.placeholderString = "Go to line number"
-            index = FuzzyIndex([])
-            search()
-        }
+        fill(list)
         let f = window.frame
         panel.setFrameOrigin(NSPoint(x: f.midX - 300, y: f.maxY - 480))
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
+        return visit
     }
+    /// Ignored if the box was closed or shows something else by now.
+    func update(_ visit: Int, _ list: QuickList) { if visit == self.visit, isVisible { fill(list) } }
 
-    func setFiles(_ files: [String], partial: Bool = false) {
-        guard case .files = mode else { return } // The list arrived after the box moved on.
-        field.placeholderString = partial ? "Find a file by name (first \(Workspace.maxFiles.formatted()) files)" : "Find a file by name"
-        index = FuzzyIndex(files)
+    private func fill(_ list: QuickList) {
+        self.list = list
+        field.placeholderString = list.placeholder
+        index = FuzzyIndex(list.names)
         search()
     }
+
     func close() { panel.close() }
     func windowDidResignKey(_ n: Notification) { panel.close() }
-    func windowWillClose(_ n: Notification) { index = FuzzyIndex([]); results = []; symbolRows = []; mode = .files; table.reloadData() }
+    func windowWillClose(_ n: Notification) {
+        visit += 1
+        list = QuickList(placeholder: "")
+        index = FuzzyIndex([])
+        shown = []
+        table.reloadData()
+    }
 
     func search() {
-        if case .symbols(let all) = mode {
-            symbolRows = index.indices(field.stringValue, limit: 2000).map { all[$0] }
-            results = symbolRows.map(\.name)
-        } else { results = index.search(field.stringValue) }
+        shown = index.indices(field.stringValue, limit: list.limit)
         table.reloadData()
-        if !results.isEmpty { table.selectRowIndexes([0], byExtendingSelection: false); table.scrollRowToVisible(0) }
+        if !shown.isEmpty { table.selectRowIndexes([0], byExtendingSelection: false); table.scrollRowToVisible(0) }
     }
 
     func controlTextDidChange(_ n: Notification) { search() }
@@ -103,49 +123,30 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     }
 
     private func move(_ by: Int) {
-        guard !results.isEmpty else { return }
-        let i = min(max(table.selectedRow + by, 0), results.count - 1)
+        guard !shown.isEmpty else { return }
+        let i = min(max(table.selectedRow + by, 0), shown.count - 1)
         table.selectRowIndexes([i], byExtendingSelection: false)
         table.scrollRowToVisible(i)
     }
 
     @objc func openSelected() {
-        if case .line = mode {
-            guard let n = Int32(field.stringValue.trimmingCharacters(in: .whitespaces)), n > 0 else { NSSound.beep(); return }
-            panel.close()
-            onLine?(n - 1)
+        if let typed = list.typed {
+            if typed(field.stringValue.trimmingCharacters(in: .whitespaces)) { panel.close() } else { NSSound.beep() }
             return
         }
-        guard results.indices.contains(table.selectedRow) else { return }
-        let path = results[table.selectedRow]
-        if case .symbols = mode {
-            let line = symbolRows[table.selectedRow].line
-            panel.close()
-            onLine?(line)
-            return
-        }
+        guard shown.indices.contains(table.selectedRow) else { return }
+        let choice = shown[table.selectedRow], open = list.open
         panel.close()
-        onOpen(path)
+        open(choice)
     }
 
-    func numberOfRows(in t: NSTableView) -> Int { results.count }
+    func numberOfRows(in t: NSTableView) -> Int { shown.count }
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let cell = LabelCell.reuse(in: t)
-        if case .symbols = mode {
-            let sym = symbolRows[row]
-            // Indent by nesting while browsing; a filtered list is in match order, where it means nothing.
-            let pad = field.stringValue.isEmpty ? String(repeating: " ", count: min(sym.indent, 12)) : ""
-            let s = NSMutableAttributedString(string: pad + sym.name, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
-            s.append(NSAttributedString(string: "   \(sym.kind)  \(sym.line + 1)", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor]))
-            cell.textField?.setSingleLine(s, truncating: .byTruncatingTail)
-            cell.toolTip = nil
-            return cell
-        }
-        let path = results[row] as NSString, folder = path.deletingLastPathComponent
-        let s = NSMutableAttributedString(string: path.lastPathComponent, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
-        if !folder.isEmpty { s.append(NSAttributedString(string: "   " + folder, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
-        cell.textField?.setSingleLine(s, truncating: .byTruncatingMiddle)
-        cell.toolTip = path as String
+        let cell = LabelCell.reuse(in: t), r = list.row(shown[row], !field.stringValue.isEmpty)
+        let s = NSMutableAttributedString(string: r.title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
+        if !r.detail.isEmpty { s.append(NSAttributedString(string: "   " + r.detail, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
+        cell.textField?.setSingleLine(s, truncating: list.truncation)
+        cell.toolTip = r.tip
         return cell
     }
 }

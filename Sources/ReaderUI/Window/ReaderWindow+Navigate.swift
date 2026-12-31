@@ -14,9 +14,22 @@ extension ReaderWindow {
     @objc func showSymbols() {
         guard let window, current != nil, case .content(let data) = code.document.marking, let text = SourceText(data: data),
               let language = Language.forFile(((current ?? "") as NSString).lastPathComponent) else { notify("No symbols to show for this file"); return }
-        quickOpen.show(over: window, mode: .symbols(text.units.count > Document.maxHighlightUnits ? [] : Symbol.list(text, language)))
+        let all = text.units.count > Document.maxHighlightUnits ? [] : Symbol.list(text, language)
+        quickOpen.show(QuickList(placeholder: all.isEmpty ? "No symbols found in this file" : "Go to a symbol in this file", names: all.map(\.name), limit: 2000, row: { i, isFiltered in
+            // Indent by nesting while browsing; a filtered list is in match order, where it means nothing.
+            .init(title: (isFiltered ? "" : String(repeating: " ", count: min(all[i].indent, 12))) + all[i].name, detail: "\(all[i].kind)  \(all[i].line + 1)")
+        }, open: { [weak self] in self?.goTo(line: all[$0].line) }), over: window)
     }
-    @objc func showGoToLine() { if let window, !code.textView.rows.isEmpty { quickOpen.show(over: window, mode: .line) } }
+    @objc func showGoToLine() {
+        guard let window, !code.textView.rows.isEmpty else { return }
+        quickOpen.show(QuickList(placeholder: "Go to line number", typed: { [weak self] in
+            guard let n = Int32($0), n > 0 else { return false }
+            self?.goTo(line: n - 1)
+            return true
+        }), over: window)
+    }
+    /// Shows a line of the file that is open. The first line is 0.
+    func goTo(line: Int32) { if let current { open(current, position: .match(line: line, text: "")) } }
 
     var nameAtCursor: String? { code.textView.name(at: code.textView.selectedRange().location) }
     @objc func goToDefinitionAtCursor() { if let n = nameAtCursor { goToDefinition(of: n) } else { notify("Click a name first") } }
@@ -49,8 +62,12 @@ extension ReaderWindow {
 
     @objc func showQuickOpen() {
         guard let workspace, let window else { return }
-        quickOpen.show(over: window)
-        workspace.files { [weak self] files, partial in if self?.quickOpen.isVisible == true { self?.quickOpen.setFiles(files, partial: partial) } }
+        let visit = quickOpen.show(QuickList(placeholder: "Find a file by name"), over: window)
+        workspace.files { [weak self] files, partial in
+            self?.quickOpen.update(visit, QuickList(placeholder: "Find a file by name" + (partial ? " (first \(Workspace.maxFiles.formatted()) files)" : ""), names: files, truncation: .byTruncatingMiddle,
+                                                    row: { i, _ in .init(title: files[i].lastComponent, detail: (files[i] as NSString).deletingLastPathComponent, tip: files[i]) },
+                                                    open: { self?.open(files[$0]) }))
+        }
     }
     @objc func showSearch() {
         guard workspace != nil else { return }
