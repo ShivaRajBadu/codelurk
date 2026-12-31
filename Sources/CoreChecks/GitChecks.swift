@@ -43,6 +43,7 @@ func checkGit() {
     // The person's own settings would make these differ from Mac to Mac.
     setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1)
     checkRandomComparisons()
+    if CommandLine.arguments.contains("--random") { return } // Only these, to repeat them often.
     checkComparisons()
     checkSpecialFiles()
     checkOddRepositories()
@@ -141,7 +142,7 @@ private func checkRandomComparisons() {
                 let got = compared(root, c)
                 checked += 1
                 moved += got?.values.filter { $0.movedFrom != nil }.count ?? 0
-                if let m = mistake(root, got, old, new, isOnDisk: isOnDisk, committed: commits.last!.files) { wrong = "round \(round), \(name): \(m)\n\(script(root, "git status --short; git log --stat"))" }
+                if let m = mistake(root, got, old, new, isOnDisk: isOnDisk, committed: commits.last!.files) { wrong = "round \(round), \(name): \(m)\n\(short(got))\nbefore \(old)\nafter \(new)\n\(script(root, "git status --short; git log --stat"))" }
             }
             test("last commit", .lastCommit, commits.last!.files, now, isOnDisk: true)
             for (i, c) in commits.enumerated() {
@@ -149,7 +150,8 @@ private func checkRandomComparisons() {
                 test("since \(i)", .since(commit), c.files, now, isOnDisk: true)
                 test("only \(i)", .only(commit), i == 0 ? [:] : commits[i - 1].files, c.files, isOnDisk: false)
             }
-            if FileManager.default.contents(atPath: root + "/.git/index") != index || (try? FileManager.default.attributesOfItem(atPath: root + "/.git/index"))?[.modificationDate] as? Date != date { wrong = "the index was touched" }
+            // The description of a mistake touches it too.
+            if wrong == nil, FileManager.default.contents(atPath: root + "/.git/index") != index || (try? FileManager.default.attributesOfItem(atPath: root + "/.git/index"))?[.modificationDate] as? Date != date { wrong = "the index was touched" }
         }
     }
     check(wrong == nil, "\(checked) random comparisons list what a plain look finds, with \(moved) moved files\(wrong.map { ": " + $0 } ?? "")")
@@ -234,6 +236,12 @@ private func checkSpecialFiles() {
 }
 
 private func checkOddRepositories() {
+    inFolder("forgotten") { root in
+        script(root, "g init -q; echo a > a; echo b > b; g add -A; g commit -qm one; g rm -q --cached a b; chmod +x a")
+        expect(compared(root, .lastCommit), ["a": "modified"], "a file that git was told to forget, and that became a program")
+        script(root, "g config core.fileMode false")
+        expect(compared(root, .lastCommit), [:], "unless the repository doesn’t count that")
+    }
     inFolder("announced") { root in
         script(root, "g init -q; mkdir sub; echo n > sub/-new; g add -N .; rm sub/-new")
         expect(compared(root, .lastCommit), [:], "a file that was announced and deleted before the first commit isn’t listed")

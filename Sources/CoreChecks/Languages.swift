@@ -28,9 +28,10 @@ private func fault(_ units: [UInt16], _ l: Language) -> String? {
     return nil
 }
 private func seconds(_ body: () -> Void) -> Double {
-    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    func now() -> Double { var t = timespec(); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
+    let start = now()
     body()
-    return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+    return now() - start
 }
 /// The same on every run, so a failure can be repeated.
 private struct Dice: RandomNumberGenerator {

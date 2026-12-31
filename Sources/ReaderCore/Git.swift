@@ -143,7 +143,7 @@ public enum Git {
         if let input, let into {
             let handle = into.fileHandleForWriting
             // Git may stop reading early. By default, writing on would then end the app.
-            _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+            System.allowBrokenPipe(handle.fileDescriptor)
             DispatchQueue.global(qos: .userInitiated).async { try? handle.write(contentsOf: input); try? handle.close() }
         }
         let fd = out.fileHandleForReading.fileDescriptor

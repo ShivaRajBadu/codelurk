@@ -91,7 +91,7 @@ extension Git {
         for (path, e) in files where e.old != nil || e.new != nil {
             var st = stat()
             let isThere = lstat(root + "/" + path, &st) == 0
-            let date = e.new != nil && isThere ? Date(timeIntervalSince1970: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9) : .distantPast
+            let date = e.new != nil && isThere ? Date(timeIntervalSince1970: Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9) : .distantPast
             // Git can leave files out of the folder on purpose, and doesn't count those as deleted.
             let isOnlyInGit = e.new?.isModule == true || (!isThere && !edited.contains(path))
             changes[path] = Change(kind: e.old == nil ? .added : e.new == nil ? .deleted : .modified, date: date, earlier: e.old, later: isOnlyInGit ? e.new : nil)
@@ -158,12 +158,17 @@ extension Git {
     /// Of the files that git lists, those that hold exactly what they did, such as an edit that was undone.
     private static func unchanged(_ root: String, _ files: [Entry], _ job: Job?) -> [String] {
         var links: [(path: String, id: String)] = [], ordinary = links, out: [String] = []
+        lazy var countsModes = oneLine(run(root, ["config", "--type=bool", "core.fileMode"], job: job)) != "false"
         for e in files {
             guard let old = e.old, let new = e.new, new.mode == "?" || new.mode == old.mode else { continue }
             var st = stat()
             if old.mode == "120000" { links.append((e.path, old.id)) }
             // Reading a pipe would wait forever.
-            else if lstat(root + "/" + e.path, &st) == 0, st.st_mode & S_IFMT == S_IFREG { ordinary.append((e.path, old.id)) }
+            else if lstat(root + "/" + e.path, &st) == 0, st.st_mode & S_IFMT == S_IFREG {
+                // About a file it was told to forget, git doesn't say whether it became a program, or stopped being one.
+                if new.mode == "?", (st.st_mode & 0o100 != 0) != (old.mode == "100755"), countsModes { continue }
+                ordinary.append((e.path, old.id))
+            }
         }
         if !links.isEmpty {
             let texts = small(root, links.map(\.id), job)

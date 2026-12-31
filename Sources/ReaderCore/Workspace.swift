@@ -1,4 +1,3 @@
-import CoreServices
 import Foundation
 
 public struct Change: Equatable {
@@ -48,7 +47,7 @@ public final class Workspace {
     private var stamps: [String: Stamp] = [:]
     private struct Stamp: Hashable {
         let size: off_t, seconds: Int, nanoseconds: Int
-        init(_ s: stat) { size = s.st_size; seconds = s.st_mtimespec.tv_sec; nanoseconds = s.st_mtimespec.tv_nsec }
+        init(_ s: stat) { size = s.st_size; seconds = s.modified.tv_sec; nanoseconds = s.modified.tv_nsec }
         /// Never equal to a real file.
         static let unknown: Stamp = { var s = stat(); s.st_size = -1; return Stamp(s) }()
     }
@@ -68,9 +67,9 @@ public final class Workspace {
     private var copied = 0
     private var truncated = false
     private let openedAt = Date().timeIntervalSince1970
-    private var stream: FSEventStreamRef?
+    private var watcher: FolderWatcher?
     private let watchesFolder: Bool
-    private var followed: DispatchSourceFileSystemObject?
+    private var followed: FileWatcher?
     private var followedPath: String?
     private var isCheckPending = false
     private let stopLock = NSLock()
@@ -128,13 +127,9 @@ public final class Workspace {
     public func stop(wait: Bool = false) {
         stopLock.lock(); stopRequested = true; stopLock.unlock()
         let work = { [self] in
-            if let stream {
-                FSEventStreamStop(stream)
-                FSEventStreamInvalidate(stream)
-                FSEventStreamRelease(stream)
-            }
-            stream = nil
-            followed?.cancel()
+            watcher?.stop()
+            watcher = nil
+            followed?.stop()
             followed = nil
             followedPath = nil
             Self.discard(store)
@@ -268,10 +263,10 @@ public final class Workspace {
         var st = stat()
         guard lstat(src, &st) == 0 else { return }
         guard !isSecret(rel), st.st_mode & S_IFMT == S_IFREG else { stamps[rel] = Stamp(st); return }
-        if clonefile(src, dst, UInt32(CLONE_NOFOLLOW)) != 0 {
-            // Not APFS, or another volume: make real copies of small files, within a budget.
+        if !System.clone(src, dst) {
+            // Another disk, or one that can’t do that: make real copies of small files, within a budget.
             guard st.st_size <= 2_000_000, copied + Int(st.st_size) <= Self.maxCopyBudget,
-                  copyfile(src, dst, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_STAT)) == 0 else { stamps[rel] = Stamp(st); return }
+                  System.copy(src, dst) else { stamps[rel] = Stamp(st); return }
             copied += Int(st.st_size)
         }
     }
@@ -286,7 +281,7 @@ public final class Workspace {
             if isStopping { return }
             let f = scan.folders[i], dst = copyPath(f.rel)
             if !f.mixed, i != 0 {
-                if clonefile(root + "/" + f.rel, dst, UInt32(CLONE_NOFOLLOW)) == 0 { continue }
+                if System.clone(root + "/" + f.rel, dst) { continue }
                 try? FileManager.default.removeItem(atPath: dst)
             }
             mkdir(dst, 0o700)
@@ -317,6 +312,7 @@ public final class Workspace {
             var st = stat()
             // A copy of a read-only folder could not be updated or deleted.
             if lstat(path, &st) != 0 || st.st_mode & 0o700 != 0o700 { s.folders[i].mixed = true }
+            watcher?.add(path) // Before it is listed, so nothing falls between the two.
             let entries = Self.list(path)
             if !dir.isEmpty, entries.contains(where: { $0.name == ".git" && !$0.isDirectory }), Git.isWorktree(path) {
                 worktrees.insert(dir)
@@ -379,11 +375,15 @@ public final class Workspace {
         defer { closedir(dir) }
         var out: [(name: String, isDirectory: Bool)] = []
         while let entry = readdir(dir) {
-            let type = entry.pointee.d_type
+            let type = Int32(entry.pointee.d_type)
             let name = withUnsafePointer(to: &entry.pointee.d_name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
+                $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: $0.pointee)) { String(cString: $0) }
             }
-            if name != ".", name != ".." { out.append((name, type == DT_DIR)) }
+            if name == "." || name == ".." { continue }
+            var isFolder = type == Int32(DT_DIR)
+            // Some disks don't say.
+            if type == Int32(DT_UNKNOWN) { var st = stat(); isFolder = lstat(path + "/" + name, &st) == 0 && st.st_mode & S_IFMT == S_IFDIR }
+            out.append((name, isFolder))
         }
         return out
     }
@@ -391,19 +391,23 @@ public final class Workspace {
     // MARK: Watching
 
     private func startWatching() {
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
-        let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
-            let me = Unmanaged<Workspace>.fromOpaque(info!).takeUnretainedValue()
-            let list = unsafeBitCast(paths, to: NSArray.self) as! [String]
-            me.handle(list, Array(UnsafeBufferPointer(start: flags, count: count)))
-        }
         let folders = [root] + (gitFolder.map { $0.hasPrefix(root + "/") ? [] : [$0] } ?? [])
-        stream = FSEventStreamCreate(nil, callback, &context, folders as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.15,
-            FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagWatchRoot))
-        guard let stream else { return }
         // Events wait on this queue behind the first snapshot, so none are judged too early.
-        FSEventStreamSetDispatchQueue(stream, queue)
-        FSEventStreamStart(stream)
+        watcher = FolderWatcher(folders, on: queue) { [weak self] in self?.handle($0) }
+        watchGit()
+    }
+
+    /// Where folders are watched one by one, git's own aren't among those that are scanned.
+    private func watchGit() {
+        #if !os(macOS)
+        guard let gitFolder else { return }
+        var folders = [gitFolder, gitFolder + "/logs", gitFolder + "/reftable", gitFolder + "/refs"], i = 3
+        while i < folders.count {
+            folders += Self.list(folders[i]).filter(\.isDirectory).map { folders[i] + "/" + $0.name }
+            i += 1
+        }
+        for f in folders { watcher?.add(f) }
+        #endif
     }
 
     /// Watches one file directly: the one on screen. Folder events can arrive many seconds late when thousands
@@ -417,28 +421,20 @@ public final class Workspace {
     }
 
     private func watchFollowed(tries: Int) {
-        followed?.cancel()
+        followed?.stop()
         followed = nil
         guard let rel = followedPath, !isStopping else { return }
-        // Opening a pipe would wait for its other end and stop everything here, so never wait.
-        let fd = open(root + "/" + rel, O_EVTONLY | O_NONBLOCK)
-        if fd < 0 {
+        followed = FileWatcher(root + "/" + rel, on: queue) { [weak self] me, isGone in
+            guard let self, me === self.followed else { return }
+            // What was watched is no longer the file at this path, so find the one that replaced it.
+            if isGone { self.watchFollowed(tries: 1) }
+            self.checkFollowed()
+        }
+        if followed == nil {
             // Most tools replace a file instead of writing into it, so it can be missing for a moment.
             if tries < 5 { queue.asyncAfter(deadline: .now() + 0.05 * Double(tries)) { [weak self] in if let self, self.followedPath == rel, self.followed == nil { self.watchFollowed(tries: tries + 1) } } }
             return
         }
-        var st = stat()
-        guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { close(fd); return }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: queue)
-        source.setCancelHandler { close(fd) }
-        source.setEventHandler { [weak self, weak source] in
-            guard let self, let source, source === self.followed else { return }
-            // What was watched is no longer the file at this path, so find the one that replaced it.
-            if !source.data.isDisjoint(with: [.delete, .rename]) { self.watchFollowed(tries: 1) }
-            self.checkFollowed()
-        }
-        followed = source
-        source.resume()
         if tries > 1 { checkFollowed() }
     }
 
@@ -456,25 +452,24 @@ public final class Workspace {
         }
     }
 
-    private func handle(_ paths: [String], _ flags: [FSEventStreamEventFlags]) {
+    private func handle(_ events: [(path: String, what: FileEvent)]) {
         let before = changes
         knownByLower = nil
         var gitChanged = false
         var folders: Set<String> = [], toRescan: Set<String> = []
-        let moved = kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRenamed | kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagMustScanSubDirs
+        let moved: FileEvent = [.created, .renamed, .removed, .lookInside]
         // Worktrees made or removed just now. Looked at first, since their files can come before the one that says what they are.
-        for path in paths where path.hasSuffix("/.git") && path.hasPrefix(root + "/") {
+        for (path, _) in events where path.hasSuffix("/.git") && path.hasPrefix(root + "/") {
             let folder = String(path.dropFirst(root.count + 1).dropLast(5))
             if folder.isEmpty { continue }
             if Git.isWorktree(root + "/" + folder) {
                 if worktrees.insert(folder).inserted { changes = changes.filter { !$0.key.hasPrefix(folder + "/") } }
             } else if worktrees.remove(folder) != nil { toRescan.insert(folder) }
         }
-        for (path, flag) in zip(paths, flags) {
-            func has(_ f: Int) -> Bool { flag & FSEventStreamEventFlags(f) != 0 }
+        for (path, what) in events {
             // The opened folder itself was moved, deleted, or needs a full check.
-            if path == root || has(kFSEventStreamEventFlagRootChanged) {
-                if has(kFSEventStreamEventFlagRootChanged) || has(kFSEventStreamEventFlagMustScanSubDirs) { toRescan.insert("") }
+            if path == root || what.contains(.rootChanged) {
+                if !what.isDisjoint(with: [.rootChanged, .lookInside]) { toRescan.insert("") }
                 continue
             }
             if let gitFolder, path.hasPrefix(gitFolder), Self.isGitState(path.dropFirst(gitFolder.count)) { gitChanged = true }
@@ -484,18 +479,18 @@ public final class Workspace {
             if name == ".DS_Store" || isInsideIgnored(rel) { continue }
             let parent = (rel as NSString).deletingLastPathComponent
             // The tree doesn't need to know about a file that came and went, or not yet.
-            defer { if truncated || known.contains(rel) || before[rel] != nil || changes[rel] == nil && has(kFSEventStreamEventFlagItemIsDir) || changes[rel] != nil && !isUnsettled(rel) { folders.insert(parent) } }
-            if has(kFSEventStreamEventFlagItemIsDir) || has(kFSEventStreamEventFlagMustScanSubDirs) {
+            defer { if truncated || known.contains(rel) || before[rel] != nil || changes[rel] == nil && what.contains(.isFolder) || changes[rel] != nil && !isUnsettled(rel) { folders.insert(parent) } }
+            if !what.isDisjoint(with: [.isFolder, .lookInside]) {
                 // A moved folder is a single event that says nothing about the files inside.
-                if has(moved), !isIgnoredFolder(rel, name: name) { toRescan.insert(rel); toRescan.insert(Self.spelling(rel, in: root)) }
+                if !what.isDisjoint(with: moved), !isIgnoredFolder(rel, name: name) { toRescan.insert(rel); toRescan.insert(Self.spelling(rel, in: root)) }
             } else {
                 if name == ".gitignore" { ignoreRules[parent] = IgnoreRule.read(path) }
                 evaluate(rel)
-                if has(kFSEventStreamEventFlagItemRenamed), known.contains(rel) { let now = Self.spelling(rel, in: root); if now != rel { evaluate(now) } }
+                if what.contains(.renamed), known.contains(rel) { let now = Self.spelling(rel, in: root); if now != rel { evaluate(now) } }
                 if rel == followedPath, followed == nil { watchFollowed(tries: 1) } // It came back.
             }
         }
-        if gitChanged { DispatchQueue.main.async { [weak self] in self?.onGitChange?() } }
+        if gitChanged { watchGit(); DispatchQueue.main.async { [weak self] in self?.onGitChange?() } }
         rescan(toRescan)
         folders.formUnion(toRescan)
         if changes != before || !folders.isEmpty { publish(folders) }
@@ -539,12 +534,7 @@ public final class Workspace {
 
     /// How a path is written on disk, which may differ in capitals from how it was asked for.
     private static func spelling(_ rel: String, in folder: String) -> String {
-        let fd = open(folder + "/" + rel, O_EVTONLY | O_NONBLOCK | O_SYMLINK)
-        if fd < 0 { return rel }
-        defer { close(fd) }
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        guard fcntl(fd, F_GETPATH, &buffer) == 0 else { return rel }
-        let found = String(String(cString: buffer).suffix(rel.count))
+        guard let found = System.spelling(folder + "/" + rel, last: rel.count) else { return rel }
         return found.lowercased() == rel.lowercased() ? found : rel // A file with two names may answer with the other one.
     }
 
@@ -583,11 +573,11 @@ public final class Workspace {
             } else if let stamp = stamps[rel] {
                 if stamp != Stamp(st) { kind = .modified }
             } else if known.contains(rel) || truncated {
-                if Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9 > openedAt { kind = .modified }
+                if Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9 > openedAt { kind = .modified }
             } else { kind = .added }
         } else if known.contains(rel) { kind = .deleted }
         if let kind {
-            let modified = Date(timeIntervalSince1970: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9)
+            let modified = Date(timeIntervalSince1970: Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9)
             let date = kind == .deleted ? (changes[rel]?.kind == .deleted ? changes[rel]!.date : Date()) : modified
             if kind != .added { fresh[rel] = nil } else if changes[rel]?.kind != .added { fresh[rel] = Date(); checkFresh() }
             changes[rel] = Change(kind: kind, date: date)
@@ -637,7 +627,7 @@ public final class Workspace {
         compared = unpaired
         // Moving a file keeps its size and date, so most are found without reading them. Files from an archive share dates
         // in whole seconds, which prove nothing.
-        func stamp(_ path: String) -> Stamp? { var st = stat(); return lstat(path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG && st.st_mtimespec.tv_nsec != 0 ? Stamp(st) : nil }
+        func stamp(_ path: String) -> Stamp? { var st = stat(); return lstat(path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG && st.modified.tv_nsec != 0 ? Stamp(st) : nil }
         let same = MovedFiles.match(gone: gone.keys.reduce(into: [:]) { $0[$1] = stamp(copyPath($1)) }, new: new.keys.reduce(into: [:]) { $0[$1] = stamp(root + "/" + $1) })
         moves.merge(same) { a, _ in a }
         let found = Set(same.values)
