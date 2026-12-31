@@ -154,11 +154,11 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     func numberOfRows(in t: NSTableView) -> Int { shown.count }
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cell = LabelCell.reuse(in: t), r = list.row(shown[row], !field.stringValue.isEmpty)
-        let s = NSMutableAttributedString(string: r.title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
-        if !r.detail.isEmpty, !r.detailAtEnd { s.append(NSAttributedString(string: "   " + r.detail, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
+        let s = NSMutableAttributedString(string: r.title.visible, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor])
+        if !r.detail.isEmpty, !r.detailAtEnd { s.append(NSAttributedString(string: "   " + r.detail.visible, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
         cell.textField?.setSingleLine(s, truncating: list.truncation)
-        cell.end.stringValue = r.detailAtEnd ? r.detail : ""
-        cell.toolTip = r.tip
+        cell.end.stringValue = r.detailAtEnd ? r.detail.visible : ""
+        cell.toolTip = r.tip?.visible
         return cell
     }
 }

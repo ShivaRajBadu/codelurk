@@ -73,6 +73,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     let status = NSTextField(labelWithString: "")
     var notice: String?
     private var noticeID = 0
+    /// Says how many characters of the open file can’t be seen, and goes from one to the next.
+    let hiddenButton = NSButton(title: "", target: nil, action: nil)
     let formatButton = NSButton(title: "Show Preview", target: nil, action: nil)
     let markButton = NSButton(title: "Mark as Read", target: nil, action: nil)
     let openButton = NSButton(title: "Open Folder…", target: nil, action: nil)
@@ -104,9 +106,14 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         status.setContentCompressionResistancePriority(.init(400), for: .horizontal)
         openButton.controlSize = .large
         for b in [formatButton, markButton] { b.controlSize = .small }
+        hiddenButton.isBordered = false
+        hiddenButton.font = .systemFont(ofSize: 12, weight: .medium)
+        hiddenButton.contentTintColor = Theme.hidden
+        hiddenButton.toolTip = "Goes to the next one. Such characters can make code look different from what it does"
+        hiddenButton.setAccessibilityHelp("Selects the next one in the code")
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let header = NSStackView(views: [path, status, spacer, formatButton, markButton])
+        let header = NSStackView(views: [path, status, hiddenButton, spacer, formatButton, markButton])
         header.spacing = 12
         header.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
         let line = NSBox()
@@ -138,7 +145,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     private func connect() {
         openButton.action = #selector(AppDelegate.openFolder)
-        for (button, action) in [(markButton, #selector(markRead)), (formatButton, #selector(togglePreview))] { button.target = self; button.action = action }
+        for (button, action) in [(markButton, #selector(markRead)), (formatButton, #selector(togglePreview)), (hiddenButton, #selector(goToHidden))] { button.target = self; button.action = action }
         sidebar.onOpen = { [weak self] in self?.open($0) }
         sidebar.onKeep = { [weak self] in self?.keep($0) }
         sidebar.onCompare = { [weak self] in self?.chooseComparison($0) }
@@ -203,7 +210,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         back = []
         forward = []
         lastFollowed = Date()
-        window?.title = (ws.root as NSString).lastPathComponent
+        window?.title = ws.root.lastComponent.visible
         window?.representedURL = URL(fileURLWithPath: ws.root)
         sidebar.setRoot(ws.root)
         sidebar.search.reset()
@@ -337,8 +344,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         let type = current.flatMap(PreviewType.forFile)
         formatButton.isHidden = type?.hasSource != true
         formatButton.title = current.map(isPreviewed) == true ? "Show Source" : type?.action ?? ""
-        path.stringValue = current ?? ""
-        path.toolTip = current
+        path.stringValue = current?.visible ?? ""
+        path.toolTip = current?.visible
+        let hidden = isLoading ? 0 : code.document.text.hiddenCount
+        hiddenButton.isHidden = hidden == 0
+        hiddenButton.title = "\(hidden.formatted()) hidden \(hidden == 1 ? "character" : "characters")"
         guard let current, let change = changes[current] else {
             if current != nil, case .only(let c) = comparison { status.stringValue = "Not changed in \(c.short). This is the current file" } else { status.stringValue = "" }
             status.toolTip = nil
@@ -352,15 +362,15 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         if !isLoading, doc.hiddenChanges > 0 { s += "  \(doc.hiddenChanges.formatted()) whitespace \(doc.hiddenChanges == 1 ? "change" : "changes") hidden" }
         if let i = sidebar.ordered.firstIndex(of: current), sidebar.ordered.count > 1 { s += "  \((i + 1).formatted()) of \(sidebar.ordered.count.formatted())" }
         if comparison != .lastRead { s += "  " + comparisonName }
-        status.stringValue = s
-        status.toolTip = s
+        status.stringValue = s.visible
+        status.toolTip = s.visible
         markButton.isHidden = comparison != .lastRead
         markButton.isEnabled = !isLoading
     }
 
     /// Shows a short message next to the file name, then puts the usual text back.
     func notify(_ text: String) {
-        notice = text
+        notice = text.visible
         noticeID += 1
         updateHeader()
         let id = noticeID

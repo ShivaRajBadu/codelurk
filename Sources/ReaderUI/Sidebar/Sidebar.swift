@@ -139,14 +139,15 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 
     /// What the list can be compared with, which of those is chosen, what an empty list says, and a remark.
     func setCompare(_ titles: [String], selected: Int, empty text: String, remark note: String) {
+        let titles = titles.map(\.visible)
         if compare.itemTitles != titles {
             compare.removeAllItems()
             // Not `addItems`, which drops a title that is there already.
             for t in titles { compare.menu?.addItem(withTitle: t, action: nil, keyEquivalent: "") }
         }
         compare.selectItem(at: selected)
-        empty.stringValue = text
-        remark.stringValue = note
+        empty.stringValue = text.visible
+        remark.stringValue = note.visible
         tabChanged()
     }
 
@@ -251,8 +252,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let n = item as! Node
         let c = cell(o)
         c.imageView?.image = n.isDirectory ? Self.folderIcon : Self.fileIcon
-        c.textField?.stringValue = n.name
-        c.toolTip = n.rel
+        c.textField?.stringValue = n.name.visible
+        c.toolTip = n.rel.visible
         if let change = changes[n.rel] { style(c, change) }
         else if n.isDirectory, changedFolders.contains(n.rel) {
             c.textField?.textColor = Theme.modified
@@ -296,8 +297,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         let c = cell(t)
         c.imageView?.image = Self.fileIcon
         let folder = (rel as NSString).deletingLastPathComponent
-        c.textField?.stringValue = (rel as NSString).lastPathComponent + (folder.isEmpty ? "" : "  \(folder)")
-        c.toolTip = rel
+        c.textField?.stringValue = ((rel as NSString).lastPathComponent + (folder.isEmpty ? "" : "  \(folder)")).visible
+        c.toolTip = rel.visible
         if let change = changes[rel] { style(c, change) }
         return c
     }

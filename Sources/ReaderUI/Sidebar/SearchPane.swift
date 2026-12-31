@@ -77,7 +77,7 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
         isSearching = false
         query = name
         field.stringValue = name
-        show(found, summary: "\(found.count) definitions of “\(name)”.")
+        show(found, summary: "\(found.count) definitions of “\(name.visible)”.")
     }
 
     func reset() {
@@ -180,13 +180,13 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cell = LabelCell.reuse(in: t)
         let s = NSMutableAttributedString()
-        func add(_ text: String, _ font: NSFont, _ color: NSColor) { s.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])) }
+        func add(_ text: String, _ font: NSFont, _ color: NSColor) { s.append(NSAttributedString(string: text.visible, attributes: [.font: font, .foregroundColor: color])) }
         switch items[row] {
         case .file(let path, let count):
             let p = path as NSString, folder = p.deletingLastPathComponent
             add(p.lastPathComponent, .systemFont(ofSize: 12, weight: .semibold), .labelColor)
             add("  \(count)" + (folder.isEmpty ? "" : "  \(folder)"), .systemFont(ofSize: 11), .secondaryLabelColor)
-            cell.toolTip = path
+            cell.toolTip = path.visible
         case .match(let m):
             let mono = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
             add("  \(m.line + 1)  ", mono, .secondaryLabelColor)
@@ -194,7 +194,7 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
             add(m.preview.replacingOccurrences(of: "\t", with: " "), mono, .labelColor)
             let r = NSRange(location: offset + m.highlight.location, length: m.highlight.length)
             if NSMaxRange(r) <= s.length { s.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: Theme.modified], range: r) }
-            cell.toolTip = m.preview
+            cell.toolTip = m.preview.visible
         }
         cell.textField?.setSingleLine(s, truncating: .byTruncatingTail)
         return cell

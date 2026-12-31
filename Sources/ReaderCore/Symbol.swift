@@ -18,7 +18,7 @@ public struct Symbol: Equatable {
         Highlighter.read(text, language) { lexer in
             // Functions are only recognised at their body, after what stands in their brackets.
             let names = lexer.names.sorted { $0.start < $1.start }
-            let ends = Self.lastLines(names, text, lexer.continued, language)
+            let ends = Self.lastLines(names, text, lexer.continued, lexer.remarks, language)
             var out: [Symbol] = []
             out.reserveCapacity(names.count)
             var line = 0
@@ -32,7 +32,7 @@ public struct Symbol: Equatable {
         }
     }
 
-    private static func lastLines(_ names: [Lexer.Name], _ text: SourceText, _ continued: [Int], _ language: Language) -> [Int] {
+    private static func lastLines(_ names: [Lexer.Name], _ text: SourceText, _ continued: [Int], _ remarks: [Int], _ language: Language) -> [Int] {
         let starts = text.lineStarts
         /// The line of a place, for places in any order.
         func line(_ place: Int) -> Int {
@@ -57,11 +57,14 @@ public struct Symbol: Equatable {
         case .indent:
             var out = names.map { line($0.start) }, open: [(name: Int, indent: Int)] = [], next = 0, skipped = 0, lastFull = 0
             let inside = continued.sorted()
+            var remark = 0
             for l in starts.indices {
                 let r = text.lineRange(l)
                 var p = r.lowerBound
                 while p < r.upperBound, text.units[p] == 32 || text.units[p] == 9 { p += 1 }
                 if p == r.upperBound { continue }
+                while remark < remarks.count, remarks[remark] < starts[l] { remark += 1 }
+                if remark < remarks.count, remarks[remark] == starts[l] { continue }
                 while skipped < inside.count, inside[skipped] < starts[l] { skipped += 1 }
                 if skipped < inside.count, inside[skipped] == starts[l] { lastFull = l } else {
                     let indent = p - r.lowerBound

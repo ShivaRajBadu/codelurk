@@ -49,6 +49,8 @@ struct Lexer {
     var lineStart = 0
     /// Lines that begin inside brackets or a text, so their indentation means nothing.
     var continued: [Int] = []
+    /// Lines with nothing but a comment, which may stand anywhere.
+    var remarks: [Int] = []
     /// Ends the language early, as "%>" does in a template.
     var stop: [UInt16] = []
     private var stopSign: UInt16 = 0xFFFF
@@ -656,7 +658,8 @@ struct Lexer {
             case .comment:
                 if traits.contains(.longBrackets), let close = longBracket(a + start.open.count) { i = find(close, from: a + start.open.count); markLines(a, i, .comment); return true }
                 i = commentEnd(a)
-                mark2(a, i)
+                if language.ends == .indent, isFirst(a) { remarks.append(lineStart) }
+                traits.contains(.directives) ? markLines(a, i, .comment) : mark(a, i, .comment) // Comments of C can go on in the next line after "\".
             case .block(let close, let kind):
                 i = blockEnd(start.open, close, a)
                 markLines(a, i, kind)
@@ -764,8 +767,6 @@ struct Lexer {
         }
     }
 
-    /// Comments of C can go on in the next line after "\".
-    private mutating func mark2(_ a: Int, _ b: Int) { traits.contains(.directives) ? markLines(a, b, .comment) : mark(a, b, .comment) }
     private func commentEnd(_ a: Int) -> Int {
         var e = a
         while e < end, s[e] != 10 {

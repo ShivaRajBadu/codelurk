@@ -56,8 +56,8 @@ struct Document {
         var doc = Document()
         var old: SourceText?
         if case .content(let d)? = request.earlier { old = SourceText(data: d) }
-        let language = Language.forFile(name)
-        doc.isProse = language?.isProse == true || ["txt", "text", "rst", "adoc", "org", "tex"].contains((name as NSString).pathExtension.lowercased())
+        let byName = Language.forFile(name)
+        doc.isProse = byName?.isProse == true || ["txt", "text"].contains((name as NSString).pathExtension.lowercased())
 
         var st = stat(), data = Data()
         var isGone = false
@@ -74,7 +74,7 @@ struct Document {
                 guard let old else { doc.message = "This file was deleted."; return doc }
                 if !old.units.isEmpty { doc.rows = (0..<old.lineCount).map { Row(kind: .removed, line: Int32($0)) } }
                 doc.removed = doc.rows.count
-                doc.compose(new: SourceText(""), old: old, language: language)
+                doc.compose(new: SourceText(""), old: old, language: old.units.isEmpty ? byName : Language.forFile(name, text: old))
             } else { doc.message = "This file can’t be found. It may have been moved or deleted." }
             return doc
         }
@@ -100,6 +100,7 @@ struct Document {
             if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
             return doc
         }
+        let language = Language.forFile(name, text: new)
         if let shown = request.shown, shown != data, let before = SourceText(data: shown), before.units.count + new.units.count <= 2 * maxHighlightUnits {
             var next: Int32 = 0
             for r in LineDiff.rows(old: before, new: new) { if r.kind != .added { doc.moved.append(next) }; if r.kind != .removed { next += 1 } }

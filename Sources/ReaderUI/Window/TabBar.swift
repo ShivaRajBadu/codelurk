@@ -34,7 +34,7 @@ private final class TabItem: NSView {
             close.centerYAnchor.constraint(equalTo: centerYAnchor), close.widthAnchor.constraint(equalToConstant: 18),
             heightAnchor.constraint(equalToConstant: 30),
         ])
-        toolTip = tab.kept ? tab.path : tab.path + "\nDouble-click to keep this tab open"
+        toolTip = tab.kept ? tab.path.visible : tab.path.visible + "\nDouble-click to keep this tab open"
         setAccessibilityElement(true)
         setAccessibilityRole(.radioButton)
         setAccessibilityLabel(title)
@@ -90,7 +90,7 @@ final class TabBar: NSView {
         titles = tabs.map { t in
             let name = (t.path as NSString).lastPathComponent, folder = ((t.path as NSString).deletingLastPathComponent as NSString).lastPathComponent
             return names[name]!.count > 1 ? (folder.isEmpty ? "./" : folder + "/") + name : name
-        }
+        }.map(\.visible)
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (t, title) in zip(tabs, titles) {
             let path = t.path

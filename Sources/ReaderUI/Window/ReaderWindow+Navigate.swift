@@ -12,13 +12,24 @@ extension ReaderWindow {
     }
 
     @objc func showSymbols() {
-        guard let window, current != nil, case .content(let data) = code.document.marking, let text = SourceText(data: data),
-              let language = Language.forFile(((current ?? "") as NSString).lastPathComponent) else { notify("No symbols to show for this file"); return }
-        let all = text.units.count > Document.maxHighlightUnits ? [] : Symbol.list(text, language)
-        quickOpen.show(QuickList(placeholder: all.isEmpty ? "No symbols found in this file" : "Go to a symbol in this file", names: all.map(\.name), limit: 2000, row: { i, isFiltered in
-            // Indent by nesting while browsing; a filtered list is in match order, where it means nothing.
-            .init(title: (isFiltered ? "" : String(repeating: " ", count: min(all[i].indent, 12))) + all[i].name, detail: "\(all[i].kind)  \(all[i].line + 1)")
-        }, open: { [weak self] in self?.goTo(line: all[$0].line) }), over: window)
+        guard let window, let name = current?.lastComponent, case .content(let data) = code.document.marking, code.document.message == nil else { notify("No symbols to show for this file"); return }
+        let visit = quickOpen.show(QuickList(placeholder: "Go to a symbol in this file"), over: window)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let text = SourceText(data: data), language = text.flatMap { Language.forFile(name, text: $0) }, isLarge = (text?.units.count ?? 0) > Document.maxHighlightUnits
+            let all = language.map { isLarge ? [] : Symbol.list(text!, $0) } ?? []
+            let title = !all.isEmpty ? "Go to a symbol in this file" : isLarge ? "This file is too large to look for symbols" : language == nil ? "No symbols to show for this kind of file" : "No symbols found in this file"
+            let list = QuickList(placeholder: title, names: all.map(\.name), limit: 2000, row: { i, isFiltered in
+                // Indent by nesting while browsing; a filtered list is in match order, where it means nothing.
+                .init(title: (isFiltered ? "" : String(repeating: " ", count: min(all[i].indent, 12))) + all[i].name, detail: "\(all[i].kind)  \(all[i].line + 1)")
+            }, open: { self?.goTo(line: all[$0].line) })
+            DispatchQueue.main.async { self?.quickOpen.update(visit, list) }
+        }
+    }
+    @objc func goToHidden() {
+        // A preview doesn't show them, so this goes to the source.
+        if code.isPreviewing, let first = code.document.text.hidden.first { goTo(line: code.document.rows[code.textView.row(at: first.location)].line); return }
+        code.textView.goToNextHidden()
+        window?.makeFirstResponder(code.textView)
     }
     @objc func showGoToLine() {
         guard let window, !code.textView.rows.isEmpty else { return }
