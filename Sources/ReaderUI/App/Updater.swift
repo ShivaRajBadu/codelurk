@@ -93,6 +93,8 @@ final class Updater {
         if let needs = download.needs, needs > world.system { done(.manual(new, .needs(needs))); return }
         if let reason = AppSwap.obstacle(at: world.app) { done(.manual(new, reason)); return }
         if Settings.failedUpdate.value == new.description { done(.manual(new, .notAllowed)); return }
+        // Someone who only opens the app for a few seconds each time shouldn't download it every time.
+        Settings.lastUpdateCheck.value = world.now().timeIntervalSince1970 - Self.day + Self.retry
         world.get(download.url, download.size, !isAsked) { [weak self] data in
             guard let self else { return }
             guard let data else { self.done(.noAnswer); return }
@@ -132,8 +134,9 @@ final class Updater {
     @discardableResult
     func install() -> Bool {
         defer {
-            // What was unpacked, or the old version, which is there now.
-            if let place = waiting?.app.deletingLastPathComponent().deletingLastPathComponent().path { Workspace.discard(place) }
+            // What was unpacked, or the old version, which is there now. And whatever isn't finished.
+            let places = [waiting?.app.deletingLastPathComponent().deletingLastPathComponent().path, isBusy ? Workspace.ownFolder("update") : nil]
+            for place in Set(places.compactMap { $0 }) { Workspace.discard(place) }
             waiting = nil
             if restarts { world.reopen(world.app) }
         }

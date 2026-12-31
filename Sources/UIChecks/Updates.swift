@@ -102,6 +102,12 @@ func checkUpdates() {
     u = fresh(); web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; Settings.updatesItself.value = "yes"; hold = []; var answers: [Bool] = []; u.onChange = { answers.append($0) }
     u.lookIfDue(); u.look(isAsked: true); u.look(isAsked: true); check(asked.count == 1 && u.state == .looking, "asking during a look doesn't start another"); let held = hold!; hold = nil; held.forEach { $0() }
     check(settled(u, .ready(v("0.4.0"))) && answers.last == true, "and still gets an answer")
+    // Quitting too early
+    var isScanning = false; u = fresh { $0.scan = { _ in DispatchQueue.main.async { isScanning = true }; usleep(500_000) } }; web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; Settings.updatesItself.value = "yes"; u.lookIfDue(); wait("macOS checks the new version") { isScanning }
+    let noted = Settings.lastUpdateCheck.value; check(!u.install() && version() == "0.3.0", "when the app quits before that is done, it stays as it is"); wait("and leaves nothing behind") { gone }
+    _ = settled(u, .ready(v("0.4.0"))); Settings.lastUpdateCheck.value = noted // In here, the one that quit goes on.
+    u = Updater(world); asked = []; u.lookIfDue(); spin(0.05); check(asked.isEmpty, "the next time it doesn't start over at once"); now += 4 * 3600 + 1; u.lookIfDue(); check(settled(u, .ready(v("0.4.0"))) && u.install() && version() == "0.4.0", "but some hours later")
+    u = fresh(); _ = look(u, .ready(v("0.4.0")))
     // Something newer while one waits
     let newest = zip("newest") { make("0.5.0", at: $0 + "/CodeLurk.app") }; web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]
     asked = []; _ = look(u, .ready(v("0.4.0"))); check(asked == ["latest.txt"], "what waits isn't fetched again"); web = [:]; u.look(isAsked: false); wait(nil) { asked.count == 2 }; spin(0.05); check(u.state == .ready(v("0.4.0")), "and stays ready without a connection")
