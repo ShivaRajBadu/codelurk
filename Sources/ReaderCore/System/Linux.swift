@@ -129,6 +129,8 @@ final class FileWatcher {
 }
 
 enum System {
+    static let gitPlaces = ["/usr/bin/git", "/usr/local/bin/git", "/bin/git", "/home/linuxbrew/.linuxbrew/bin/git", "/run/current-system/sw/bin/git"]
+
     /// A copy that takes no room. Some file systems can do that, such as Btrfs and XFS, but only for files.
     static func clone(_ from: String, _ to: String) -> Bool { copy(from, to) { ioctl($1, 0x4004_9409, $0) == 0 } }
 

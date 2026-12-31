@@ -24,12 +24,20 @@ func checkWatching() {
 
     put("Foo.ts", "1\n"); put("Comp/A.ts", "a\n"); put("Comp/B.ts", "b\n"); put(".env", "KEY=new\n"); put(".env.production", "KEY=old\n"); put(".env.local", "KEY=1\n"); date(".env.production", 1_600_000_000); date(".env.local", 4_000_000_000)
     open { w, changes, files in
+        #if os(macOS)
         move("Foo.ts", "foo.ts"); move("Comp", "comp"); settle(0.6)
         check(changes().isEmpty && files().filter { !$0.hasPrefix(".") } == ["comp/A.ts", "comp/B.ts", "foo.ts"], "other capitals are a new name, not a change \(changes()) \(files())")
         move("foo.ts", "FOO.ts"); settle(0.4); move("FOO.ts", "Foo.ts"); settle(0.4)
         check(changes().isEmpty && files().contains("Foo.ts"), "also when the name is changed back \(files())")
         put("comp/A.ts", "edited\n"); until("an edit after such a rename is noticed") { changes() == ["comp/A.ts": .modified] }
         unlink(dir + "/Foo.ts"); unlink(dir + "/comp/A.ts"); until("and so are deletions \(changes())") { changes() == ["Foo.ts": .deleted, "comp/A.ts": .deleted] }
+        #else
+        // Capitals count here, so this moves the files.
+        move("Foo.ts", "foo.ts"); move("Comp", "comp"); until("other capitals are another place") { changes() == ["comp/A.ts": .modified, "comp/B.ts": .modified, "foo.ts": .modified] }
+        check(files().filter { !$0.hasPrefix(".") } == ["comp/A.ts", "comp/B.ts", "foo.ts"], "and only the new one is there")
+        move("foo.ts", "Foo.ts"); until("moving it back undoes that") { changes() == ["comp/A.ts": .modified, "comp/B.ts": .modified] }
+        unlink(dir + "/Foo.ts"); unlink(dir + "/comp/A.ts"); until("deletions are noticed, also after a move") { changes() == ["Foo.ts": .deleted, "Comp/A.ts": .deleted, "comp/B.ts": .modified] }
+        #endif
         w.markAllRead(); until("which can be marked as read") { changes().isEmpty }
 
         check(changes()[".env.local"] == nil, "a secret file dated in the future is unchanged")

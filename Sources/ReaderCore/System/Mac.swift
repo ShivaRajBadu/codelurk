@@ -65,6 +65,9 @@ final class FileWatcher {
 }
 
 enum System {
+    /// Calling /usr/bin/git on a Mac without developer tools pops up an installer, so look for a real one.
+    static let gitPlaces = ["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"]
+
     /// A copy that takes no room, for a file or a whole folder. Only works on one APFS disk.
     static func clone(_ from: String, _ to: String) -> Bool { clonefile(from, to, UInt32(CLONE_NOFOLLOW)) == 0 }
     /// A real copy of a file, with its date.

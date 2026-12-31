@@ -5,11 +5,7 @@ import Foundation
 /// A folder can bring its own git settings, and those can name programs to start. Looking at a folder must not run
 /// anything from it, so every command goes through `run`, which turns off each way that could happen.
 public enum Git {
-    /// Calling /usr/bin/git on a Mac without developer tools pops up an installer, so look for a real one.
-    private static let executable: String? = [
-        "/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
-        "/opt/homebrew/bin/git", "/usr/local/bin/git",
-    ].first { FileManager.default.isExecutableFile(atPath: $0) }
+    private static let executable = System.gitPlaces.first { FileManager.default.isExecutableFile(atPath: $0) }
     static var isInstalled: Bool { executable != nil }
 
     /// Where git keeps the state of the repository or worktree that a folder belongs to, without running git.
