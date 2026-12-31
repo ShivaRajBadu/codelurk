@@ -65,6 +65,16 @@ public enum LineDiff {
         return (left, right)
     }
 
+    /// Where some lines of the new text were in the old one. Lines that weren't there are left out.
+    static func oldLines(_ lines: ClosedRange<Int>, _ rows: [Row]) -> [Int] {
+        var out: [Int] = [], old = 0
+        for row in rows {
+            if row.kind == .same, lines.contains(Int(row.line)) { out.append(old) }
+            if row.kind != .added { old += 1 }
+        }
+        return out
+    }
+
     private static func middle(_ a: [Int32], _ b: [Int32], offset: Int) -> [Row] {
         let n = a.count, m = b.count
         func removed(_ i: Int) -> Row { Row(kind: .removed, line: Int32(i + offset)) }

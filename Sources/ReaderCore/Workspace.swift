@@ -5,6 +5,10 @@ public struct Change: Equatable {
     public enum Kind { case added, modified, deleted }
     public let kind: Kind
     public let date: Date
+    /// Where the file was before it was renamed or moved.
+    public var movedFrom: String?
+    /// What to show, when git made the list. Without a later version, that is the file on disk.
+    var earlier: Stored?, later: Stored?
 }
 
 /// Watches a folder and remembers what every file looked like when you last read it.
@@ -26,7 +30,7 @@ public final class Workspace {
     /// Called on the main queue with all unread changes and the folders whose listing may have changed.
     public var onChange: (([String: Change], Set<String>) -> Void)?
 
-    /// Called on the main queue after a commit, checkout or staging in the opened folder's repository.
+    /// Called on the main queue after a commit, checkout, staging or push in the opened folder's repository.
     public var onGitChange: (() -> Void)?
 
     /// Not a background priority: edits must show up promptly while an agent keeps the machine busy.
@@ -39,7 +43,12 @@ public final class Workspace {
     /// Where git keeps this folder's state. Outside the folder itself for a worktree, or for part of a repository.
     private lazy var gitFolder = Git.folder(of: root)
     private var readAt: [String: Double] = [:]
+    /// Files that were moved are in here twice, as deleted and as new. `moves` says which belong together.
     private var changes: [String: Change] = [:]
+    /// The old path for each new one.
+    private var moves: [String: String] = [:]
+    /// The files that were compared last and are not known to have moved, so that nothing is read twice.
+    private var compared: [String: Date] = [:]
     private var copied = 0
     private var truncated = false
     private let openedAt = Date().timeIntervalSince1970
@@ -151,7 +160,7 @@ public final class Workspace {
 
     public func baseline(_ rel: String, _ completion: @escaping (Baseline) -> Void) {
         queue.async { [self] in
-            if let d = FileManager.default.contents(atPath: copyPath(rel)) { completion(.content(d)) }
+            if let d = FileManager.default.contents(atPath: copyPath(moves[rel] ?? rel)) { completion(.content(d)) }
             else { completion(changes[rel]?.kind == .added ? .newFile : .unavailable) }
         }
     }
@@ -159,6 +168,7 @@ public final class Workspace {
     /// Marks exactly what was on screen as read, so an edit that lands meanwhile still shows up.
     public func markRead(_ rel: String, shown: Data?) {
         queue.async { [self] in
+            forgetOldPath(of: rel)
             removeCopy(rel)
             if let shown {
                 known.insert(rel)
@@ -176,7 +186,16 @@ public final class Workspace {
 
     /// For files that are not displayed (too large, for example): whatever is on disk counts as read.
     public func markReadFromDisk(_ rel: String) {
-        queue.async { [self] in acceptDisk(rel); publish([]) }
+        queue.async { [self] in forgetOldPath(of: rel); acceptDisk(rel); publish([]) }
+    }
+
+    /// A moved file is read as a whole: it is here now, and no longer there. A new file at the old path is still unread.
+    private func forgetOldPath(of rel: String) {
+        guard let old = moves[rel] else { return }
+        removeCopy(old)
+        known.remove(old)
+        changes[old] = nil
+        evaluate(old)
     }
 
     public func markAllRead() {
@@ -424,10 +443,10 @@ public final class Workspace {
                 if has(kFSEventStreamEventFlagRootChanged) || has(kFSEventStreamEventFlagMustScanSubDirs) { toRescan.insert("") }
                 continue
             }
-            if let gitFolder, path.hasPrefix(gitFolder), ["/index", "/HEAD", "/logs/HEAD"].contains(path.dropFirst(gitFolder.count)) { gitChanged = true }
+            if let gitFolder, path.hasPrefix(gitFolder), Self.isGitState(path.dropFirst(gitFolder.count)) { gitChanged = true }
             guard path.hasPrefix(root + "/") else { continue }
             let rel = String(path.dropFirst(root.count + 1)), name = (rel as NSString).lastPathComponent
-            if rel == ".git/index" || rel == ".git/HEAD" || rel == ".git/logs/HEAD" { gitChanged = true }
+            if rel.hasPrefix(".git/"), Self.isGitState(rel.dropFirst(4)) { gitChanged = true }
             if name == ".DS_Store" || isInsideIgnored(rel) { continue }
             let parent = (rel as NSString).deletingLastPathComponent
             folders.insert(parent)
@@ -444,6 +463,11 @@ public final class Workspace {
         rescan(toRescan)
         folders.formUnion(toRescan)
         if changes != before || !folders.isEmpty { publish(folders) }
+    }
+
+    /// Git's own files that say what is committed, staged and pushed.
+    private static func isGitState(_ path: Substring) -> Bool {
+        ["/index", "/HEAD", "/logs/HEAD", "/packed-refs", "/reftable/tables.list"].contains(path) || path.hasPrefix("/refs/")
     }
 
     /// Checks each folder once per batch, skipping any that sits inside another in the batch.
@@ -477,9 +501,11 @@ public final class Workspace {
         return Self.sameStamp(a, b)
     }
 
-    private static func sameStamp(_ a: stat, _ b: stat) -> Bool {
-        a.st_size == b.st_size && a.st_mtimespec.tv_sec == b.st_mtimespec.tv_sec && a.st_mtimespec.tv_nsec == b.st_mtimespec.tv_nsec
+    private struct Stamp: Hashable {
+        let size: off_t, seconds: Int, nanoseconds: Int
+        init(_ st: stat) { size = st.st_size; seconds = st.st_mtimespec.tv_sec; nanoseconds = st.st_mtimespec.tv_nsec }
     }
+    private static func sameStamp(_ a: stat, _ b: stat) -> Bool { Stamp(a) == Stamp(b) }
 
     private func evaluate(_ rel: String) {
         let path = root + "/" + rel
@@ -503,8 +529,31 @@ public final class Workspace {
         } else { changes[rel] = nil }
     }
 
+    /// Finds deleted files that came back under another name. Each pair stays until one of the two changes sides.
+    private func findMoves() {
+        moves = moves.filter { changes[$0.key]?.kind == .added && changes[$0.value]?.kind == .deleted }
+        let paired = Set(moves.values)
+        let gone = changes.filter { $0.value.kind == .deleted && !paired.contains($0.key) && !isSecret($0.key) }
+        let new = gone.isEmpty ? [:] : changes.filter { $0.value.kind == .added && moves[$0.key] == nil && !isSecret($0.key) }
+        let unpaired = new.isEmpty ? [:] : gone.merging(new) { a, _ in a }.mapValues(\.date)
+        if unpaired == compared { return }
+        compared = unpaired
+        // Moving a file keeps its size and date, so most are found without reading them. Files from an archive share dates
+        // in whole seconds, which prove nothing.
+        func stamp(_ path: String) -> Stamp? { var st = stat(); return lstat(path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG && st.st_mtimespec.tv_nsec != 0 ? Stamp(st) : nil }
+        let same = MovedFiles.match(gone: gone.keys.reduce(into: [:]) { $0[$1] = stamp(copyPath($1)) }, new: new.keys.reduce(into: [:]) { $0[$1] = stamp(root + "/" + $1) })
+        moves.merge(same) { a, _ in a }
+        let found = Set(same.values)
+        moves.merge(MovedFiles.find(gone: gone.keys.filter { !found.contains($0) }, new: new.keys.filter { same[$0] == nil }, old: { MovedFiles.read(copyPath($0)) }, now: { MovedFiles.read(root + "/" + $0) })) { a, _ in a }
+    }
+
     private func publish(_ folders: Set<String>) {
-        let copy = changes
-        DispatchQueue.main.async { [weak self] in self?.onChange?(copy, folders) }
+        findMoves()
+        var list = changes
+        for (path, old) in moves {
+            list[path] = Change(kind: .modified, date: changes[path]!.date, movedFrom: old)
+            list[old] = nil
+        }
+        DispatchQueue.main.async { [weak self] in self?.onChange?(list, folders) }
     }
 }
