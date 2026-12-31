@@ -33,9 +33,9 @@ func checkUpdates() {
     }
 
     // The world around it
-    var web: [String: Data] = [:], asked: [String] = [], polite: [Bool] = [], hold: [() -> Void]?, now = Date(timeIntervalSince1970: 2_000_000_000), isTwice = false, quits = 0, reopened: [URL] = []
+    var web: [String: Data] = [:], asked: [String] = [], polite: [Bool] = [], hold: [() -> Void]?, scanned: [String] = [], now = Date(timeIntervalSince1970: 2_000_000_000), isTwice = false, quits = 0, reopened: [URL] = []
     var world = Updater.World(app: app, id: id, version: v("0.3.0"), address: address, keys: [key.publicKey.rawRepresentation])
-    world.system = v("15.2"); world.now = { now }; world.isOpenTwice = { _ in isTwice }; world.quit = { quits += 1 }; world.reopen = { reopened.append($0) }
+    world.system = v("15.2"); world.now = { now }; world.isOpenTwice = { _ in isTwice }; world.scan = { u in let s = version(u) ?? "nothing"; DispatchQueue.main.async { scanned.append(s) } }; world.quit = { quits += 1 }; world.reopen = { reopened.append($0) }
     world.get = { url, limit, isPolite, done in
         let name = String(url.absoluteString.dropFirst(base.count)), data = web[name].flatMap { $0.count <= limit ? $0 : nil }
         asked.append(name); polite.append(isPolite)
@@ -46,7 +46,7 @@ func checkUpdates() {
     /// A fresh app in place, and an updater that never looked.
     func fresh(_ change: (inout Updater.World) -> Void = { _ in }) -> Updater {
         for s in [Settings.updatesItself, Settings.failedUpdate, Settings.toldVersion] { s.value = "" }
-        Settings.lastUpdateCheck.value = 0; asked = []; polite = []; isTwice = false; quits = 0; reopened = []; hold = nil
+        Settings.lastUpdateCheck.value = 0; scanned = []; asked = []; polite = []; isTwice = false; quits = 0; reopened = []; hold = nil
         make("0.3.0", at: app.path)
         var w = world; change(&w); return Updater(w)
     }
@@ -65,7 +65,9 @@ func checkUpdates() {
     // Something new
     web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]
     u = fresh(); check(look(u, .ready(v("0.4.0"))) && asked == ["latest.txt", "0.4.0.zip"] && version() == "0.3.0", "a newer one is fetched, and nothing changes while the app is open")
-    check(u.page?.absoluteString == "https://example.invalid/new", "with the page about it")
+    check(u.page?.absoluteString == "https://example.invalid/new", "with the page about it"); check(scanned == ["0.4.0"], "macOS has checked it once by then \(scanned)")
+    var took = Date(); AppSwap.scan(u.waiting!.app); check(-took.timeIntervalSinceNow < 11 && AppSwap.fingerprint(of: u.waiting!.app, id: id, version: v("0.4.0")) == u.waiting!.print, "which changes nothing in it"); print(String(format: "      the check took %.0f ms", -took.timeIntervalSinceNow * 1000))
+    took = Date(); AppSwap.scan(URL(fileURLWithPath: home + "/none.app")); check(-took.timeIntervalSinceNow < 11, "and doesn't get stuck")
     let time = wait(nil) { true }, start = Date(); _ = time
     check(u.install() && version() == "0.4.0" && words() == "0.4.0" && AppSwap.fingerprint(of: app, id: id, version: v("0.4.0")) != nil, "when the app quits, it moves in (\(version() ?? "nothing"))"); print(String(format: "      moving in took %.1f ms", Date().timeIntervalSince(start) * 1000))
     let p = Process(); p.executableURL = app.appendingPathComponent("Contents/MacOS/Made"); try! p.runToEnd(); check(p.terminationStatus == 7, "and runs")
@@ -153,7 +155,12 @@ private func checkOtherDisks(_ world: Updater.World, make: (String, String) -> V
     run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]); run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-noautofsck", "-mountpoint", mount, image])
     check(fm.fileExists(atPath: app.path) && AppSwap.obstacle(at: app) == .readOnly, "an app that is still in its disk image can't be replaced")
     run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]); run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-size", "24m", "-fs", "HFS+", "-volname", "CodeLurk checks", image]); run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-noautofsck", "-mountpoint", mount, image])
-    try? fm.createDirectory(at: app, withIntermediateDirectories: true); check(access(app.path, W_OK) == 0 && AppSwap.obstacle(at: app) == .notAllowed, "nor one on a disk with an older format, which can't let them change places")
+    // A disk with an older format can't let them change places in one step.
+    make("0.3.0", app.path); let old = AppSwap.unpack(fm.contents(atPath: dir + "/there.zip")!, id: world.id, version: Version("0.4.0")!, beside: app)
+    guard let old, old.app.path.contains(mount) else { check(false, "a disk with an older format"); return }
+    check(renamex_np(old.app.path, app.path, UInt32(RENAME_SWAP)) != 0 && AppSwap.obstacle(at: app) == nil && AppSwap.swap(old.app, with: app) && AppSwap.version(of: app, id: world.id)?.description == "0.4.0", "on a disk with an older format it moves in with two steps")
+    check(AppSwap.fingerprint(of: app, id: world.id, version: Version("0.4.0")!) == old.print && (try? fm.contentsOfDirectory(atPath: old.app.deletingLastPathComponent().path)) == ["old"], "whole, and the old one is out of the way")
+    check(!AppSwap.swap(old.app, with: app) && AppSwap.fingerprint(of: app, id: world.id, version: Version("0.4.0")!) == old.print, "if the second step fails, the first is undone")
 }
 
 /// A web server that only this Mac can reach. It behaves like the internet on a bad day.

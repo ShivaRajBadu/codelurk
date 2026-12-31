@@ -9,9 +9,7 @@ enum AppSwap {
         var disk = statfs()
         // macOS runs an app that was never moved from its download folder out of a hidden, read-only place.
         if statfs(app.path, &disk) != 0 || disk.f_flags & UInt32(MNT_RDONLY) != 0 || app.path.contains("/AppTranslocation/") { return .readOnly }
-        // On disks with an older format, two folders can't change places in one step.
-        let canSwap = (try? app.resourceValues(forKeys: [.volumeSupportsSwapRenamingKey]))?.volumeSupportsSwapRenaming == true
-        return canSwap && access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
+        return access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
     }
 
     /// A new version that waits, and the fingerprint it had when it was checked.
@@ -65,11 +63,23 @@ enum AppSwap {
         return (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
     }
 
-    /// Both change places in one step, so there is never a moment without an app, or with half of one. The old one ends up where the new one was.
+    /// Puts the new one where the old one is, and the old one into the folder where the new one was. If that fails, all is as it was.
     static func swap(_ new: URL, with old: URL) -> Bool {
-        guard renamex_np(new.path, old.path, UInt32(RENAME_SWAP)) == 0 else { return false }
+        // Both change places in one step, so there is never a moment without an app, or with half of one.
+        if renamex_np(new.path, old.path, UInt32(RENAME_SWAP)) != 0 {
+            // Disks with an older format can't do that, and macOS 15 was seen to refuse it although two steps were fine.
+            let aside = new.deletingLastPathComponent().appendingPathComponent("old").path
+            guard rename(old.path, aside) == 0 else { return false }
+            guard rename(new.path, old.path) == 0 else { rename(aside, old.path); return false }
+        }
         LSRegisterURL(old as CFURL, true) // So that Finder and the Dock know right away.
         return true
+    }
+
+    /// Lets macOS check a new version now. Otherwise its first start waits for that, and for seconds when Apple's server is slow.
+    static func scan(_ app: URL) {
+        // Before 14.4, apps that were moved after this got warnings.
+        if #available(macOS 14.4, *) { _ = run("/usr/bin/gktool", ["scan", app.path], limit: 10) }
     }
 
     /// Opens the app as soon as this one has quit.
@@ -80,12 +90,14 @@ enum AppSwap {
         try? p.run()
     }
 
-    private static func run(_ tool: String, _ arguments: [String]) -> Bool {
+    /// - Parameter limit: After so many seconds it is stopped.
+    private static func run(_ tool: String, _ arguments: [String], limit: Double = 600) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: tool)
         p.arguments = arguments
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
+        DispatchQueue.global().asyncAfter(deadline: .now() + limit) { [weak p] in if let p, p.isRunning { p.terminate() } }
         return (try? p.runToEnd()) != nil && p.terminationStatus == 0
     }
 }

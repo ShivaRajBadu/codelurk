@@ -29,6 +29,8 @@ final class Updater {
         /// Gets a file of at most so many bytes. A polite one leaves people alone who are short of data. Answers on the main thread.
         var get: (_ url: URL, _ limit: Int, _ isPolite: Bool, _ done: @escaping (Data?) -> Void) -> Void = Fetch.get
         var now: () -> Date = Date.init
+        /// Makes the first start of a new version as quick as any other.
+        var scan: (URL) -> Void = AppSwap.scan
         /// Whether the app is also running a second time, from the same place.
         var isOpenTwice: (URL) -> Bool = { app in NSWorkspace.shared.runningApplications.contains { $0.processIdentifier != getpid() && $0.bundleURL?.resolvingSymlinksInPath().path == app.path } }
         var quit: () -> Void = { NSApp.terminate(nil) }
@@ -97,6 +99,7 @@ final class Updater {
             let world = self.world
             DispatchQueue.global(qos: .utility).async {
                 let unpacked = download.matches(data) ? AppSwap.unpack(data, id: world.id, version: new, beside: world.app) : nil
+                if let unpacked { world.scan(unpacked.app) }
                 DispatchQueue.main.async {
                     self.waiting = unpacked
                     guard unpacked != nil else { self.done(.notGenuine); return }
