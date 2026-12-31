@@ -346,7 +346,10 @@ final class CodeView: NSView {
             other(PDFView.self, reuse: { _ in keepPosition }, make: { let v = PDFView(); v.autoScales = true; v.displaysPageBreaks = true; v.setAccessibilityLabel("PDF"); return v }) { v in
                 let page = v.document.flatMap { d in v.currentPage.map { d.index(for: $0) } }
                 v.document = PDFDocument(data: data)
-                if let page, let p = v.document?.page(at: page) { v.go(to: p) }
+                v.layoutDocumentView()
+                if let p = v.document?.page(at: page ?? 0) ?? v.document?.page(at: 0) {
+                    v.go(to: PDFDestination(page: p, at: NSPoint(x: 0, y: p.bounds(for: v.displayBox).maxY)))
+                }
             }
         }
         guard let formatted else { formattedView?.isHidden = true; return }

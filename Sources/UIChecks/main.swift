@@ -637,7 +637,16 @@ check(hits.isEmpty, "SVG contacts nothing \(hits)")
 // PDF
 openAndWait("paper.pdf")
 check((code.otherPreview as? PDFView)?.document?.pageCount == 3 && reader.formatButton.isHidden, "PDF opens with its pages")
-shot("18-pdf")
+let pdf = code.otherPreview as! PDFView
+spin(0.3)
+check(pdf.currentPage.map { pdf.document!.index(for: $0) } == 0 && pdf.convert(pdf.document!.page(at: 0)!.bounds(for: pdf.displayBox), from: pdf.document!.page(at: 0)!).maxY <= pdf.bounds.maxY + 1, "PDF starts at the top of page one")
+// PDF pages are drawn by the graphics chip, so they are only visible in a capture of the real window.
+if let shots {
+    typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    if let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"), let image = unsafeBitCast(f, to: Capture.self)(.null, 8, UInt32(window.windowNumber), 1)?.takeRetainedValue() {
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/18-pdf.png"))
+    }
+}
 openAndWait("fake.pdf"); check(code.otherPreview == nil && text.string == "not a pdf", "a file that only claims to be a PDF opens as text")
 
 // Tables
