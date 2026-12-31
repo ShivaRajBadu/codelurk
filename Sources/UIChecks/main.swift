@@ -341,6 +341,89 @@ reader.openFolder(plain)
 check(!reader.sinceCommit && !reader.validateMenuItem(NSMenuItem(title: "", action: #selector(ReaderWindow.goBack), keyEquivalent: "")), "new folder starts fresh")
 reader.toggleCompare(); wait("folder without git explained") { !reader.isCheckingGit && reader.sidebar.empty.stringValue.contains("isn’t in a git repository") }
 
+// Tabs
+reader.openFolder(dir); listed = false; reader.workspace!.files { _, _ in listed = true }; wait(nil) { listed }; spin(0.4)
+openAndWait("src/a.ts"); openAndWait("src/b.ts")
+check(reader.tabs.map(\.path) == ["src/b.ts"], "looking around reuses one tab")
+reader.keepTab(); openAndWait("src/store.ts"); reader.keep("src/store.ts"); openAndWait("util.py")
+check(reader.tabs.map(\.path) == ["src/b.ts", "src/store.ts", "util.py"] && reader.tabs.map(\.kept) == [true, true, false], "kept tabs stay")
+openAndWait("src/store.ts"); code.scroll.contentView.scroll(to: NSPoint(x: 0, y: text.y(ofRow: 40))); let placeBefore = code.topLine
+reader.nextTab(); wait(nil) { !reader.isLoading }; check(reader.current == "util.py", "next tab")
+reader.nextTab(); wait(nil) { !reader.isLoading }; check(reader.current == "src/b.ts", "next tab wraps around")
+reader.previousTab(); reader.previousTab(); wait(nil) { !reader.isLoading }
+check(reader.current == "src/store.ts" && placeBefore > 0 && code.topLine == placeBefore, "tab returns to the same line")
+write("lib/util.py", "x = 1\n"); write("src/b.ts", "function same() { return 1 }\n"); wait(nil) { reader.changes["lib/util.py"] != nil && reader.changes["src/b.ts"] != nil }
+reader.keep("util.py"); openAndWait("lib/util.py")
+check(reader.tabBar.titles == ["b.ts", "store.ts", "./util.py", "lib/util.py"], "same names told apart \(reader.tabBar.titles)")
+shot("12-tabs"); shot("12-tabs-dark", dark: true)
+reader.close("src/store.ts"); check(reader.current == "lib/util.py" && reader.tabs.count == 3, "closing another tab stays here")
+reader.closeTab(); wait(nil) { !reader.isLoading }; check(reader.current == "util.py", "closing a tab shows its neighbour")
+reader.closeTab(); reader.closeTab(); wait(nil) { !reader.isLoading }
+check(reader.current == nil && reader.tabs.isEmpty && text.string.isEmpty && reader.tabBar.isHidden, "closing the last tab")
+for i in 0..<60 { write("many/f\(i).txt", "\(i)\n") }
+for i in 0..<60 { reader.open("many/f\(i).txt"); reader.keep("many/f\(i).txt") }; wait(nil) { !reader.isLoading }
+window.layoutIfNeeded(); check(window.frame.width <= 1200 && text.string == "59", "60 tabs do not stretch the window")
+while !reader.tabs.isEmpty { reader.closeTab() }
+
+// Markdown
+write("docs/guide.md", "---\ntitle: x\n---\n# Guide\n\nSome **bold**, *slanted*, `code` and ~~old~~ text.\nSame paragraph.\n\n- one\n- two\n  - inner\n\n1. first\n2. second\n\n> quoted\n\n```ts\nconst a = 1 // note\n```\n\n| Name | Size |\n| --- | --- |\n| a | 1 |\n| b |  |\n\n---\n\n[web](https://example.com) [file](../src/a.ts) [bad](file:///etc/passwd) [out](../../../etc/hosts)\n\n![logo](https://example.com/x.png)\n\n<b>html</b>\n")
+wait(nil) { reader.changes["docs/guide.md"] != nil }
+openAndWait("docs/guide.md"); check(!code.isFormatted && !reader.formatButton.isHidden, "changed Markdown opens as source, to show the changes")
+reader.markAllRead(); wait(nil) { reader.changes.isEmpty && !reader.isLoading }
+reader.open("docs/guide.md"); wait("read Markdown opens formatted") { !reader.isLoading && code.isFormatted }
+let page = code.activeText.string
+check(page.hasPrefix("Guide\n") && page.contains("bold") && !page.contains("**") && !page.contains("title: x") && !page.contains("```"), "Markdown marks are gone")
+check(page.contains("•\tone\n") && page.contains("•\tinner\n") && page.contains("1.\tfirst\n2.\tsecond\n"), "lists")
+check(page.contains("const a = 1 // note\n") && page.contains("Name\nSize\na\n1\n"), "code and tables")
+check(page.contains("[Image: logo]"), "pictures are named, not downloaded")
+let storage = code.activeText.textStorage!
+check(storage.attribute(.foregroundColor, at: (page as NSString).range(of: "const a").location, effectiveRange: nil) as? NSColor == Theme.color(.keyword), "code blocks are coloured")
+window.layoutIfNeeded()
+check(abs(code.activeText.frame.width - code.activeText.enclosingScrollView!.contentSize.width) < 1, "formatted page fits the window")
+shot("13-markdown"); shot("13-markdown-dark", dark: true)
+var opened: [URL] = []; reader.openExternally = { opened.append($0) }
+func followLink(_ word: String) { let i = (page as NSString).range(of: word).location; _ = code.formattedView!.textView(code.activeText, clickedOnLink: storage.attribute(.link, at: i, effectiveRange: nil)!, at: i) }
+followLink("web"); followLink("bad"); followLink("out")
+check(opened.map(\.absoluteString) == ["https://example.com"] && reader.current == "docs/guide.md", "only web links leave the app")
+followLink("file"); wait("link opens a file here") { reader.current == "src/a.ts" && !reader.isLoading && !code.isFormatted }
+openAndWait("docs/guide.md"); reader.writeNote(); check(reader.status.stringValue.contains("Show Source"), "commenting explains itself")
+reader.toggleFormatted(); wait("switch to source") { !reader.isLoading && !code.isFormatted }
+reader.toggleFormatted(); wait(nil) { !reader.isLoading }; reader.showGoToLine(); reader.quickOpen.field.stringValue = "4"; reader.quickOpen.openSelected()
+wait("go to line shows the source") { !reader.isLoading && !code.isFormatted && code.selectedLines()?.first == 4 }
+for bad in ["", "#", "|a|\n|-", "```\n", "- \n  - ", "\0", "---\n", "---\n---\n", "[x](", String(repeating: "> ", count: 300) + "x", String(repeating: "- a\n", count: 3000)] { _ = Markdown.render(bad, size: 14) }
+check(true, "broken Markdown does not crash")
+
+// Find works while the sidebar has the keyboard
+openAndWait("src/a.ts"); window.makeFirstResponder(reader.sidebar.outline)
+let findItem = app.mainMenu!.items.flatMap { $0.submenu!.items }.first { $0.title == "Find in File…" }!
+reader.findInFile(findItem); spin(0.1)
+check(code.scroll.isFindBarVisible, "⌘F works from the sidebar")
+code.scroll.isFindBarVisible = false
+
+// Reopening the same folder
+let delegate = AppDelegate()
+delegate.open(URL(fileURLWithPath: dir)); listed = false; delegate.reader.workspace!.files { _, _ in listed = true }; wait(nil) { listed }; spin(0.4)
+let first = delegate.reader.workspace!
+write("src/a.ts", "function same() { return 2 }\n"); wait(nil) { delegate.reader.changes["src/a.ts"] != nil }
+delegate.open(URL(fileURLWithPath: dir)); delegate.open(URL(fileURLWithPath: dir + "/src/a.ts"))
+check(delegate.reader.workspace === first && delegate.reader.changes["src/a.ts"] != nil && delegate.reader.current == "src/a.ts", "reopening a folder keeps unread changes")
+delegate.reader.workspace!.stop(wait: true); delegate.reader.window!.orderOut(nil)
+
+// Terminal command
+let fakeApp = dir + "/My Apps/CodeLurk.app"
+try! fm.createDirectory(atPath: fakeApp + "/Contents/Resources", withIntermediateDirectories: true)
+try! fm.copyItem(atPath: fm.currentDirectoryPath + "/scripts/lurk", toPath: fakeApp + "/Contents/Resources/lurk")
+try! fm.createSymbolicLink(atPath: dir + "/lurk-link", withDestinationPath: fakeApp + "/Contents/Resources/lurk")
+func lurk(_ a: [String]) -> (String, Int32) {
+    let p = Process(), o = Pipe(); p.executableURL = URL(fileURLWithPath: dir + "/lurk-link"); p.arguments = a; p.currentDirectoryURL = URL(fileURLWithPath: dir + "/src")
+    p.environment = ["LURK_DRY_RUN": "1", "PATH": "/usr/bin:/bin"]; p.standardOutput = o; p.standardError = FileHandle.nullDevice; try! p.run()
+    let d = o.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+    return (String(decoding: d, as: UTF8.self).trimmingCharacters(in: .newlines).replacingOccurrences(of: "/private", with: ""), p.terminationStatus)
+}
+let bare = dir.replacingOccurrences(of: "/private", with: ""), appPath = bare + "/My Apps/CodeLurk.app|" + bare
+check(lurk([]) == (appPath + "/src", 0) && lurk(["a.ts"]) == (appPath + "/src/a.ts", 0) && lurk([".."]) == (appPath, 0), "lurk opens folders and files \(lurk([]))")
+check(lurk(["missing"]).1 == 1, "lurk explains a missing path")
+
 // Every shortcut must be unique
 var keys: [String: String] = [:], clash: [String] = []
 for top in app.mainMenu!.items { for i in top.submenu!.items where !i.keyEquivalent.isEmpty {

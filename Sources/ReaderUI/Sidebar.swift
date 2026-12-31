@@ -48,6 +48,8 @@ private final class RowCell: NSTableCellView {
 
 final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTableViewDataSource, NSTableViewDelegate {
     var onOpen: ((String) -> Void)?
+    /// Double-clicking a file keeps its tab.
+    var onKeep: ((String) -> Void)?
     let outline = NSOutlineView()
     let table = NSTableView()
     let search = SearchPane()
@@ -76,6 +78,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             t.rowHeight = 24
             t.backgroundColor = .clear
             t.target = self
+            t.doubleAction = #selector(doubleClicked)
         }
         outline.outlineTableColumn = outline.tableColumns[0]
         outline.indentationPerLevel = 13
@@ -247,6 +250,11 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
     @objc private func outlineClicked() {
         guard let node = outline.item(atRow: outline.clickedRow) as? Node, node.isDirectory else { return }
         if outline.isItemExpanded(node) { outline.animator().collapseItem(node) } else { outline.animator().expandItem(node) }
+    }
+
+    @objc private func doubleClicked(_ t: NSTableView) {
+        if t === table { if ordered.indices.contains(t.clickedRow) { onKeep?(ordered[t.clickedRow]) } }
+        else if let node = outline.item(atRow: outline.clickedRow) as? Node, !node.isDirectory { onKeep?(node.rel) }
     }
 
     // MARK: Changes

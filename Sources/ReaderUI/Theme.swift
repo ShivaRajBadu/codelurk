@@ -46,6 +46,7 @@ enum Theme {
     static let added = dynamic(0x1A7F37, 0x57C26E)
     static let removed = dynamic(0xCF222E, 0xF47067)
     static let modified = dynamic(0x8A5A00, 0xE0B050)
+    static let codeBackground = dynamic(0xF0F2F4, 0x272A30)
     static let addedRow = dynamic(0x2DA44E, 0x3FB950, alpha: 0.15)
     static let removedRow = dynamic(0xE5534B, 0xF85149, alpha: 0.15)
 

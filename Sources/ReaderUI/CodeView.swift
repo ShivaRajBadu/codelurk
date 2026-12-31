@@ -183,6 +183,7 @@ final class CodeView: NSView {
     }
 
     func show(message text: String, image: NSImage? = nil) {
+        show(formatted: nil, keepPosition: false)
         show(image: image)
         document = Document()
         textView.rows = []
@@ -198,6 +199,7 @@ final class CodeView: NSView {
     func show(_ doc: Document, position: Position) {
         if let m = doc.message { show(message: m, image: doc.image); document = doc; return }
         show(image: nil)
+        if case .keep = position { show(formatted: doc.formatted, keepPosition: true) } else { show(formatted: doc.formatted, keepPosition: false) }
         var anchor: (line: Int32, offset: CGFloat)?
         if case .keep = position { anchor = topAnchorLine() }
         let x = scroll.contentView.bounds.minX
@@ -302,6 +304,29 @@ final class CodeView: NSView {
         let target = forward ? all.first { CGFloat($0) > here + 0.5 } ?? all[0] : all.last { CGFloat($0) < here - 0.5 } ?? all[all.count - 1]
         scroll(toRow: target, offset: quarter)
         selectRow(target)
+    }
+
+    /// The text the user is looking at.
+    var activeText: NSTextView { formattedView.map { $0.isHidden ? textView : $0.textView } ?? textView }
+    var isFormatted: Bool { formattedView?.isHidden == false }
+    var onLink: ((URL) -> Void)?
+    private(set) var formattedView: FormattedView?
+
+    /// Covers the source, which stays loaded underneath so switching back keeps its place.
+    private func show(formatted: NSAttributedString?, keepPosition: Bool) {
+        guard let formatted else { formattedView?.isHidden = true; return }
+        let v = formattedView ?? {
+            let v = FormattedView(frame: bounds)
+            v.autoresizingMask = [.width, .height]
+            v.onLink = { [weak self] in self?.onLink?($0) }
+            addSubview(v)
+            formattedView = v
+            return v
+        }()
+        let wasHidden = v.isHidden
+        v.isHidden = false
+        v.frame = bounds
+        v.show(formatted, keepPosition: keepPosition && !wasHidden)
     }
 
     private var selectedRow: Int?

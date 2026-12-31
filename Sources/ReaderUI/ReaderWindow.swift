@@ -24,12 +24,18 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     private var unread: [String: Change] = [:]
     private var gitRequest = 0
     private(set) var isCheckingGit = false
+    private(set) var tabs: [Tab] = []
+    let tabBar = TabBar()
+    /// Files switched by hand between formatted and source. Otherwise Markdown is formatted unless it has changes to show.
+    private var formattedChoice: [String: Bool] = [:]
+    let formatButton = NSButton(title: "Source", target: nil, action: nil)
     private struct Place { let path: String; let line: Int32 }
     private var back: [Place] = [], forward: [Place] = []
     private(set) var review: [AgentNote] = []
     private(set) var note: NotePopover?
     private var definitionJob: FileSearch?
     private var noticeID = 0
+    private var tabHeight: NSLayoutConstraint!
     private var shownChange: Change?
     private var lastFollowed = Date.distantPast
     private var generation = 0
@@ -62,15 +68,20 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         openButton.controlSize = .large
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let header = NSStackView(views: [path, status, spacer, markButton])
+        formatButton.target = self
+        formatButton.action = #selector(toggleFormatted)
+        formatButton.controlSize = .small
+        let header = NSStackView(views: [path, status, spacer, formatButton, markButton])
         header.spacing = 12
         header.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
         let line = NSBox()
         line.boxType = .separator
-        for v in [header, line, code, openButton] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; main.view.addSubview(v) }
+        for v in [tabBar, header, line, code, openButton] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; main.view.addSubview(v) }
+        tabHeight = tabBar.heightAnchor.constraint(equalToConstant: 0)
         let top = main.view.safeAreaLayoutGuide.topAnchor
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: top), header.heightAnchor.constraint(equalToConstant: 34), header.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), header.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
+            tabBar.topAnchor.constraint(equalTo: top), tabBar.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), tabBar.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), tabHeight,
+            header.topAnchor.constraint(equalTo: tabBar.bottomAnchor), header.heightAnchor.constraint(equalToConstant: 34), header.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), header.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
             line.topAnchor.constraint(equalTo: header.bottomAnchor), line.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), line.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
             code.topAnchor.constraint(equalTo: line.bottomAnchor), code.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), code.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), code.bottomAnchor.constraint(equalTo: main.view.bottomAnchor),
             openButton.centerXAnchor.constraint(equalTo: main.view.centerXAnchor), openButton.topAnchor.constraint(equalTo: code.message.bottomAnchor, constant: 16),
@@ -90,6 +101,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         window.center()
         sidebar.onOpen = { [weak self] in self?.open($0) }
         sidebar.search.onOpen = { [weak self] m, query in self?.open(m.path, position: .match(line: m.line, text: query)) }
+        sidebar.onKeep = { [weak self] in self?.keep($0) }
+        tabBar.onSelect = { [weak self] in self?.open($0) }
+        tabBar.onKeep = { [weak self] in self?.keep($0) }
+        tabBar.onClose = { [weak self] in self?.close($0) }
+        code.onLink = { [weak self] in self?.follow(link: $0) }
         sidebar.onCompare = { [weak self] in self?.setSinceCommit($0) }
         code.textView.onNameClick = { [weak self] name, uses in uses ? self?.findUses(of: name) : self?.goToDefinition(of: name) }
         NotificationCenter.default.addObserver(self, selector: #selector(refreshGit), name: NSWindow.didBecomeKeyNotification, object: window)
@@ -116,6 +132,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         definitionJob?.cancel()
         note?.popover.close()
         review = []
+        tabs = []
+        formattedChoice = [:]
         back = []
         forward = []
         current = nil
@@ -197,7 +215,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     func open(_ rel: String, position requested: CodeView.Position? = nil, remember: Bool = true) {
         guard let workspace else { return }
         let change = changes[rel]
-        var position = requested ?? (rel == current ? .keep : change?.kind == .modified ? .firstChange : .top)
+        let remembered = tabs.first { $0.path == rel }?.line ?? 0
+        var position = requested ?? (rel == current ? .keep : change?.kind == .modified ? .firstChange : remembered > 0 ? .restore(line: remembered) : .top)
+        // A line number only means something in the source.
+        if case .match = position { formattedChoice[rel] = false }
+        showInTab(rel)
         // A live edit that lands mid-load must not lose the place this load was heading for.
         if case .keep = position {} else if remember, let current {
             let here = Place(path: current, line: code.topLine)
@@ -212,10 +234,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         generation += 1
         isLoading = true
         let target = position
-        let id = generation, full = workspace.root + "/" + rel, attributes = code.attributes, showChanges = showChanges
+        let id = generation, formattedSize = isFormatted(rel) ? code.fontSize + 1 : nil
+        let full = workspace.root + "/" + rel, attributes = code.attributes, showChanges = showChanges
         let finish: (Workspace.Baseline?) -> Void = { [weak self] baseline in
             DispatchQueue.global(qos: .userInitiated).async {
-                let doc = Document.load(path: full, name: (rel as NSString).lastPathComponent, change: change, baseline: baseline, showChanges: showChanges, attributes: attributes)
+                let doc = Document.load(path: full, name: (rel as NSString).lastPathComponent, change: change, baseline: baseline, showChanges: showChanges, formattedSize: formattedSize, attributes: attributes)
                 DispatchQueue.main.async {
                     // A newer request replaces this one, so fast clicking never shows the wrong file.
                     guard let self, id == self.generation else { return }
@@ -238,6 +261,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     private func updateHeader() {
         openButton.isHidden = workspace != nil
         noticeID += 1
+        tabBar.update(tabs, current: current, changes: changes)
+        tabHeight.constant = tabs.isEmpty ? 0 : 30
+        tabBar.isHidden = tabs.isEmpty
+        formatButton.isHidden = !(current.map { Markdown.isMarkdown($0) } ?? false)
+        formatButton.title = current.map(isFormatted) == true ? "Show Source" : "Show Formatted"
         path.stringValue = current ?? ""
         path.toolTip = current
         guard let current, let change = changes[current] else {
@@ -270,6 +298,84 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         status.stringValue = text
         let id = noticeID
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if let self, id == self.noticeID { self.updateHeader() } }
+    }
+
+    // MARK: Tabs
+
+    private func showInTab(_ rel: String) {
+        if let current, !isLoading, let i = tabs.firstIndex(where: { $0.path == current }) { tabs[i].line = code.topLine }
+        if tabs.contains(where: { $0.path == rel }) { return }
+        if let i = tabs.firstIndex(where: { !$0.kept }) { tabs[i] = Tab(path: rel) } else { tabs.append(Tab(path: rel)) }
+    }
+
+    func keep(_ rel: String) {
+        guard let i = tabs.firstIndex(where: { $0.path == rel }) else { return }
+        tabs[i].kept = true
+        updateHeader()
+    }
+    @objc func keepTab() { if let current { keep(current) } }
+
+    func close(_ rel: String) {
+        guard let i = tabs.firstIndex(where: { $0.path == rel }) else { return }
+        tabs.remove(at: i)
+        guard rel == current else { updateHeader(); return }
+        if let next = tabs.indices.contains(i) ? tabs[i] : tabs.last { open(next.path, remember: false); return }
+        generation += 1
+        isLoading = false
+        current = nil
+        shownChange = nil
+        note?.popover.close()
+        code.show(message: "Choose a file on the left, or press ⌘P to find one by name.")
+        updateHeader()
+    }
+    @objc func closeTab() { if let current { close(current) } else { window?.performClose(nil) } }
+    @objc func nextTab() { switchTab(1) }
+    @objc func previousTab() { switchTab(-1) }
+    private func switchTab(_ by: Int) {
+        guard tabs.count > 1, let i = tabs.firstIndex(where: { $0.path == current }) else { return }
+        open(tabs[(i + by + tabs.count) % tabs.count].path)
+    }
+
+    // MARK: Markdown
+
+    private func isFormatted(_ rel: String) -> Bool { Markdown.isMarkdown(rel) && formattedChoice[rel] ?? (changes[rel] == nil || !showChanges) }
+    @objc func toggleFormatted() {
+        guard let current, Markdown.isMarkdown(current) else { return }
+        formattedChoice[current] = !isFormatted(current)
+        reload()
+    }
+
+    /// Opens web links in the browser and links to files here. Anything else is ignored.
+    private func follow(link: URL) {
+        if let scheme = link.scheme?.lowercased() {
+            if ["http", "https", "mailto"].contains(scheme) { openExternally(link) } else { notify("This kind of link can’t be opened") }
+            return
+        }
+        guard let workspace, let current, let raw = link.path.removingPercentEncoding, !raw.isEmpty else { return }
+        let folder = (current as NSString).deletingLastPathComponent
+        // Resolved by hand: the system's version also rewrites /private paths, so they no longer match the root.
+        var parts: [Substring] = [], outside = false
+        for p in ((raw.hasPrefix("/") ? "" : folder + "/") + raw).split(separator: "/") where p != "." {
+            if p != ".." { parts.append(p) } else if parts.popLast() == nil { outside = true }
+        }
+        let rel = parts.joined(separator: "/")
+        var isDirectory: ObjCBool = false
+        guard !outside, FileManager.default.fileExists(atPath: workspace.root + "/" + rel, isDirectory: &isDirectory), !isDirectory.boolValue else { notify("“\(raw)” isn’t a file in this folder"); return }
+        open(rel)
+    }
+    /// Replaced in tests, so they never open a browser.
+    var openExternally: (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    /// The menu item may be used while the sidebar has the keyboard, so send it to the text directly.
+    @objc func findInFile(_ sender: NSMenuItem) {
+        window?.makeFirstResponder(code.activeText)
+        code.activeText.performFindPanelAction(sender)
+    }
+
+    @objc func copyTerminalSetup() {
+        guard let script = Bundle.main.path(forResource: "lurk", ofType: nil) else { return }
+        copy("sudo ln -sf '" + script.replacingOccurrences(of: "'", with: "'\\''") + "' /usr/local/bin/lurk")
+        notify("Copied. Paste it into Terminal, then use: lurk .")
     }
 
     // MARK: Moving around
@@ -326,6 +432,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     // MARK: Comments for an agent
 
     @objc func writeNote() {
+        if code.isFormatted { notify("Choose Show Source to comment on lines"); return }
         guard let path = current, let sel = code.selectedLines() else { notify("Open a text file first"); return }
         func make(_ comment: String) -> AgentNote { AgentNote(path: path, first: sel.first, last: sel.last, code: sel.code, comment: comment, removed: sel.removed) }
         note?.popover.close()
@@ -388,6 +495,12 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         switch item.action {
         case #selector(markRead): return !sinceCommit && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
+        case #selector(findInFile(_:)): return !code.textView.rows.isEmpty
+        case #selector(nextTab), #selector(previousTab): return tabs.count > 1
+        case #selector(keepTab): return tabs.contains { $0.path == current && !$0.kept }
+        case #selector(toggleFormatted):
+            item.state = code.isFormatted ? .on : .off
+            return current.map { Markdown.isMarkdown($0) } ?? false
         case #selector(goBack): return !back.isEmpty
         case #selector(goForward): return !forward.isEmpty
         case #selector(writeNote), #selector(showGoToLine), #selector(goToDefinitionAtCursor), #selector(findUsesAtCursor): return !code.textView.rows.isEmpty

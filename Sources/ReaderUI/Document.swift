@@ -9,6 +9,7 @@ struct Document {
     var text = NSAttributedString()
     var message: String?
     var image: NSImage?
+    var formatted: NSAttributedString?
     var added = 0
     var removed = 0
     var marking = Marking.fromDisk
@@ -18,7 +19,7 @@ struct Document {
     /// AppKit lays out very long lines (minified files) extremely slowly.
     static let maxLineUnits = 5_000
 
-    static func load(path: String, name: String, change: Change?, baseline: Workspace.Baseline?, showChanges: Bool, attributes: [NSAttributedString.Key: Any]) -> Document {
+    static func load(path: String, name: String, change: Change?, baseline: Workspace.Baseline?, showChanges: Bool, formattedSize: CGFloat? = nil, attributes: [NSAttributedString.Key: Any]) -> Document {
         var doc = Document()
         var old: SourceText?
         if case .content(let d)? = baseline { old = SourceText(data: d) }
@@ -52,6 +53,7 @@ struct Document {
             return doc
         }
         guard let new = SourceText(data: data) else { doc.message = "This is a binary file, so it can’t be shown as text."; return doc }
+        if let formattedSize, data.count <= Markdown.maxSize, !new.units.isEmpty { doc.formatted = Markdown.render(String(decoding: new.units, as: UTF16.self), size: formattedSize) }
         if showChanges, let old {
             doc.rows = LineDiff.rows(old: old, new: new)
             for r in doc.rows { if r.kind == .added { doc.added += 1 } else if r.kind == .removed { doc.removed += 1 } }

@@ -39,6 +39,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     func open(_ url: URL) {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return }
+        // Reopening what is already open must not forget its unread changes.
+        if let root = reader.workspace?.root, let real = realpath(url.path, nil) {
+            let path = String(cString: real)
+            free(real)
+            reader.showWindow(nil)
+            if path == root { return }
+            if !isDirectory.boolValue, path.hasPrefix(root + "/") { reader.open(String(path.dropFirst(root.count + 1))); return }
+        }
         let folder = isDirectory.boolValue ? url : url.deletingLastPathComponent()
         UserDefaults.standard.set(folder.path, forKey: "lastFolder")
         let recent = Self.recentFolders.filter { $0 != folder.path }
@@ -85,7 +93,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         }
         let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
         add("CodeLurk", [
-            item("About CodeLurk", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), .separator(),
+            item("About CodeLurk", #selector(NSApplication.orderFrontStandardAboutPanel(_:))), item("Set Up Terminal Command", #selector(ReaderWindow.copyTerminalSetup)), .separator(),
             item("Hide CodeLurk", #selector(NSApplication.hide(_:)), "h"), item("Quit CodeLurk", #selector(NSApplication.terminate(_:)), "q"),
         ])
         let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
@@ -94,23 +102,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         add("File", [
             item("Open Folder…", #selector(AppDelegate.openFolder), "o"), recent, item("Find File by Name…", #selector(ReaderWindow.showQuickOpen), "p"), .separator(),
             item("Copy Path", #selector(ReaderWindow.copyPath), "c", [.command, .option]), item("Show in Finder", #selector(ReaderWindow.revealInFinder), "r", [.command, .option]), .separator(),
-            item("Close Window", #selector(NSWindow.performClose(_:)), "w"),
+            item("Close Tab", #selector(ReaderWindow.closeTab), "w"), item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]),
         ])
         add("Edit", [
             item("Copy", #selector(NSText.copy(_:)), "c"), item("Select All", #selector(NSText.selectAll(_:)), "a"), .separator(),
-            item("Find in File…", #selector(NSTextView.performFindPanelAction(_:)), "f", tag: Int(NSFindPanelAction.showFindPanel.rawValue)),
-            item("Find Next", #selector(NSTextView.performFindPanelAction(_:)), "g", tag: Int(NSFindPanelAction.next.rawValue)),
-            item("Find Previous", #selector(NSTextView.performFindPanelAction(_:)), "g", [.command, .shift], tag: Int(NSFindPanelAction.previous.rawValue)), .separator(),
+            item("Find in File…", #selector(ReaderWindow.findInFile(_:)), "f", tag: Int(NSFindPanelAction.showFindPanel.rawValue)),
+            item("Find Next", #selector(ReaderWindow.findInFile(_:)), "g", tag: Int(NSFindPanelAction.next.rawValue)),
+            item("Find Previous", #selector(ReaderWindow.findInFile(_:)), "g", [.command, .shift], tag: Int(NSFindPanelAction.previous.rawValue)), .separator(),
             item("Search in All Files…", #selector(ReaderWindow.showSearch), "f", [.command, .shift]),
         ])
         add("View", [
             item("Files", #selector(ReaderWindow.showFiles), "1"), item("Changes", #selector(ReaderWindow.showChanged), "2"),
             item("Show or Hide Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "b"), .separator(),
-            item("Bigger Text", #selector(ReaderWindow.biggerText), "+"), item("Smaller Text", #selector(ReaderWindow.smallerText), "-"), item("Default Text Size", #selector(ReaderWindow.defaultText), "0"), .separator(),
+            item("Formatted Markdown", #selector(ReaderWindow.toggleFormatted), "m", [.command, .shift]), item("Bigger Text", #selector(ReaderWindow.biggerText), "+"), item("Smaller Text", #selector(ReaderWindow.smallerText), "-"), item("Default Text Size", #selector(ReaderWindow.defaultText), "0"), .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
         add("Go", [
             item("Back", #selector(ReaderWindow.goBack), "["), item("Forward", #selector(ReaderWindow.goForward), "]"), .separator(),
+            item("Next Tab", #selector(ReaderWindow.nextTab), "\t", .control), item("Previous Tab", #selector(ReaderWindow.previousTab), "\t", [.control, .shift]), item("Keep Tab Open", #selector(ReaderWindow.keepTab), "t"), .separator(),
             item("Symbol in File…", #selector(ReaderWindow.showSymbols), "o", [.command, .shift]), item("Line…", #selector(ReaderWindow.showGoToLine), "g", .control), .separator(),
             item("Definition", #selector(ReaderWindow.goToDefinitionAtCursor), "j", [.command, .control]), item("Find Uses", #selector(ReaderWindow.findUsesAtCursor), "u", [.command, .control]),
         ])

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Opens a folder or file in CodeLurk: lurk [path]
+set -eu
+self="$0"
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
+done
+app="$(cd "$(dirname "$self")/../.." && pwd)"
+target="${1:-.}"
+case "$target" in -h|--help) echo "usage: lurk [folder or file]"; exit 0 ;; esac
+if [ ! -e "$target" ]; then echo "lurk: $target: no such file or folder" >&2; exit 1; fi
+if [ -d "$target" ]; then target="$(cd "$target" && pwd)"; else target="$(cd "$(dirname "$target")" && pwd)/$(basename "$target")"; fi
+[ "${LURK_DRY_RUN:-}" ] && { echo "$app|$target"; exit 0; }
+exec open -a "$app" "$target"
