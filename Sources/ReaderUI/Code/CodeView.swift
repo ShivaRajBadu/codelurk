@@ -117,6 +117,9 @@ final class CodeView: NSView {
         marks.isHidden = true
     }
 
+    /// Where a line should be after the next reload, instead of what is at the top now.
+    var nextAnchor: (line: Int32, offset: CGFloat)?
+
     enum Position {
         case top, firstChange, lastChange, keep, match(line: Int32, text: String), restore(line: Int32)
         /// A heading that a link leads to, by its name.
@@ -124,6 +127,7 @@ final class CodeView: NSView {
     }
 
     func show(_ doc: Document, position: Position) {
+        defer { nextAnchor = nil }
         if let m = doc.message { show(message: m, image: doc.image); document = doc; return }
         show(image: nil)
         let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true && !isFinding
@@ -131,7 +135,7 @@ final class CodeView: NSView {
         var selection: (from: Spot, to: Spot, isJump: Bool)?
         if case .keep = position {
             isSameFile = true
-            anchor = (preview?.topLine.map { (Int32($0), 0) } ?? topAnchorLine()).map { (doc.newLine(of: $0.line), $0.offset) }
+            anchor = (nextAnchor ?? preview?.topLine.map { (Int32($0), 0) } ?? topAnchorLine()).map { (doc.newLine(of: $0.line), $0.offset) }
             let s = textView.selectedRange()
             if textView.showsCursorLine, let from = spot(at: s.location, doc), let to = spot(at: NSMaxRange(s), doc) { selection = (from, to, selectedRow != nil) }
         }
@@ -151,7 +155,9 @@ final class CodeView: NSView {
         marks.isHidden = scroll.isHidden || marks.marks.isEmpty
         marksWidth.constant = marks.isHidden ? 0 : MarkStrip.width
         updateWrapping()
-        let digits = CGFloat(max(3, String(doc.rows.count).count))
+        // Numbers only go up, so the last ones are the widest. With hidden lines they are far above the number of rows.
+        let last = Int(max(doc.rows.last { $0.isCurrent }?.line ?? 0, doc.rows.last { $0.kind != .filler }?.line ?? 0))
+        let digits = CGFloat(max(3, String(max(doc.rows.count, last + 1)).count))
         gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + 24
         layoutSubtreeIfNeeded()
         switch position {
@@ -196,7 +202,7 @@ final class CodeView: NSView {
     private func spot(at index: Int, _ new: Document) -> Spot? {
         guard !textView.rows.isEmpty else { return nil }
         let i = textView.row(at: index), row = textView.rows[i]
-        return row.kind == .filler ? nil : Spot(kind: row.isCurrent ? .same : .removed, line: row.isCurrent ? new.newLine(of: row.line) : row.line, column: index - textView.characters(ofRow: i).location)
+        return row.kind == .filler || row.kind == .gap ? nil : Spot(kind: row.isCurrent ? .same : .removed, line: row.isCurrent ? new.newLine(of: row.line) : row.line, column: index - textView.characters(ofRow: i).location)
     }
     private func index(of s: Spot) -> Int? {
         guard let i = s.kind == .same ? textView.row(ofLine: s.line) : textView.rows.firstIndex(where: { $0.kind == .removed && $0.line == s.line }) else { return nil }
@@ -248,15 +254,17 @@ final class CodeView: NSView {
         func code(_ some: [Int]) -> String { some.map { textView.substring(textView.characters(ofRow: $0)) }.joined(separator: "\n") }
         if let other = right {
             guard other.count == rows.count else { return nil }
-            let some = (a...b).filter { rows[$0].kind != .filler }
+            let some = (a...b).filter { rows[$0].kind != .filler && rows[$0].kind != .gap }
             if let first = some.first, let last = some.last, some.allSatisfy({ rows[$0].kind == .same }) { return (Int(other[first].line) + 1, Int(other[last].line) + 1, code(some), false) }
             let near = other[...a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
             return some.isEmpty ? nil : (near, near, code(some), true)
         }
         let current = (a...b).filter { rows[$0].isCurrent }
-        if let first = current.first, let last = current.last { return (Int(rows[first].line) + 1, Int(rows[last].line) + 1, code(current), false) }
+        if let first = current.first, let last = current.last { return (Int(rows[first].line) + 1, Int(rows[last].line) + 1, code((a...b).filter { rows[$0].isCurrent || rows[$0].kind == .gap }), false) }
+        let removed = (a...b).filter { rows[$0].kind == .removed }
+        if removed.isEmpty { return nil } // Only a row in place of hidden lines.
         let near = rows[..<a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
-        return (near, near, code(Array(a...b)), true)
+        return (near, near, code(removed), true)
     }
 
     /// The changed row at the cursor, or the one that was jumped to last.
@@ -265,7 +273,7 @@ final class CodeView: NSView {
         let row = textView.rows[i]
         // Beside the earlier version, an empty row stands for the removed line next to it.
         if row.kind == .filler { return document.oldRows.indices.contains(i) && document.oldRows[i].kind == .removed ? document.oldRows[i] : nil }
-        return row.kind == .same ? nil : row
+        return row.isChange ? row : nil
     }
 
     /// Where the selection is on screen, for placing a popover.
@@ -281,7 +289,7 @@ final class CodeView: NSView {
     /// First row of each block of changed lines.
     var hunks: [Int] {
         let rows = textView.rows
-        return rows.indices.filter { rows[$0].kind != .same && ($0 == 0 || rows[$0 - 1].kind == .same) }
+        return rows.indices.filter { rows[$0].isChange && ($0 == 0 || !rows[$0 - 1].isChange) }
     }
 
     /// Goes to the next or previous change. Returns false if there are no more in this file.
@@ -300,7 +308,7 @@ final class CodeView: NSView {
     private func changeMarks(_ doc: Document) -> [MarkStrip.Mark] {
         let rows = doc.isCut ? doc.rows.dropLast() : doc.rows[...]
         var out: [MarkStrip.Mark] = []
-        for (i, r) in rows.enumerated() where r.kind != .same {
+        for (i, r) in rows.enumerated() where r.isChange {
             // Beside the earlier version, an empty row stands for a removed line.
             let kind: MarkStrip.Kind = r.kind == .added ? .added : .removed
             if let last = out.last, last.kind == kind, last.rows.upperBound == i { out[out.count - 1].rows = last.rows.lowerBound..<i + 1 } else { out.append(.init(rows: i..<i + 1, kind: kind)) }

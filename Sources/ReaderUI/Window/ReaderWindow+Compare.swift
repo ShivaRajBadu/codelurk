@@ -190,6 +190,7 @@ extension ReaderWindow {
             v.textView.setAccessibilityLabel("Earlier version")
             v.textView.onNameClick = code.textView.onNameClick
             v.textView.onCopy = code.textView.onCopy
+            v.textView.onGap = code.textView.onGap
             v.translatesAutoresizingMaskIntoConstraints = false
             parent.addSubview(v)
             splitConstraints = [v.leadingAnchor.constraint(equalTo: parent.leadingAnchor), v.topAnchor.constraint(equalTo: code.topAnchor), v.bottomAnchor.constraint(equalTo: code.bottomAnchor),
@@ -221,12 +222,27 @@ extension ReaderWindow {
     }
 
     @objc func toggleSideBySide() { Settings.sideBySide.value.toggle() }
+    @objc func toggleOnlyChanges() { Settings.onlyChanges.value.toggle() }
+
+    /// Shows the lines that a row stands for.
+    func showGap(_ row: Int) {
+        let rows = code.textView.rows
+        guard !isLoading, rows.indices.contains(row), rows[row].kind == .gap else { return }
+        let i = rows[..<row].filter { $0.kind == .gap }.count
+        guard code.document.gaps.indices.contains(i) else { return }
+        let lines = code.document.gaps[i]
+        shownParts.append(lines)
+        // The lines appear where the row was, not above the screen.
+        code.nextAnchor = (lines.lowerBound, code.textView.y(ofRow: row) - code.textView.visibleRect.minY)
+        reload()
+    }
     @objc func toggleSpaces() { Settings.ignoreSpaces.value.toggle() }
 
     func validateCompare(_ item: NSMenuItem) -> Bool? {
         switch item.action {
         case #selector(toggleCompare): item.state = wanted == .lastCommit ? .on : .off; return workspace != nil
         case #selector(showComparisons): return workspace != nil
+        case #selector(toggleOnlyChanges): item.state = Settings.onlyChanges.value ? .on : .off; return true
         case #selector(toggleSpaces): item.state = Settings.ignoreSpaces.value ? .on : .off; return true
         case #selector(toggleSideBySide): item.state = sideBySide ? .on : .off; return true
         default: return nil

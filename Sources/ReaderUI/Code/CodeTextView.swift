@@ -43,6 +43,8 @@ final class CodeTextView: NSView {
     var anchor = 0, head = 0
     /// Whether the person or a jump has put the cursor somewhere, so its line is worth showing.
     var showsCursorLine = false
+    /// A row that stands for hidden lines was clicked.
+    var onGap: ((Int) -> Void)?
     var dragStart = NSRange(), dragStep = Step.character
     var dragTimer: Timer?, lastDrag: NSEvent?
     /// Where moving up and down tries to stay.
@@ -352,7 +354,7 @@ final class CodeTextView: NSView {
         } else if selection.length > 0 {
             (isActive ? NSColor.selectedTextBackgroundColor : .unemphasizedSelectedTextBackgroundColor).setFill()
             for r in rects(for: selection, within: visible, toEdge: true) { r.fill() }
-        } else if showsCursorLine, rows[row(at: head)].kind == .same { // Changed rows keep their own colour.
+        } else if showsCursorLine, !rows[row(at: head)].isChange { // Changed rows keep their own colour.
             let row = row(at: head)
             Theme.cursorLine.setFill()
             NSRect(x: dirty.minX, y: y(ofRow: row), width: dirty.width, height: height(ofRow: row)).fill(using: .sourceOver)

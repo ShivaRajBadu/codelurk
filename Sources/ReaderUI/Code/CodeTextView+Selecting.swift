@@ -39,6 +39,7 @@ extension CodeTextView: NSMenuItemValidation {
     override func mouseDown(with event: NSEvent) {
         let i = index(at: convert(event.locationInWindow, from: nil)), flags = event.modifierFlags
         if flags.contains(.command), let name = name(at: i) { onNameClick?(name, flags.contains(.shift)); return }
+        if event.clickCount == 1, rows.indices.contains(row(at: i)), rows[row(at: i)].kind == .gap { onGap?(row(at: i)); return }
         goalX = nil
         dragStep = event.clickCount == 1 ? .character : event.clickCount == 2 ? .word : .row
         if flags.contains(.shift) {
@@ -120,7 +121,8 @@ extension CodeTextView: NSMenuItemValidation {
     // MARK: Keyboard
 
     override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == " ", event.modifierFlags.isDisjoint(with: [.command, .control, .option]) { page(forward: !event.modifierFlags.contains(.shift)) }
+        if ["\r", "\u{3}"].contains(event.charactersIgnoringModifiers), showsCursorLine, !rows.isEmpty, rows[row(at: head)].kind == .gap { onGap?(row(at: head)) }
+        else if event.charactersIgnoringModifiers == " ", event.modifierFlags.isDisjoint(with: [.command, .control, .option]) { page(forward: !event.modifierFlags.contains(.shift)) }
         else { interpretKeyEvents([event]) }
     }
     /// Nothing can be typed here.

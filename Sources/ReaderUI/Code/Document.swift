@@ -13,6 +13,11 @@ struct DocumentRequest {
     var showChanges = true
     var sideBySide = false
     var ignoreSpaces = false
+    /// Leave out unchanged lines, except these. They are numbered as on screen now.
+    var onlyChanges = false
+    var parts: [ClosedRange<Int32>] = []
+    /// A line to go to, numbered as in the file.
+    var wanted: Int32?
     /// The size of ordinary text in a preview. Nil shows the source.
     var previewSize: CGFloat?
     /// The width there is for a preview.
@@ -41,6 +46,11 @@ struct Document {
     var hiddenChanges = 0
     /// The last row only says how many more there are.
     var isCut = false
+    /// The lines that each row in place of unchanged ones stands for.
+    var gaps: [ClosedRange<Int32>] = []
+    private var gapTitles: [String] = []
+    /// Unchanged lines that are shown because someone asked for them.
+    var parts: [ClosedRange<Int32>] = []
     var marking = Marking.fromDisk
     /// Where each line of the text that was on screen is now. Empty if none has moved.
     var moved: [Int32] = []
@@ -117,17 +127,58 @@ struct Document {
         let rest = max(0, doc.rows.count - maxRows)
         doc.rows.removeLast(rest)
         doc.isCut = rest > 0
+        doc.parts = request.parts.map { p in
+            if p.upperBound == .max { return p } // The whole file.
+            let first = doc.newLine(of: p.lowerBound)
+            return first...max(first, doc.newLine(of: p.upperBound))
+        }
+        // A formatted page always shows everything, and comments on it need all its lines.
+        let hides = request.onlyChanges && doc.added + doc.removed > 0 && doc.preview == nil
+        if hides, let line = request.wanted, LineDiff.gaps(doc.rows, shown: doc.parts).contains(where: { doc.rows[$0.lowerBound].line <= line && line <= doc.rows[$0.upperBound - 1].line }) {
+            doc.parts.append(max(0, line - 3)...line + 3)
+        }
         if request.sideBySide, doc.added + doc.removed > 0, let old {
-            let sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
+            var sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
             var left = Document()
+            if hides {
+                // Both sides change in the same rows, so they stay level.
+                let gaps = LineDiff.gaps(zip(sides.new, sides.old).map { $1.kind == .same ? $0 : $1 }, shown: doc.parts)
+                doc.hide(gaps, in: &sides.new, new, language)
+                left.gapTitles = doc.gapTitles
+                for g in gaps.reversed() { sides.old.replaceSubrange(g, with: [Row(kind: .gap, line: sides.old[g.lowerBound].line)]) }
+            }
             left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
             left.compose(new: old, old: nil, language: language, words: words.old, rest: rest)
             doc.oldRows = sides.old + left.rows[sides.old.count...]
             doc.oldText = left.text
             doc.rows = sides.new
+        } else if hides {
+            var rows = doc.rows
+            doc.hide(LineDiff.gaps(rows, shown: doc.parts), in: &rows, new, language)
+            doc.rows = rows
         }
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
         return doc
+    }
+
+    /// Puts one row in place of each range, and says what is there and which definition comes next.
+    private mutating func hide(_ ranges: [Range<Int>], in rows: inout [Row], _ text: SourceText, _ language: Language?) {
+        guard !ranges.isEmpty else { return }
+        let symbols = language.flatMap { text.units.count <= Self.maxHighlightUnits ? Symbol.list(text, $0) : nil } ?? []
+        var out: [Row] = [], at = 0, next = 0
+        for r in ranges {
+            out += rows[at..<r.lowerBound]
+            out.append(Row(kind: .gap, line: rows[r.lowerBound].line))
+            gaps.append(rows[r.lowerBound].line...rows[r.upperBound - 1].line)
+            var title = "⋯  \(r.count.formatted()) unchanged lines"
+            if let after = rows[r.upperBound...].first(where: \.isCurrent) {
+                while next < symbols.count, symbols[next].line < after.line { next += 1 }
+                if next > 0 { title += "  \(symbols[next - 1].name)" }
+            }
+            gapTitles.append(title)
+            at = r.upperBound
+        }
+        rows = out + rows[at...]
     }
 
     private static func tooLarge(_ size: Int) -> String { "This file is too large to show (\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)))." }
@@ -177,12 +228,19 @@ struct Document {
             if end < r.upperBound { units.append(contentsOf: Array("  … \(r.upperBound - end) more characters".utf16)) }
         }
 
-        var places: [Int32] = []
+        var places: [Int32] = [], gap = 0
         places.reserveCapacity(rows.count + 1)
         for (i, row) in rows.enumerated() {
             if i > 0 { units.append(10) }
             places.append(Int32(units.count))
             if row.kind == .filler { continue }
+            if row.kind == .gap {
+                let title = Array(gapTitles[gap].utf16)
+                spans.append(Token(start: Int32(units.count), length: Int32(title.count), kind: .comment))
+                units += title
+                gap += 1
+                continue
+            }
             if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor, oldWords, &oldWord) }
             else { append(new, Int(row.line), newTokens, &newCursor, words, &newWord) }
         }

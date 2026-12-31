@@ -31,6 +31,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     /// Changes since each file was last read, kept while comparing with something else.
     var unread: [String: Change] = [:]
     var shownChange: Change?
+    /// Unchanged lines of the open file that were asked for, while only the changed parts show.
+    var shownParts: [ClosedRange<Int32>] = []
     /// The unread change of the open file when it was loaded.
     var shownUnread: Change?
     /// What `changes` are since, and what was asked for, which differs while git is still looking.
@@ -155,6 +157,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         code.host.onLink = { [weak self] in self?.follow(link: $0) }
         NotificationCenter.default.addObserver(self, selector: #selector(settingChanged), name: Settings.changed, object: nil)
         code.textView.onNameClick = { [weak self] name, uses in uses ? self?.findUses(of: name) : self?.goToDefinition(of: name) }
+        code.textView.onGap = { [weak self] in self?.showGap($0) }
         code.textView.onCopy = { [weak self] in self?.copy($0) }
     }
 
@@ -166,6 +169,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             oldCode?.updateFontSize()
             reload()
         case Settings.ignoreSpaces.key: forgetCounts(); reload()
+        case Settings.onlyChanges.key: shownParts = []; reload()
         case Settings.sideBySide.key: reload()
         case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
         default: break
@@ -261,7 +265,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         if case .keep = position {} else if remember { rememberPlace() }
         if case .keep = position, isLoading, rel == current, let loadingPosition { position = loadingPosition }
         loadingPosition = position
-        if !isSame { notice = nil }
+        if !isSame { notice = nil; shownParts = [] }
         current = rel
         workspace.follow(rel)
         shownChange = change
@@ -275,6 +279,14 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         request.showChanges = showChanges
         request.sideBySide = sideBySide
         request.ignoreSpaces = Settings.ignoreSpaces.value
+        request.onlyChanges = Settings.onlyChanges.value
+        request.parts = shownParts
+        switch position {
+        case .match(let line, _), .restore(let line): request.wanted = line
+        case .part: request.parts = [0 ... .max]
+        default: break
+        }
+        if code.isFinding { request.parts = [0 ... .max] } // A search that goes on must see the whole file.
         if isSame, case .content(let d) = code.document.marking { request.shown = d }
         request.previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
         request.previewWidth = code.bounds.width - (NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)
@@ -290,6 +302,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
                     // A newer request replaces this one, so fast clicking never shows the wrong file.
                     guard let self, id == self.generation else { return }
                     self.isLoading = false
+                    self.shownParts = doc.parts
                     self.showOld(doc)
                     self.code.show(doc, position: target)
                     self.sync(from: self.code)

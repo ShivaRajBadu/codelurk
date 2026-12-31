@@ -62,6 +62,7 @@ Choose CodeLurk > Set Up Terminal Command. It copies one line to paste into Term
 | ⌘D | Show or hide changes in the code |
 | ⌥⌘S | Side by side |
 | ⌃⌘W | Ignore changes in spaces and tabs |
+| ⌥⌘U | Show only the changed parts of a file; click a row of unchanged lines to open it |
 | ⌥Z | Wrap long lines |
 | ⇧⌘M | Preview or source |
 | ⌥⌘B | Open the page in your browser |

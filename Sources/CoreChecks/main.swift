@@ -36,7 +36,7 @@ func valid(_ a: [String], _ b: [String]) -> Bool {
         case .same: if i >= a.count || j >= b.count || a[i] != b[j] || Int(r.line) != j { return false }; i += 1; j += 1
         case .removed: if Int(r.line) != i { return false }; i += 1
         case .added: if Int(r.line) != j { return false }; j += 1
-        case .filler: return false // Only side by side has these.
+        case .filler, .gap: return false // Added later, only for the screen.
         }
     }
     return i == a.count && j == b.count

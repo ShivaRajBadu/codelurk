@@ -137,6 +137,15 @@ func checkChanges() {
     check(found.pairs.isEmpty && longTime < 1500, "nor does a line of 2 MB")
 
     let before = text((1...6).map { "let value\($0) = compute(alpha)" }), after = text((1...6).map { "let value\($0) = compute(beta)" })
+    // Leaving out unchanged lines: nothing that changed is hidden, and gaps are in order and apart.
+    var gapsRight = true
+    for seed in 0..<400 {
+        var x = UInt64(seed + 1); func next(_ n: Int) -> Int { x = x &* 6364136223846793005 &+ 1442695040888963407; return Int(x >> 33) % n }
+        let rows = (0..<next(60)).map { Row(kind: next(12) == 0 ? .added : .same, line: Int32($0)) }, shown = next(3) == 0 ? [Int32(5)...Int32(9)] : []
+        let gaps = LineDiff.gaps(rows, shown: shown)
+        for (i, g) in gaps.enumerated() where g.count < 4 || (i > 0 && gaps[i - 1].upperBound >= g.lowerBound) || rows[max(0, g.lowerBound - 3)..<min(rows.count, g.upperBound + 3)].contains(where: { $0.kind != .same }) || rows[g].contains(where: { r in shown.contains { $0.contains(r.line) } }) { gapsRight = false }
+    }
+    check(gapsRight && LineDiff.gaps([]).isEmpty, "only unchanged lines away from changes are left out")
     let all = LineDiff.rows(old: before, new: after), pairs = WordDiff.marks(LineDiff.blocks(all), old: before, new: after).pairs
     check(pairs.count == 6 && (0...all.count).allSatisfy { let s = LineDiff.sideBySide(Array(all[..<$0]), pairs: pairs); return s.old.count == s.new.count }, "a file cut off inside a changed block is no trouble side by side")
 }

@@ -27,6 +27,8 @@ enum Settings {
     static let wrapText = Setting(key: "wrapText", initial: true)
     /// Lines that differ only in spaces and tabs count as unchanged.
     static let ignoreSpaces = Setting(key: "ignoreSpaces", initial: false)
+    /// Leave out unchanged lines far from any change.
+    static let onlyChanges = Setting(key: "onlyChanges", initial: false)
     static let sideBySide = Setting(key: "sideBySide", initial: false)
     /// Folders open when the app was last used, so they can be opened again.
     static let openFolders = Setting(key: "openFolders", initial: [String]())

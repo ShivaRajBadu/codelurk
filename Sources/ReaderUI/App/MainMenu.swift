@@ -130,6 +130,7 @@ enum MainMenu {
         item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]),
         item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"),
         item("Side by Side", #selector(ReaderWindow.toggleSideBySide), "s", [.command, .option]),
+        item("Only Changed Parts", #selector(ReaderWindow.toggleOnlyChanges), "u", [.command, .option]),
         item("Ignore Whitespace", #selector(ReaderWindow.toggleSpaces), "w", [.command, .control]),
         line,
         item("Follow Live Edits", #selector(ReaderWindow.toggleFollow), "l"),

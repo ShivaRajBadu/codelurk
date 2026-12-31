@@ -19,7 +19,7 @@ final class GutterView: NSView {
             let row = textView.rows[i]
             let y = convert(NSPoint(x: 0, y: textView.y(ofRow: i)), from: textView).y
             if y < clipFrame.minY - textView.height(ofRow: i) { continue }
-            if row.kind == .filler { continue }
+            if row.kind == .filler || row.kind == .gap { continue }
             var color = Theme.lineNumber
             if row.kind != .same {
                 color = row.kind == .added ? Theme.added : Theme.removed

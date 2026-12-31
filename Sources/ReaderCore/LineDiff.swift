@@ -1,13 +1,15 @@
 import Foundation
 
 public struct Row: Equatable {
-    /// `filler` is an empty row that keeps two sides level.
-    public enum Kind: UInt8 { case same, added, removed, filler }
+    /// `filler` is an empty row that keeps two sides level. `gap` stands for unchanged lines that aren't shown.
+    public enum Kind: UInt8 { case same, added, removed, filler, gap }
     public let kind: Kind
     /// 0-based line in the new text, or in the old text for removed rows.
     public let line: Int32
     /// Whether this row is a line of the current file.
     public var isCurrent: Bool { kind == .same || kind == .added }
+    /// Whether this row belongs to a change. Beside the other version, an empty row does too.
+    public var isChange: Bool { kind != .same && kind != .gap }
     public init(kind: Kind, line: Int32) { self.kind = kind; self.line = line }
 }
 
@@ -97,6 +99,27 @@ public enum LineDiff {
             line += 1
         }
         return count
+    }
+
+    /// Leaves out unchanged lines far from any change.
+    /// - Parameters:
+    ///   - shown: Lines of the new version to keep all the same.
+    /// - Returns: Rows to replace by one row each, from top to bottom.
+    public static func gaps(_ rows: [Row], around: Int = 3, shown: [ClosedRange<Int32>] = []) -> [Range<Int>] {
+        var keep = [Bool](repeating: false, count: rows.count)
+        for i in rows.indices {
+            if rows[i].kind != .same { for k in max(0, i - around)...min(rows.count - 1, i + around) { keep[k] = true } }
+            else if shown.contains(where: { $0.contains(rows[i].line) }) { keep[i] = true }
+        }
+        var out: [Range<Int>] = [], i = 0
+        while i < rows.count {
+            if keep[i] { i += 1; continue }
+            var end = i
+            while end < rows.count, !keep[end] { end += 1 }
+            if end - i > 3 { out.append(i..<end) } // A row that says so would hardly save space.
+            i = end
+        }
+        return out
     }
 
     /// Lines next to each other that were removed, added or replaced. Each range says where they are, or would be, in that version.
