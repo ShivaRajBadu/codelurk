@@ -1,1 +1,3 @@
 # The public halves of the keys that may sign new versions, one on each line. See docs/releasing.md.
+M0xDlWHc1LRvVM0liVLnPriMQrx4wAzu3ovvrzIZFTY=
+iejjMKkS0VjlYFNK4udHp6fNFOZQwdba25jq6CB2nBw=
