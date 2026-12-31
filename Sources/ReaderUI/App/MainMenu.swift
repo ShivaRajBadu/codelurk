@@ -89,6 +89,11 @@ enum MainMenu {
         item("Preview", #selector(ReaderWindow.togglePreview), "m", [.command, .shift]),
         item("Open in Browser", #selector(ReaderWindow.openInBrowser), "b", [.command, .option]),
         line,
+        item("Collapse Function", #selector(ReaderWindow.collapse), "[", [.command, .option]),
+        item("Expand Function", #selector(ReaderWindow.expand), "]", [.command, .option]),
+        item("Collapse All", #selector(ReaderWindow.collapseAll), "[", [.command, .option, .shift]),
+        item("Expand All", #selector(ReaderWindow.expandAll), "]", [.command, .option, .shift]),
+        line,
         item("Wrap Lines", #selector(ReaderWindow.toggleWrapping), "z", .option),
         item("Bigger Text", #selector(ReaderWindow.biggerText), "+"),
         hidden("Bigger Text", #selector(ReaderWindow.biggerText), "="), // The same key without Shift.

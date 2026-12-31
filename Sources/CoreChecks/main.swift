@@ -380,6 +380,7 @@ alone.stop(wait: true)
 try? fm.removeItem(atPath: dir)
 checkWatching()
 checkSaving()
+checkFolds()
 checkLanguages()
 checkPartialRead()
 

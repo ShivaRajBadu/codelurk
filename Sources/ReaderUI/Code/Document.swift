@@ -16,6 +16,8 @@ struct DocumentRequest {
     /// Leave out unchanged lines, except these. They are numbered as on screen now.
     var onlyChanges = false
     var parts: [ClosedRange<Int32>] = []
+    /// What is collapsed, numbered as on screen now.
+    var folds: Set<Fold> = []
     /// A line to go to, numbered as in the file.
     var wanted: Int32?
     /// The size of ordinary text in a preview. Nil shows the source.
@@ -46,9 +48,14 @@ struct Document {
     var hiddenChanges = 0
     /// The last row only says how many more there are.
     var isCut = false
-    /// The lines that each row in place of unchanged ones stands for.
+    /// The lines that each row in place of others stands for.
     var gaps: [ClosedRange<Int32>] = []
     private var gapTitles: [String] = []
+    /// The rows in place of others that have changes behind them.
+    var changedGaps: Set<Int> = []
+    /// What can be collapsed, and what is.
+    var folding: Folding?
+    var folds: Set<Fold> = []
     /// Unchanged lines that are shown because someone asked for them.
     var parts: [ClosedRange<Int32>] = []
     var marking = Marking.fromDisk
@@ -135,29 +142,44 @@ struct Document {
         }
         // A formatted page always shows everything, and comments on it need all its lines.
         let hides = request.onlyChanges && doc.added + doc.removed > 0 && doc.preview == nil
+        let symbols = language.flatMap { new.units.count <= maxHighlightUnits ? Symbol.list(new, $0) : nil } ?? []
+        let folding = Folding(symbols, new)
+        doc.folding = folding
+        doc.folds = folding.find(request.folds, line: doc.newLine)
+        if let line = request.wanted { doc.folds = doc.folds.filter { f in !folding.parts.contains { $0.fold == f && $0.lines.contains(line) } } }
+        let folds = doc.preview == nil ? doc.folds : []
         // Characters that can't be seen must not be left out without a word.
-        let kept = hides ? HiddenCharacters.lines(new) : []
+        let kept = hides || !folds.isEmpty ? HiddenCharacters.lines(new) : []
+        /// All rows that go away, for either reason.
+        func left(out rows: [Row], _ new: [Row]) -> [Range<Int>] {
+            var out: [Range<Int>] = []
+            let far = hides ? LineDiff.gaps(rows, shown: doc.parts, kept: kept) : []
+            for r in (far + folding.rows(new, folds, kept: kept)).sorted(by: { $0.lowerBound < $1.lowerBound }) {
+                if let last = out.last, r.lowerBound < last.upperBound { out[out.count - 1] = last.lowerBound..<max(last.upperBound, r.upperBound) } else { out.append(r) }
+            }
+            return out
+        }
         if hides, let line = request.wanted, LineDiff.gaps(doc.rows, shown: doc.parts, kept: kept).contains(where: { doc.rows[$0.lowerBound].line <= line && line <= doc.rows[$0.upperBound - 1].line }) {
             doc.parts.append(max(0, line - 3)...line + 3)
         }
         if request.sideBySide, doc.added + doc.removed > 0, let old {
             var sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
-            var left = Document()
-            if hides {
+            var before = Document()
+            if hides || !folds.isEmpty {
                 // Both sides change in the same rows, so they stay level.
-                let gaps = LineDiff.gaps(zip(sides.new, sides.old).map { $1.kind == .same ? $0 : $1 }, shown: doc.parts, kept: kept)
-                doc.hide(gaps, in: &sides.new, new, language)
-                left.gapTitles = doc.gapTitles
+                let both = zip(sides.new, sides.old).map { $1.kind == .same ? $0 : $1 }, gaps = left(out: both, sides.new)
+                doc.hide(gaps, in: &sides.new, both, symbols)
+                before.gapTitles = doc.gapTitles
                 for g in gaps.reversed() { sides.old.replaceSubrange(g, with: [Row(kind: .gap, line: sides.old[g.lowerBound].line)]) }
             }
-            left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
-            left.compose(new: old, old: nil, language: language, words: words.old, rest: rest)
-            doc.oldRows = sides.old + left.rows[sides.old.count...]
-            doc.oldText = left.text
+            before.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
+            before.compose(new: old, old: nil, language: language, words: words.old, rest: rest)
+            doc.oldRows = sides.old + before.rows[sides.old.count...]
+            doc.oldText = before.text
             doc.rows = sides.new
-        } else if hides {
+        } else if hides || !folds.isEmpty {
             var rows = doc.rows
-            doc.hide(LineDiff.gaps(rows, shown: doc.parts, kept: kept), in: &rows, new, language)
+            doc.hide(left(out: rows, rows), in: &rows, rows, symbols)
             doc.rows = rows
         }
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
@@ -165,16 +187,24 @@ struct Document {
     }
 
     /// Puts one row in place of each range, and says how many lines it stands for and what the next lines belong to.
-    private mutating func hide(_ ranges: [Range<Int>], in rows: inout [Row], _ text: SourceText, _ language: Language?) {
+    /// - Parameter both: The rows with what changed on either side.
+    private mutating func hide(_ ranges: [Range<Int>], in rows: inout [Row], _ both: [Row], _ symbols: [Symbol]) {
         guard !ranges.isEmpty else { return }
-        let symbols = language.flatMap { text.units.count <= Self.maxHighlightUnits ? Symbol.list(text, $0) : nil } ?? []
+        var closed = IndexSet()
+        for p in folding?.parts ?? [] where folds.contains(p.fold) { closed.insert(integersIn: Int(p.lines.lowerBound)...Int(p.lines.upperBound)) }
         var out: [Row] = [], at = 0, next = 0
         for r in ranges {
             out += rows[at..<r.lowerBound]
-            out.append(Row(kind: .gap, line: rows[r.lowerBound].line))
-            gaps.append(rows[r.lowerBound].line...rows[r.upperBound - 1].line)
-            var title = "⋯  \(r.count.formatted()) unchanged lines"
-            if let after = rows[r.upperBound...].first(where: \.isCurrent) {
+            let lines = rows[r].filter(\.isCurrent), changed = both[r].filter(\.isChange).count
+            // With only removed lines behind it, the row belongs to the line above.
+            let first = lines.first?.line ?? rows[..<r.lowerBound].last(where: \.isCurrent)?.line ?? 0
+            if changed > 0 { changedGaps.insert(out.count) }
+            out.append(Row(kind: .gap, line: first))
+            gaps.append(first...(lines.last?.line ?? first))
+            let isFold = closed.intersects(integersIn: Int(first)...Int(gaps.last!.upperBound))
+            var title = "⋯  \(r.count.formatted()) \(changed > 0 ? "" : isFold ? "" : "unchanged ")\(r.count == 1 ? "line" : "lines")"
+            if changed > 0 { title += ", \(changed.formatted()) changed" }
+            if !isFold, let after = rows[r.upperBound...].first(where: \.isCurrent) {
                 while next < symbols.count, symbols[next].line < after.line { next += 1 }
                 if let around = symbols[..<next].suffix(500).last(where: { $0.lastLine >= after.line }) { title += "  \(around.name)" }
             }

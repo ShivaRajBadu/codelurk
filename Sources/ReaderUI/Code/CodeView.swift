@@ -148,6 +148,7 @@ final class CodeView: NSView {
         // Under a preview the source is hidden, or the keyboard and VoiceOver would still reach it.
         scroll.isHidden = doc.rows.isEmpty || preview != nil
         gutter.isHidden = scroll.isHidden
+        gutter.show(doc)
         selectedRow = nil
         textView.isProse = doc.isProse
         textView.show(doc.rows, doc.text)
@@ -288,8 +289,9 @@ final class CodeView: NSView {
 
     /// First row of each block of changed lines.
     var hunks: [Int] {
-        let rows = textView.rows
-        return rows.indices.filter { rows[$0].isChange && ($0 == 0 || !rows[$0 - 1].isChange) }
+        let rows = textView.rows, behind = document.changedGaps
+        func isChange(_ i: Int) -> Bool { rows[i].isChange || behind.contains(i) }
+        return rows.indices.filter { isChange($0) && ($0 == 0 || !isChange($0 - 1)) }
     }
 
     /// Goes to the next or previous change. Returns false if there are no more in this file.
@@ -308,9 +310,9 @@ final class CodeView: NSView {
     private func changeMarks(_ doc: Document) -> [MarkStrip.Mark] {
         let rows = doc.isCut ? doc.rows.dropLast() : doc.rows[...]
         var out: [MarkStrip.Mark] = []
-        for (i, r) in rows.enumerated() where r.isChange {
+        for (i, r) in rows.enumerated() where r.isChange || doc.changedGaps.contains(i) {
             // Beside the earlier version, an empty row stands for a removed line.
-            let kind: MarkStrip.Kind = r.kind == .added ? .added : .removed
+            let kind: MarkStrip.Kind = r.kind == .added || r.kind == .gap ? .added : .removed
             if let last = out.last, last.kind == kind, last.rows.upperBound == i { out[out.count - 1].rows = last.rows.lowerBound..<i + 1 } else { out.append(.init(rows: i..<i + 1, kind: kind)) }
         }
         return out
@@ -348,6 +350,7 @@ final class CodeView: NSView {
         layoutSubtreeIfNeeded()
         findBar.begin()
     }
+    func endFinding() { if isFinding { hideFindBar() } }
     private func hideFindBar() {
         barHeight.constant = 0
         window?.makeFirstResponder(textView)

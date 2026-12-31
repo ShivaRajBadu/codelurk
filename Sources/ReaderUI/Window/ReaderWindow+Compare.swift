@@ -231,7 +231,12 @@ extension ReaderWindow {
         let i = rows[..<row].filter { $0.kind == .gap }.count
         guard code.document.gaps.indices.contains(i) else { return }
         let lines = code.document.gaps[i]
-        shownParts.append(lines)
+        if Settings.onlyChanges.value { shownParts.append(lines) }
+        if let current, let closed = folds[current] {
+            let inside = Set((code.document.folding?.parts ?? []).filter { $0.lines.overlaps(lines) }.map(\.fold))
+            // From the outside in: what is collapsed inside stays so.
+            if let outer = closed.intersection(inside).min(by: { $0.line < $1.line }) { folds[current]!.remove(outer) }
+        }
         // The lines appear where the row was, not above the screen.
         code.nextAnchor = (lines.lowerBound, code.textView.y(ofRow: row) - code.textView.visibleRect.minY)
         reload()

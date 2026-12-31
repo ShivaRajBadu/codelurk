@@ -46,7 +46,7 @@ extension ReaderWindow {
     /// The menu item may be used while the sidebar has the keyboard, so send it to the text directly.
     @objc func findInFile(_ sender: NSMenuItem) {
         // Searching only what is on screen would miss the rest without saying so.
-        if !code.document.gaps.isEmpty, !code.isPreviewing { shownParts = [0 ... .max]; reload() }
+        if !code.document.gaps.isEmpty, !code.isPreviewing { shownParts = [0 ... .max]; if let current { folds[current] = nil }; reload() }
         if !code.find(sender) { notify(current.flatMap(PreviewType.forFile)?.hasSource == false ? "Find doesn’t work in this kind of file yet" : "Choose Show Source to search this file") }
     }
 

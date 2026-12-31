@@ -23,8 +23,11 @@ let parts: [(name: String, run: () -> Void)] = [
     ("languages", checkLanguages),
     ("counts", checkChangeList),
     ("parts", checkParts),
+    ("folding", checkFolding),
 ]
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
+if arguments.contains("--numbers") { takeNumbers(); finish() }
+if arguments.contains("--pictures") { _ = window; takePictures(); finish() } // For the README. Not a check, so it isn’t in the list.
 if arguments.contains("--list") { for p in parts { print(p.name) } } else {
     _ = window // Made first, so no part counts the time it takes.
     let chosen = parts.filter { arguments.contains("--" + $0.name) }
