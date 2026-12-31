@@ -144,6 +144,7 @@ func checkUpdates() {
     web["latest.txt"] = latest("0.4.0", newer, system: "linux-x64"); byHand("nor one without a download for the Mac", .notForMac, fresh()); web["latest.txt"] = latest("0.4.0", newer)
     u = fresh(); chmod(home + "/Applications", 0o555); byHand("in a folder that belongs to someone else, it says so", .notAllowed, u); chmod(home + "/Applications", 0o755)
     u = fresh { $0.app = URL(fileURLWithPath: "/private/var/folders/x/AppTranslocation/1234/d/CodeLurk.app") }; check(look(u, .manual(v("0.4.0"), .readOnly)), "nor can it be replaced where macOS runs a fresh download")
+    check(["Downloads", "Desktop/tools", "Documents", "downloads", "Library/Mobile Documents/com~apple~CloudDocs"].allSatisfy { AppSwap.obstacle(at: URL(fileURLWithPath: NSHomeDirectory() + "/\($0)/CodeLurk.app")) == .readOnly } && AppSwap.obstacle(at: app) == nil, "nor in a folder where macOS would ask the person first")
     check(AppSwap.obstacle(at: URL(fileURLWithPath: "/System/Applications/Calculator.app")) == .readOnly && AppSwap.obstacle(at: URL(fileURLWithPath: home + "/none.app")) == .readOnly, "nor on a disk that can only be read")
 
     // What happens between the download and the end

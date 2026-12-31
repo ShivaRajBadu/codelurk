@@ -6,6 +6,9 @@ import Security
 enum AppSwap {
     /// What keeps the app from being replaced where it is.
     static func obstacle(at app: URL) -> Updater.Reason? {
+        // In these, macOS would ask the person for permission, in the moment they quit. So it doesn't even look.
+        let place = app.path.lowercased(), home = NSHomeDirectory().lowercased()
+        if ["desktop", "documents", "downloads", "library/mobile documents"].contains(where: { place.hasPrefix("\(home)/\($0)/") }) { return .readOnly }
         var disk = statfs()
         // macOS runs an app that was never moved from its download folder out of a hidden, read-only place.
         if statfs(app.path, &disk) != 0 || disk.f_flags & UInt32(MNT_RDONLY) != 0 || app.path.contains("/AppTranslocation/") { return .readOnly }

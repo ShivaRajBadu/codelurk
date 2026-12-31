@@ -14,7 +14,7 @@ final class Updater {
         case manual(Version, Reason)
     }
     enum Reason: Equatable {
-        /// The app runs from where nothing can be written, such as the disk image it came in.
+        /// The app runs from where it can't be replaced, such as the disk image it came in, or Downloads.
         case readOnly
         /// The app belongs to someone else on this Mac, or macOS said no.
         case notAllowed

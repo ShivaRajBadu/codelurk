@@ -62,7 +62,7 @@ extension AppDelegate {
     }
     private static func words(_ why: Updater.Reason) -> String {
         switch why {
-        case .readOnly: return "I can’t replace myself here. Drag CodeLurk from the download into Applications and open it there. From then on I can."
+        case .readOnly: return "I can’t replace myself where I am now. Quit me, drag CodeLurk into Applications, and open it there. From then on I can."
         case .notAllowed: return "This Mac doesn’t let me replace myself. Get it from the page, quit me and put me in the Trash. Then drag the new one to Applications, and open it like the first time."
         case .needs(let system): return "It needs macOS \(system.description.hasSuffix(".0") ? String(system.description.dropLast(2)) : system.description) or later. The one you have keeps working."
         case .notForMac: return "There is no download for this kind of Mac. The one you have keeps working."
