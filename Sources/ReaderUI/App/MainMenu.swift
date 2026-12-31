@@ -114,6 +114,8 @@ enum MainMenu {
     private static var changes: [NSMenuItem] { [
         item("Next Change", #selector(ReaderWindow.nextChange), down, [.command, .option]),
         item("Previous Change", #selector(ReaderWindow.previousChange), up, [.command, .option]),
+        item("Next Changed File", #selector(ReaderWindow.nextChangedFile), down, [.command, .control]),
+        item("Previous Changed File", #selector(ReaderWindow.previousChangedFile), up, [.command, .control]),
         line,
         item("Mark as Read", #selector(ReaderWindow.markRead), "k"),
         item("Mark All as Read", #selector(ReaderWindow.markAllRead), "k", [.command, .shift]),
@@ -121,6 +123,7 @@ enum MainMenu {
         item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]),
         item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"),
         item("Side by Side", #selector(ReaderWindow.toggleSideBySide), "s", [.command, .option]),
+        item("Ignore Whitespace", #selector(ReaderWindow.toggleSpaces), "w", [.command, .control]),
         line,
         item("Follow Live Edits", #selector(ReaderWindow.toggleFollow), "l"),
     ] }

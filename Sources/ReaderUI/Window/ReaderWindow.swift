@@ -6,7 +6,7 @@ private final class BackgroundView: NSView {
 }
 
 /// One window, showing one folder. Opening files and laying out the window are here.
-/// Each group of commands has its own file: ReaderWindow+Compare, +Tabs, +Previews, +Navigate and +Review.
+/// Each group of commands has its own file: ReaderWindow+Compare, +Steps, +Tabs, +Previews, +Navigate and +Review.
 final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDelegate {
     let sidebar = Sidebar()
     let code = CodeView()
@@ -146,7 +146,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             code.updateFontSize()
             oldCode?.updateFontSize()
             reload()
-        case Settings.sideBySide.key: reload()
+        case Settings.sideBySide.key, Settings.ignoreSpaces.key: reload()
         case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
         default: break
         }
@@ -249,6 +249,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         request.change = change
         request.showChanges = showChanges
         request.sideBySide = sideBySide
+        request.ignoreSpaces = Settings.ignoreSpaces.value
         if isSame, case .content(let d) = code.document.marking { request.shown = d }
         request.previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
         earlier(rel) { [weak self] version in
@@ -317,6 +318,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         var s = Theme.label(change.kind)
         let doc = code.document
         if !isLoading, doc.added + doc.removed > 0 { s += "  +\(doc.added) −\(doc.removed)" }
+        if !isLoading, doc.hiddenChanges > 0 { s += "  \(doc.hiddenChanges.formatted()) whitespace \(doc.hiddenChanges == 1 ? "change" : "changes") hidden" }
+        if let i = sidebar.ordered.firstIndex(of: current), sidebar.ordered.count > 1 { s += "  \((i + 1).formatted()) of \(sidebar.ordered.count.formatted())" }
         if sinceCommit { s += "  since last commit" }
         status.stringValue = s
         markButton.isHidden = sinceCommit
@@ -334,17 +337,18 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     // MARK: Commands
 
+    /// Marks what is on screen as read, and goes on to the next file that isn't.
     @objc func markRead() {
         guard let current, changes[current] != nil, !isLoading, !sinceCommit else { return }
+        let next = nextUnread(after: current)
         switch code.document.marking {
         case .content(let d): workspace?.markRead(current, shown: d)
         case .deleted: workspace?.markRead(current, shown: nil)
         case .fromDisk: workspace?.markReadFromDisk(current)
         }
+        if let next { open(next, position: .firstChange) } else { notify("Everything is read") }
     }
     @objc func markAllRead() { workspace?.markAllRead() }
-    @objc func nextChange() { code.jumpToChange(forward: true) }
-    @objc func previousChange() { code.jumpToChange(forward: false) }
     @objc func toggleChanges() { showChanges.toggle(); reload() }
     @objc func toggleFollow() { follow.toggle(); lastFollowed = Date() }
 
@@ -378,11 +382,10 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     /// Whether a menu command applies now. Each group of commands answers for its own, and nil means it isn't one of them.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        for answer in [validateCompare, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
+        for answer in [validateCompare, validateSteps, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
         switch item.action {
         case #selector(markRead): return !sinceCommit && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
-        case #selector(nextChange), #selector(previousChange): return !code.isPreviewing && code.textView.rows.contains { $0.kind != .same }
         case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true
         case #selector(toggleFollow): item.state = follow ? .on : .off; return workspace != nil
         case #selector(copyPath): return current != nil

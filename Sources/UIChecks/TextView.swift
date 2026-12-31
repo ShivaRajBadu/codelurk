@@ -98,7 +98,7 @@ func checkText() {
     openAndWait("wide.swift"); check(!text.wraps && text.frame.width > text.visibleRect.width, "code doesn’t, unless asked to")
     text.scroll(NSPoint(x: 0, y: text.y(ofRow: 150))); reader.toggleWrapping()
     check(text.wraps && lineEnds(150) > 2 && text.rowRange(in: text.visibleRect).lowerBound == 150, "Wrap Lines wraps code, and keeps your place"); shot("33-wrap-code"); shot("33-wrap-code-dark", dark: true)
-    reader.markRead(); wait(nil) { reader.changes["wide.swift"] == nil } // So the next edit has something to be compared with.
+    reader.markRead(); wait(nil) { reader.changes["wide.swift"] == nil }; openAndWait("wide.swift") // So the next edit has something to be compared with.
     let topBefore = code.topLine
     Settings.sideBySide.value = true; write("wide.swift", (1...300).map { $0 == 20 ? "        short\n" : "        let value\($0) = compute(" + (1...30).map { "argument\($0)" }.joined(separator: ", ") + ")\n" }.joined())
     wait("side by side while wrapped") { !reader.isLoading && reader.oldCode?.isHidden == false && code.document.added == 1 }

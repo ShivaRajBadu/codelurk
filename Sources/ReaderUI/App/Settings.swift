@@ -25,6 +25,8 @@ enum Settings {
     static var textSize: CGFloat { min(32, max(9, fontSize.value)) }
     static let wrapCode = Setting(key: "wrapCode", initial: false)
     static let wrapText = Setting(key: "wrapText", initial: true)
+    /// Lines that differ only in spaces and tabs count as unchanged.
+    static let ignoreSpaces = Setting(key: "ignoreSpaces", initial: false)
     static let sideBySide = Setting(key: "sideBySide", initial: false)
     /// Folders open when the app was last used, so they can be opened again.
     static let openFolders = Setting(key: "openFolders", initial: [String]())

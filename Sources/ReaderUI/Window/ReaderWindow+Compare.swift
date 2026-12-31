@@ -49,6 +49,7 @@ extension ReaderWindow {
         let split = !doc.oldRows.isEmpty && doc.preview == nil
         if split, oldCode == nil, let parent = code.superview {
             let v = CodeView()
+            v.showsMarks = false
             v.gutter.numbersRemoved = true
             v.textView.setAccessibilityLabel("Earlier version")
             v.textView.onNameClick = code.textView.onNameClick
@@ -84,10 +85,12 @@ extension ReaderWindow {
     }
 
     @objc func toggleSideBySide() { Settings.sideBySide.value.toggle() }
+    @objc func toggleSpaces() { Settings.ignoreSpaces.value.toggle() }
 
     func validateCompare(_ item: NSMenuItem) -> Bool? {
         switch item.action {
         case #selector(toggleCompare): item.state = sinceCommit ? .on : .off; return workspace != nil
+        case #selector(toggleSpaces): item.state = Settings.ignoreSpaces.value ? .on : .off; return true
         case #selector(toggleSideBySide): item.state = sideBySide ? .on : .off; return true
         default: return nil
         }

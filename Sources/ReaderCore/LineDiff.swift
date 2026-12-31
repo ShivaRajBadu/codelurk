@@ -15,12 +15,14 @@ public enum LineDiff {
     /// Past this many edits, a part is cut into smaller ones, or shown as one replaced block. Bounds time and memory.
     static let maxEdits = 1000
 
-    public static func rows(old: SourceText, new: SourceText) -> [Row] {
+    /// - Parameter ignoringSpaces: Lines that differ only in spaces and tabs count as the same.
+    public static func rows(old: SourceText, new: SourceText, ignoringSpaces: Bool = false) -> [Row] {
         var ids: [ArraySlice<UInt16>: Int32] = [:]
         func intern(_ t: SourceText) -> [Int32] {
             if t.units.isEmpty { return [] }
             return (0..<t.lineCount).map { i in
-                let key = t.units[t.lineRange(i)]
+                var key = t.units[t.lineRange(i)]
+                if ignoringSpaces, key.contains(where: { $0 == 32 || $0 == 9 }) { key = ArraySlice(key.filter { $0 != 32 && $0 != 9 }) }
                 if let id = ids[key] { return id }
                 let id = Int32(ids.count)
                 ids[key] = id
@@ -85,6 +87,16 @@ public enum LineDiff {
         var series: [(old: Int, new: Int)] = [], k = ends.last ?? -1
         while k >= 0 { series.append(pairs[k]); k = before[k] }
         return series.reversed()
+    }
+
+    /// How many lines count as the same although they differ, because of ignored spaces.
+    public static func differences(_ rows: [Row], old: SourceText, new: SourceText) -> Int {
+        var line = 0, count = 0
+        for r in rows where r.kind != .added {
+            if r.kind == .same, old.units[old.lineRange(line)] != new.units[new.lineRange(Int(r.line))] { count += 1 }
+            line += 1
+        }
+        return count
     }
 
     /// Lines next to each other that were removed, added or replaced. Each range says where they are, or would be, in that version.

@@ -152,6 +152,7 @@ final class CodeTextView: NSView {
     // MARK: Rows
 
     func y(ofRow row: Int) -> CGFloat { Self.margin.height + CGFloat(tops.map { Int($0[row]) } ?? row) * lineHeight }
+    var textHeight: CGFloat { rows.isEmpty ? 0 : y(ofRow: rows.count) + Self.margin.height }
     func height(ofRow row: Int) -> CGFloat { y(ofRow: row + 1) - y(ofRow: row) }
     /// The row at a height, or the nearest one.
     func row(atY y: CGFloat) -> Int {

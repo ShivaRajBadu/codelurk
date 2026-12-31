@@ -10,6 +10,7 @@ struct DocumentRequest {
     var earlier: Workspace.Baseline?
     var showChanges = true
     var sideBySide = false
+    var ignoreSpaces = false
     /// The size of ordinary text in a preview. Nil shows the source.
     var previewSize: CGFloat?
     /// The contents on screen now, if the same file is loaded again.
@@ -32,6 +33,10 @@ struct Document {
     var isProse = false
     var added = 0
     var removed = 0
+    /// Lines that differ from the earlier version only in spaces, and are shown as unchanged.
+    var hiddenChanges = 0
+    /// The last row only says how many more there are.
+    var isCut = false
     var marking = Marking.fromDisk
     /// Where each line of the text that was on screen is now. Empty if none has moved.
     var moved: [Int32] = []
@@ -94,13 +99,15 @@ struct Document {
         }
         var words = WordDiff.Marks()
         if request.showChanges, let old {
-            doc.rows = LineDiff.rows(old: old, new: new)
+            doc.rows = LineDiff.rows(old: old, new: new, ignoringSpaces: request.ignoreSpaces)
+            if request.ignoreSpaces { doc.hiddenChanges = LineDiff.differences(doc.rows, old: old, new: new) }
             let blocks = LineDiff.blocks(doc.rows)
             for b in blocks { doc.added += b.new.count; doc.removed += b.old.count }
             words = WordDiff.marks(blocks, old: old, new: new)
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
         let rest = max(0, doc.rows.count - maxRows)
         doc.rows.removeLast(rest)
+        doc.isCut = rest > 0
         if request.sideBySide, doc.added + doc.removed > 0, let old {
             let sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
             var left = Document()
