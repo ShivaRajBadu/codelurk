@@ -35,9 +35,7 @@ extension ReaderWindow {
 
     /// The menu item may be used while the sidebar has the keyboard, so send it to the text directly.
     @objc func findInFile(_ sender: NSMenuItem) {
-        guard let text = code.activeText else { notify(current.flatMap(PreviewType.forFile)?.hasSource == false ? "Find doesn’t work in this kind of file yet" : "Choose Show Source to search this file"); return }
-        window?.makeFirstResponder(text)
-        text.performFindPanelAction(sender)
+        if !code.find(sender) { notify(current.flatMap(PreviewType.forFile)?.hasSource == false ? "Find doesn’t work in this kind of file yet" : "Choose Show Source to search this file") }
     }
 
     func validatePreviews(_ item: NSMenuItem) -> Bool? {

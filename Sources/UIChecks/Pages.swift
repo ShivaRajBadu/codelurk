@@ -168,8 +168,8 @@ window.open('\(at("popup"))')
     // Pictures in Markdown
     openAndWait("doc.md")
     var pictures = 0
-    code.activeText!.textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: code.activeText!.textStorage!.length)) { v, _, _ in if v is NSTextAttachment { pictures += 1 } }
-    check(pictures == 1 && code.activeText!.string.contains("remote"), "Markdown shows pictures from the folder and only names the others")
+    code.preview!.textView!.textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: code.preview!.textView!.textStorage!.length)) { v, _, _ in if v is NSTextAttachment { pictures += 1 } }
+    check(pictures == 1 && code.preview!.textView!.string.contains("remote"), "Markdown shows pictures from the folder and only names the others")
     shot("20-markdown-picture")
     spin(0.5); check(hits.isEmpty, "no preview made a connection \(hits)")
     openAndWait("site/app.js"); check(code.preview == nil && !code.isPreviewing, "preview is removed for plain code")

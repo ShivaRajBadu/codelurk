@@ -48,6 +48,10 @@ enum Theme {
     static let modified = dynamic(0x8A5A00, 0xE0B050)
     static let codeBackground = dynamic(0xF0F2F4, 0x272A30)
     static let addedRow = dynamic(0x2DA44E, 0x3FB950, alpha: 0.15)
+    /// The line that commands apply to.
+    static let cursorLine = dynamic(0x0969DA, 0x6CA4F8, alpha: 0.08)
+    static let match = dynamic(0xFFD33D, 0xE3B341, alpha: 0.45)
+    static let currentMatch = dynamic(0xBC4C00, 0xFFB86B)
     static let fillerRow = dynamic(0x808890, 0x808890, alpha: 0.10)
     static let removedRow = dynamic(0xE5534B, 0xF85149, alpha: 0.15)
 

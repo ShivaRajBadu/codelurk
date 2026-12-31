@@ -3,7 +3,7 @@ import ReaderCore
 
 /// Shows one file: its code, a picture, a message, or a preview on top.
 final class CodeView: NSView {
-    let textView: CodeTextView
+    let textView = CodeTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
     let scroll = NSScrollView()
     let gutter = GutterView()
     let imageView = NSImageView()
@@ -13,33 +13,15 @@ final class CodeView: NSView {
     private var messageBottom: NSLayoutConstraint!
     private(set) var fontSize: CGFloat
     private(set) var document = Document()
+    private(set) lazy var findBar = FindBar(textView)
+    private var barHeight: NSLayoutConstraint!
+    private let barPlace = NSView()
 
     override init(frame: NSRect) {
         fontSize = Settings.textSize
-        // TextKit 1: exact line positions, and lower memory for plain fixed-height text.
-        let storage = NSTextStorage(), layout = NSLayoutManager()
-        let unlimited = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        let container = NSTextContainer(size: unlimited)
-        container.widthTracksTextView = false
-        storage.addLayoutManager(layout)
-        layout.addTextContainer(container)
-        textView = CodeTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), textContainer: container)
         super.init(frame: frame)
-
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.isRichText = true
-        textView.usesFontPanel = false
-        textView.usesFindBar = true
-        textView.isIncrementalSearchingEnabled = true
-        textView.isAutomaticLinkDetectionEnabled = false
-        textView.isHorizontallyResizable = true
-        textView.isVerticallyResizable = true
-        textView.maxSize = unlimited
-        textView.textContainerInset = NSSize(width: 6, height: 8)
-        textView.backgroundColor = Theme.background
+        wantsLayer = true
         textView.setAccessibilityLabel("Code")
-
         scroll.documentView = textView
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
@@ -57,14 +39,16 @@ final class CodeView: NSView {
             imageView.setContentCompressionResistancePriority(.init(1), for: p)
             imageView.setContentHuggingPriority(.init(1), for: p)
         }
-        for v in [gutter, scroll, message, imageView] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
+        barHeight = barPlace.heightAnchor.constraint(equalToConstant: 0)
+        for v in [barPlace, gutter, scroll, message, imageView] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         messageCenter = message.centerYAnchor.constraint(equalTo: centerYAnchor)
         messageBottom = message.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16)
         gutterWidth = gutter.widthAnchor.constraint(equalToConstant: 44)
         NSLayoutConstraint.activate([
-            gutter.leadingAnchor.constraint(equalTo: leadingAnchor), gutter.topAnchor.constraint(equalTo: topAnchor), gutter.bottomAnchor.constraint(equalTo: bottomAnchor), gutterWidth,
+            barPlace.topAnchor.constraint(equalTo: topAnchor), barPlace.leadingAnchor.constraint(equalTo: leadingAnchor), barPlace.trailingAnchor.constraint(equalTo: trailingAnchor), barHeight,
+            gutter.leadingAnchor.constraint(equalTo: leadingAnchor), gutter.topAnchor.constraint(equalTo: barPlace.bottomAnchor), gutter.bottomAnchor.constraint(equalTo: bottomAnchor), gutterWidth,
             scroll.leadingAnchor.constraint(equalTo: gutter.trailingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: topAnchor), scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.topAnchor.constraint(equalTo: barPlace.bottomAnchor), scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             message.centerXAnchor.constraint(equalTo: centerXAnchor), messageCenter,
             imageView.topAnchor.constraint(equalTo: topAnchor, constant: 20), imageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20), imageView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
             imageView.bottomAnchor.constraint(equalTo: message.topAnchor, constant: -12),
@@ -79,34 +63,18 @@ final class CodeView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     var onScroll: (() -> Void)?
-    @objc private func scrolled() { gutter.needsDisplay = true; onScroll?() }
+    @objc private func scrolled() { textView.fit(); gutter.needsDisplay = true; onScroll?() }
 
     /// Moves to the same height as another view, for reading two versions side by side.
     func match(scrollOf other: CodeView) {
         let clip = scroll.contentView, y = other.scroll.contentView.bounds.minY
         guard abs(clip.bounds.minY - y) > 0.5 else { return }
-        if textView.frame.height < y + clip.bounds.height {
-            textView.layoutManager?.ensureLayout(forBoundingRect: NSRect(x: 0, y: 0, width: 10, height: y + clip.bounds.height * 2), in: textView.textContainer!)
-            textView.sizeToFit()
-        }
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
         scroll.reflectScrolledClipView(clip)
     }
 
-    private var font: NSFont { .monospacedSystemFont(ofSize: fontSize, weight: .regular) }
-
-    var attributes: [NSAttributedString.Key: Any] {
-        let p = NSMutableParagraphStyle()
-        p.minimumLineHeight = textView.lineHeight
-        p.maximumLineHeight = textView.lineHeight
-        p.lineBreakMode = .byClipping
-        p.tabStops = []
-        p.defaultTabInterval = (" " as NSString).size(withAttributes: [.font: font]).width * 4
-        return [.font: font, .foregroundColor: Theme.text, .paragraphStyle: p, .baselineOffset: (fontSize * 0.15).rounded()]
-    }
-
     private func applyMetrics() {
-        textView.lineHeight = (fontSize * 1.5).rounded()
+        textView.setFont(.monospacedSystemFont(ofSize: fontSize, weight: .regular))
         gutter.font = .monospacedDigitSystemFont(ofSize: max(9, fontSize - 2), weight: .regular)
     }
 
@@ -127,9 +95,10 @@ final class CodeView: NSView {
         removePreview()
         show(image: image)
         document = Document()
-        textView.show([], starts: [], text: NSAttributedString())
+        textView.show([], CodeText())
         message.stringValue = text
         message.isHidden = false
+        barHeight.constant = 0
         scroll.isHidden = true
         gutter.isHidden = true
     }
@@ -149,7 +118,7 @@ final class CodeView: NSView {
         scroll.isHidden = doc.rows.isEmpty
         gutter.isHidden = doc.rows.isEmpty
         selectedRow = nil
-        textView.show(doc.rows, starts: doc.starts, text: doc.text)
+        textView.show(doc.rows, doc.text)
         let digits = CGFloat(max(3, String(doc.rows.count).count))
         gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + 24
         layoutSubtreeIfNeeded()
@@ -166,8 +135,9 @@ final class CodeView: NSView {
         case .keep:
             if let anchor, let row = textView.row(ofLine: anchor.line) { scroll(toRow: row, offset: anchor.offset, x: x) }
         }
-        textView.needsDisplay = true
         gutter.needsDisplay = true
+        // The same search goes on in the new text.
+        if isFinding { findBar.search(jump: false) }
     }
 
     /// The first current line on screen, so lines added above it don't move what you are reading.
@@ -183,9 +153,6 @@ final class CodeView: NSView {
     private func scroll(toRow row: Int, offset: CGFloat, x: CGFloat = 0) {
         let clip = scroll.contentView
         let y = row == 0 && offset == 0 ? 0 : textView.y(ofRow: row) - offset
-        // Layout is lazy; make sure the text view is tall enough to reach the target.
-        textView.layoutManager?.ensureLayout(forBoundingRect: NSRect(x: 0, y: 0, width: 10, height: max(0, y) + clip.bounds.height * 2), in: textView.textContainer!)
-        textView.sizeToFit()
         clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: x, y: max(0, y)), size: clip.bounds.size)).origin)
         scroll.reflectScrolledClipView(clip)
     }
@@ -194,12 +161,12 @@ final class CodeView: NSView {
 
     /// The selected lines, or the line with the cursor, as they are numbered in the current file.
     func selectedLines() -> (first: Int, last: Int, code: String, removed: Bool)? {
-        let rows = textView.rows, s = textView.string as NSString, range = textView.selectedRange()
+        let rows = textView.rows, range = textView.selectedRange()
         guard !rows.isEmpty, document.message == nil else { return nil }
         let a = textView.row(at: range.location)
         // Dragging to the start of the next line doesn't include that line.
         let b = range.length == 0 ? a : textView.row(at: NSMaxRange(range) - 1)
-        func code(_ some: [Int]) -> String { some.map { s.substring(with: textView.characters(ofRow: $0)) }.joined(separator: "\n") }
+        func code(_ some: [Int]) -> String { some.map { textView.substring(textView.characters(ofRow: $0)) }.joined(separator: "\n") }
         let current = (a...b).filter { rows[$0].isCurrent }
         if let first = current.first, let last = current.last { return (Int(rows[first].line) + 1, Int(rows[last].line) + 1, code(current), false) }
         let near = rows[..<a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
@@ -208,12 +175,10 @@ final class CodeView: NSView {
 
     /// Where the selection is on screen, for placing a popover.
     var selectionRect: NSRect {
-        guard let lm = textView.layoutManager, let tc = textView.textContainer else { return textView.visibleRect }
-        var r = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: textView.selectedRange(), actualCharacterRange: nil), in: tc)
-        r.origin.x += textView.textContainerOrigin.x
-        r.origin.y += textView.textContainerOrigin.y
-        r.size.width = max(r.width, 1)
-        let visible = r.intersection(textView.visibleRect)
+        let s = textView.selectedRange()
+        let cursor = NSRect(x: textView.x(of: s.location), y: textView.y(ofRow: textView.row(at: s.location)), width: 1, height: textView.lineHeight)
+        let r = textView.rects(for: s, within: textView.rowRange(in: textView.visibleRect)).reduce(s.length == 0 ? cursor : .null) { $0.union($1) }
+        let visible = r.isNull ? r : r.intersection(textView.visibleRect)
         return visible.isEmpty ? NSRect(x: textView.visibleRect.minX + 40, y: textView.visibleRect.midY, width: 1, height: 1) : visible
     }
 
@@ -227,7 +192,7 @@ final class CodeView: NSView {
         let all = hunks
         guard !all.isEmpty else { NSSound.beep(); return }
         let quarter = scroll.contentView.bounds.height / 4
-        let current = (scroll.contentView.bounds.minY + quarter - textView.textContainerOrigin.y) / textView.lineHeight
+        let current = (scroll.contentView.bounds.minY + quarter - CodeTextView.margin.height) / textView.lineHeight
         // After scrolling away by hand, continue from what is on screen instead of the last jump.
         let caret = selectedRow.flatMap { textView.rowRange(in: scroll.contentView.bounds).contains($0) ? $0 : nil }
         let here = caret.map(CGFloat.init) ?? current
@@ -236,8 +201,37 @@ final class CodeView: NSView {
         selectRow(target)
     }
 
-    /// The text the user is looking at. Nil in a preview that isn't text.
-    var activeText: NSTextView? { preview.map(\.textView) ?? textView }
+    /// Finds text in what is on screen. Returns whether that is possible.
+    func find(_ sender: NSMenuItem) -> Bool {
+        guard let preview else {
+            if scroll.isHidden { return false }
+            let action = NSTextFinder.Action(rawValue: sender.tag)
+            if action == .showFindInterface || !isFinding { showFindBar(); return true }
+            action == .nextMatch ? findBar.next() : findBar.previous()
+            return true
+        }
+        guard let text = preview.textView else { return false }
+        window?.makeFirstResponder(text)
+        text.performFindPanelAction(sender)
+        return true
+    }
+    var isFinding: Bool { barHeight.constant > 0 }
+    private func showFindBar() {
+        if findBar.superview == nil {
+            findBar.frame = barPlace.bounds
+            findBar.autoresizingMask = [.width, .height]
+            barPlace.addSubview(findBar)
+            findBar.onClose = { [weak self] in self?.hideFindBar() }
+        }
+        barHeight.constant = FindBar.height
+        layoutSubtreeIfNeeded()
+        findBar.begin()
+    }
+    private func hideFindBar() {
+        barHeight.constant = 0
+        window?.makeFirstResponder(textView)
+    }
+
     /// Covers the source while a file is previewed. Removed as soon as it isn't needed, since the web engine is heavy.
     private(set) var preview: PreviewView?
     var isPreviewing: Bool { preview != nil }
@@ -265,17 +259,18 @@ final class CodeView: NSView {
     private var selectedRow: Int?
     private func selectRow(_ row: Int, text: String? = nil) {
         selectedRow = row
-        let s = textView.string as NSString, line = textView.characters(ofRow: row)
+        let line = textView.characters(ofRow: row)
         if let text {
-            let found = s.range(of: text, options: text.contains { $0.isUppercase } ? [] : .caseInsensitive, range: line)
+            let found = (textView.substring(line) as NSString).range(of: text, options: text.contains { $0.isUppercase } ? [] : .caseInsensitive)
             if found.location != NSNotFound {
-                textView.setSelectedRange(found)
-                textView.scrollRangeToVisible(found) // The match may be far to the right.
-                textView.showFindIndicator(for: found)
+                let place = NSRange(location: line.location + found.location, length: found.length)
+                textView.setSelectedRange(place)
+                textView.scrollRangeToVisible(place) // The match may be far to the right.
+                textView.flash(place)
                 return
             }
         }
         textView.setSelectedRange(NSRange(location: line.location, length: 0))
-        textView.showFindIndicator(for: line)
+        textView.flash(line)
     }
 }

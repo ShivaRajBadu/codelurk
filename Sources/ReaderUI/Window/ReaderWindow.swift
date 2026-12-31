@@ -136,6 +136,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         code.host.onLink = { [weak self] in self?.follow(link: $0) }
         NotificationCenter.default.addObserver(self, selector: #selector(settingChanged), name: Settings.changed, object: nil)
         code.textView.onNameClick = { [weak self] name, uses in uses ? self?.findUses(of: name) : self?.goToDefinition(of: name) }
+        code.textView.onCopy = { [weak self] in self?.copy($0) }
     }
 
     /// Settings apply to every window at once.
@@ -235,7 +236,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         generation += 1
         isLoading = true
         let target = position, id = generation
-        var request = DocumentRequest(root: workspace.root, rel: rel, attributes: code.attributes)
+        var request = DocumentRequest(root: workspace.root, rel: rel)
         request.change = change
         request.showChanges = showChanges
         request.sideBySide = sideBySide

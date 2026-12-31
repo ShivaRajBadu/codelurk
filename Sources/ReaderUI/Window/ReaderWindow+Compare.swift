@@ -52,6 +52,7 @@ extension ReaderWindow {
             v.gutter.numbersRemoved = true
             v.textView.setAccessibilityLabel("Earlier version")
             v.textView.onNameClick = code.textView.onNameClick
+            v.textView.onCopy = code.textView.onCopy
             v.translatesAutoresizingMaskIntoConstraints = false
             parent.addSubview(v)
             splitConstraints = [v.leadingAnchor.constraint(equalTo: parent.leadingAnchor), v.topAnchor.constraint(equalTo: code.topAnchor), v.bottomAnchor.constraint(equalTo: code.bottomAnchor),
@@ -65,7 +66,7 @@ extension ReaderWindow {
         if split { codeLeading.isActive = false; NSLayoutConstraint.activate(splitConstraints) }
         else { NSLayoutConstraint.deactivate(splitConstraints); codeLeading.isActive = true }
         var left = Document()
-        if split { left.rows = doc.oldRows; left.starts = doc.oldStarts; left.text = doc.oldText }
+        if split { left.rows = doc.oldRows; left.text = doc.oldText }
         isSyncing = true
         oldCode.show(left, position: .top)
         isSyncing = false

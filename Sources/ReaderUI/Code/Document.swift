@@ -5,8 +5,6 @@ import ReaderCore
 struct DocumentRequest {
     /// The opened folder, and the file's path inside it.
     let root: String, rel: String
-    /// How ordinary code looks.
-    let attributes: [NSAttributedString.Key: Any]
     var change: Change?
     /// The version to compare with.
     var earlier: Workspace.Baseline?
@@ -21,27 +19,26 @@ struct Document {
     enum Marking { case content(Data), deleted, fromDisk }
 
     var rows: [Row] = []
-    /// Where each row starts in `text`.
-    var starts: [Int32] = []
-    var text = NSAttributedString()
+    var text = CodeText()
     var message: String?
     var image: NSImage?
     var preview: LoadedPreview?
     /// The earlier version, when shown side by side.
     var oldRows: [Row] = []
-    var oldStarts: [Int32] = []
-    var oldText = NSAttributedString()
+    var oldText = CodeText()
     var added = 0
     var removed = 0
     var marking = Marking.fromDisk
 
     static let maxOpenSize = 20_000_000
     static let maxHighlightUnits = 1_500_000
-    /// AppKit lays out very long lines (minified files) extremely slowly.
+    /// Very long lines, as in minified files, take long to draw.
     static let maxLineUnits = 5_000
+    /// More rows than this can't be placed exactly on screen.
+    static let maxRows = 500_000
 
     static func load(_ request: DocumentRequest) -> Document {
-        let path = request.root + "/" + request.rel, name = request.rel.lastComponent, change = request.change, attributes = request.attributes
+        let path = request.root + "/" + request.rel, name = request.rel.lastComponent, change = request.change
         var doc = Document()
         var old: SourceText?
         if case .content(let d)? = request.earlier { old = SourceText(data: d) }
@@ -54,7 +51,7 @@ struct Document {
                 guard let old else { doc.message = "This file was deleted."; return doc }
                 if !old.units.isEmpty { doc.rows = (0..<old.lineCount).map { Row(kind: .removed, line: Int32($0)) } }
                 doc.removed = doc.rows.count
-                doc.compose(new: SourceText(""), old: old, language: language, attributes: attributes)
+                doc.compose(new: SourceText(""), old: old, language: language)
             } else { doc.message = "This file can’t be found. It may have been moved or deleted." }
             return doc
         }
@@ -87,26 +84,37 @@ struct Document {
             doc.rows = LineDiff.rows(old: old, new: new)
             for r in doc.rows { if r.kind == .added { doc.added += 1 } else if r.kind == .removed { doc.removed += 1 } }
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
+        let rest = max(0, doc.rows.count - maxRows)
+        doc.rows.removeLast(rest)
         if request.sideBySide, doc.added + doc.removed > 0, let old {
             let sides = LineDiff.sideBySide(doc.rows)
             var left = Document()
             left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
-            left.compose(new: old, old: nil, language: language, attributes: attributes)
-            doc.oldRows = sides.old
-            doc.oldStarts = left.starts
+            left.compose(new: old, old: nil, language: language, rest: rest)
+            doc.oldRows = sides.old + left.rows[sides.old.count...]
             doc.oldText = left.text
             doc.rows = sides.new
         }
-        doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, attributes: attributes)
+        doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, rest: rest)
         return doc
     }
 
-    private mutating func compose(new: SourceText, old: SourceText?, language: Language?, attributes: [NSAttributedString.Key: Any]) {
+    /// Joins the text of all rows, and moves the colours along. `rest` is the number of rows left out at the end.
+    private mutating func compose(new: SourceText, old: SourceText?, language: Language?, rest: Int = 0) {
         func tokens(_ t: SourceText?) -> [Token] {
             guard let t, let language, t.units.count <= Self.maxHighlightUnits else { return [] }
             return Highlighter.tokens(t, language)
         }
         let newTokens = tokens(new), oldTokens = tokens(old)
+        let starts = new.lineStarts
+        // Usually the text is the file as it is.
+        if old == nil, rest == 0, rows.count == starts.count, !rows.contains(where: { $0.kind == .filler }),
+           starts.indices.allSatisfy({ ($0 + 1 < starts.count ? starts[$0 + 1] : new.units.count) - starts[$0] <= Self.maxLineUnits }) {
+            var units = new.units
+            if units.last == 10 { units.removeLast() }
+            text = CodeText(units: units, tokens: newTokens, starts: starts.map(Int32.init))
+            return
+        }
         var units: [UInt16] = []
         units.reserveCapacity(new.units.count + 64)
         var spans: [Token] = []
@@ -130,19 +138,21 @@ struct Document {
             if end < r.upperBound { units.append(contentsOf: Array("  … \(r.upperBound - end) more characters".utf16)) }
         }
 
-        starts = []
-        starts.reserveCapacity(rows.count)
+        var places: [Int32] = []
+        places.reserveCapacity(rows.count + 1)
         for (i, row) in rows.enumerated() {
             if i > 0 { units.append(10) }
-            starts.append(Int32(units.count))
+            places.append(Int32(units.count))
             if row.kind == .filler { continue }
             if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor) }
             else { append(new, Int(row.line), newTokens, &newCursor) }
         }
-        let result = NSMutableAttributedString(string: NSString(characters: units, length: units.count) as String, attributes: attributes)
-        result.beginEditing()
-        for s in spans { result.addAttribute(.foregroundColor, value: Theme.color(s.kind), range: NSRange(location: Int(s.start), length: Int(s.length))) }
-        result.endEditing()
-        text = result
+        if rest > 0 {
+            rows.append(Row(kind: .filler, line: 0))
+            units.append(10)
+            places.append(Int32(units.count))
+            units += Array("… \(rest.formatted()) more \(rest == 1 ? "line isn’t" : "lines aren’t") shown".utf16)
+        }
+        text = CodeText(units: units, tokens: spans, starts: places)
     }
 }

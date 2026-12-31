@@ -63,6 +63,13 @@ func shot(_ name: String, dark: Bool = false) {
     v.cacheDisplay(in: v.bounds, to: rep)
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/" + name + ".png"))
 }
+/// Draws what the window shows right now, and returns the milliseconds it took.
+@discardableResult
+func draw(_ v: NSView = window.contentView!) -> (image: NSBitmapImageRep, ms: Double) {
+    let rep = v.bitmapImageRepForCachingDisplay(in: v.visibleRect)!, start = Date()
+    v.cacheDisplay(in: v.visibleRect, to: rep)
+    return (rep, Date().timeIntervalSince(start) * 1000)
+}
 func openAndWait(_ p: String) { reader.open(p); wait(nil) { !reader.isLoading } }
 func run(_ tool: String, _ arguments: [String]) {
     let p = Process()
