@@ -7,8 +7,9 @@ swift build || exit 1
 logs=$(mktemp -d)
 parts="core $(.build/debug/UIChecks --list)"
 printf '%s\n' $parts | xargs -P 5 -I{} sh -c '
-  part=$1; logs=$2; shift 2
+  part=$1; logs=$2; shift 2; began=$(date +%s)
   if [ "$part" = core ]; then .build/debug/CoreChecks; else .build/debug/UIChecks "--$part" "$@"; fi > "$logs/$part" 2>&1 || echo "$part" >> "$logs/.failed"
+  echo "      took $(($(date +%s) - began)) s" >> "$logs/$part"
 ' sh {} "$logs" "$@"
 for part in $parts; do echo "--- $part"; cat "$logs/$part"; done
 echo

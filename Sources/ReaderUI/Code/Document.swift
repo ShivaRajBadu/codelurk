@@ -21,12 +21,15 @@ struct Document {
     enum Marking { case content(Data), deleted, fromDisk }
 
     var rows: [Row] = []
+    /// Where each row starts in `text`.
+    var starts: [Int32] = []
     var text = NSAttributedString()
     var message: String?
     var image: NSImage?
     var preview: LoadedPreview?
     /// The earlier version, when shown side by side.
     var oldRows: [Row] = []
+    var oldStarts: [Int32] = []
     var oldText = NSAttributedString()
     var added = 0
     var removed = 0
@@ -90,6 +93,7 @@ struct Document {
             left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
             left.compose(new: old, old: nil, language: language, attributes: attributes)
             doc.oldRows = sides.old
+            doc.oldStarts = left.starts
             doc.oldText = left.text
             doc.rows = sides.new
         }
@@ -126,8 +130,11 @@ struct Document {
             if end < r.upperBound { units.append(contentsOf: Array("  … \(r.upperBound - end) more characters".utf16)) }
         }
 
+        starts = []
+        starts.reserveCapacity(rows.count)
         for (i, row) in rows.enumerated() {
             if i > 0 { units.append(10) }
+            starts.append(Int32(units.count))
             if row.kind == .filler { continue }
             if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor) }
             else { append(new, Int(row.line), newTokens, &newCursor) }

@@ -65,8 +65,7 @@ extension ReaderWindow {
         if split { codeLeading.isActive = false; NSLayoutConstraint.activate(splitConstraints) }
         else { NSLayoutConstraint.deactivate(splitConstraints); codeLeading.isActive = true }
         var left = Document()
-        left.rows = split ? doc.oldRows : []
-        left.text = split ? doc.oldText : NSAttributedString()
+        if split { left.rows = doc.oldRows; left.starts = doc.oldStarts; left.text = doc.oldText }
         isSyncing = true
         oldCode.show(left, position: .top)
         isSyncing = false
