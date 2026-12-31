@@ -1,0 +1,30 @@
+import AppKit
+
+/// A choice the person made, kept between launches.
+struct Setting<Value> {
+    let key: String
+    let initial: Value
+
+    var value: Value {
+        get { Settings.store.object(forKey: key) as? Value ?? initial }
+        nonmutating set {
+            Settings.store.set(newValue, forKey: key)
+            NotificationCenter.default.post(name: Settings.changed, object: key)
+        }
+    }
+}
+
+enum Settings {
+    /// Replaced in tests, so they leave the real settings alone.
+    static var store = UserDefaults.standard
+    /// Posted after any setting changes. The object is its key.
+    static let changed = Notification.Name("codelurk.settingChanged")
+
+    static let fontSize = Setting(key: "fontSize", initial: 13.0)
+    /// The text size, whatever is stored.
+    static var textSize: CGFloat { min(32, max(9, fontSize.value)) }
+    static let sideBySide = Setting(key: "sideBySide", initial: false)
+    /// Folders open when the app was last used, so they can be opened again.
+    static let openFolders = Setting(key: "openFolders", initial: [String]())
+    static let recentFolders = Setting(key: "recentFolders", initial: [String]())
+}

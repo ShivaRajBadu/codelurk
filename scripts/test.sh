@@ -1,21 +1,19 @@
 #!/bin/sh
-# Runs every check. The five parts are independent, so they run at the same time.
+# Runs every check. The parts don't depend on each other, so several run at the same time.
+# Usage: scripts/test.sh [folder for screenshots]
 set -u
 cd "$(dirname "$0")/.."
 swift build || exit 1
 logs=$(mktemp -d)
-.build/debug/CoreChecks > "$logs/core" 2>&1 & a=$!
-.build/debug/UIChecks --reading "$@" > "$logs/reading" 2>&1 & b=$!
-.build/debug/UIChecks --large > "$logs/large" 2>&1 & c=$!
-.build/debug/UIChecks --tools "$@" > "$logs/tools" 2>&1 & d=$!
-.build/debug/UIChecks --previews "$@" > "$logs/previews" 2>&1 & e=$!
+parts="core $(.build/debug/UIChecks --list)"
+printf '%s\n' $parts | xargs -P 5 -I{} sh -c '
+  part=$1; logs=$2; shift 2
+  if [ "$part" = core ]; then .build/debug/CoreChecks; else .build/debug/UIChecks "--$part" "$@"; fi > "$logs/$part" 2>&1 || echo "$part" >> "$logs/.failed"
+' sh {} "$logs" "$@"
+for part in $parts; do echo "--- $part"; cat "$logs/$part"; done
+echo
+echo "$(cat "$logs"/* | grep -c '^ok ') checks passed, $(cat "$logs"/* | grep -c '^FAIL ') failed"
 status=0
-wait $a || status=1
-wait $b || status=1
-wait $c || status=1
-wait $d || status=1
-wait $e || status=1
-cat "$logs/core" "$logs/reading" "$logs/large" "$logs/tools" "$logs/previews"
+if [ -f "$logs/.failed" ]; then echo "SOMETHING FAILED in: $(tr '\n' ' ' < "$logs/.failed")"; status=1; else echo "ALL PARTS PASSED"; fi
 rm -r "$logs"
-[ $status = 0 ] && echo "ALL PARTS PASSED" || echo "SOMETHING FAILED"
 exit $status

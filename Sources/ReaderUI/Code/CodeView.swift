@@ -1,5 +1,4 @@
 import AppKit
-import PDFKit
 import ReaderCore
 
 final class CodeTextView: NSTextView {
@@ -90,8 +89,7 @@ final class CodeView: NSView {
     private(set) var document = Document()
 
     override init(frame: NSRect) {
-        let saved = UserDefaults.standard.double(forKey: "fontSize")
-        fontSize = saved >= 9 && saved <= 32 ? saved : 13
+        fontSize = Settings.textSize
         // TextKit 1: exact line positions, and lower memory for plain fixed-height text.
         let storage = NSTextStorage(), layout = NSLayoutManager()
         let unlimited = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
@@ -186,9 +184,9 @@ final class CodeView: NSView {
         gutter.font = .monospacedDigitSystemFont(ofSize: max(9, fontSize - 2), weight: .regular)
     }
 
-    func setFontSize(_ size: CGFloat) {
-        fontSize = min(32, max(9, size))
-        UserDefaults.standard.set(Double(fontSize), forKey: "fontSize")
+    /// Takes the text size from the settings. What is on screen keeps its look until it is loaded again.
+    func updateFontSize() {
+        fontSize = Settings.textSize
         applyMetrics()
     }
 
@@ -200,7 +198,7 @@ final class CodeView: NSView {
     }
 
     func show(message text: String, image: NSImage? = nil) {
-        show(preview: nil, keepPosition: false)
+        removePreview()
         show(image: image)
         document = Document()
         textView.rows = []
@@ -216,12 +214,12 @@ final class CodeView: NSView {
     func show(_ doc: Document, position: Position) {
         if let m = doc.message { show(message: m, image: doc.image); document = doc; return }
         show(image: nil)
-        if case .keep = position { show(preview: doc.preview, keepPosition: true) } else { show(preview: doc.preview, keepPosition: false) }
+        if case .keep = position { show(preview: doc.preview, isSameFile: true) } else { show(preview: doc.preview, isSameFile: false) }
         var anchor: (line: Int32, offset: CGFloat)?
         if case .keep = position { anchor = topAnchorLine() }
         let x = scroll.contentView.bounds.minX
         document = doc
-        message.isHidden = !doc.rows.isEmpty
+        message.isHidden = !doc.rows.isEmpty || preview != nil
         message.stringValue = "This file is empty."
         scroll.isHidden = doc.rows.isEmpty
         gutter.isHidden = doc.rows.isEmpty
@@ -323,67 +321,31 @@ final class CodeView: NSView {
         selectRow(target)
     }
 
-    /// The text the user is looking at.
-    var activeText: NSTextView { formattedView.map { $0.isHidden ? textView : $0.textView } ?? textView }
-    var isPreviewing: Bool { formattedView?.isHidden == false || otherPreview != nil }
-    /// Web page, PDF or table. Kept only while it is on screen, since the web engine is heavy.
-    private(set) var otherPreview: NSView?
-    /// The opened folder, which previews may read from.
-    var root = ""
-    var onLink: ((URL) -> Void)?
-    private(set) var formattedView: FormattedView?
+    /// The text the user is looking at. Nil in a preview that isn't text.
+    var activeText: NSTextView? { preview.map(\.textView) ?? textView }
+    /// Covers the source while a file is previewed. Removed as soon as it isn't needed, since the web engine is heavy.
+    private(set) var preview: PreviewView?
+    var isPreviewing: Bool { preview != nil }
+    let host = PreviewHost()
 
-    /// Covers the source, which stays loaded underneath so switching back keeps its place.
-    private func show(preview: Preview?, keepPosition: Bool) {
-        var formatted: NSAttributedString?
-        switch preview {
-        case .text(let s): formatted = s; removeOtherPreview()
-        case nil: removeOtherPreview()
-        case .web(let path): other(WebPreview.self, reuse: { $0.root == self.root }, make: { WebPreview(root: self.root) }) { $0.onLink = { [weak self] in self?.onLink?($0) }; $0.show(path, svg: false) }
-        case .svg(let path): other(WebPreview.self, reuse: { $0.root == self.root }, make: { WebPreview(root: self.root) }) { $0.show(path, svg: true) }
-        case .table(let t): other(TablePreview.self, reuse: { _ in keepPosition }, make: { TablePreview() }) { $0.show(t) }
-        case .pdf(let data):
-            other(PDFView.self, reuse: { _ in keepPosition }, make: { let v = PDFView(); v.autoScales = true; v.displaysPageBreaks = true; v.setAccessibilityLabel("PDF"); return v }) { v in
-                let page = v.document.flatMap { d in v.currentPage.map { d.index(for: $0) } }
-                v.document = PDFDocument(data: data)
-                v.layoutDocumentView()
-                if let p = v.document?.page(at: page ?? 0) ?? v.document?.page(at: 0) {
-                    v.go(to: PDFDestination(page: p, at: NSPoint(x: 0, y: p.bounds(for: v.displayBox).maxY)))
-                }
-            }
+    /// The source stays loaded underneath, so switching back is quick and keeps its place.
+    private func show(preview new: LoadedPreview?, isSameFile: Bool) {
+        guard let new else { removePreview(); return }
+        let (view, fill) = new.prepare(preview, host, isSameFile)
+        if view !== preview {
+            removePreview()
+            view.frame = bounds
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+            preview = view
         }
-        guard let formatted else { formattedView?.isHidden = true; return }
-        let v = formattedView ?? {
-            let v = FormattedView(frame: bounds)
-            v.autoresizingMask = [.width, .height]
-            v.onLink = { [weak self] in self?.onLink?($0) }
-            addSubview(v)
-            formattedView = v
-            return v
-        }()
-        let wasHidden = v.isHidden
-        v.isHidden = false
-        v.frame = bounds
-        v.show(formatted, keepPosition: keepPosition && !wasHidden)
+        fill()
     }
-
-    private func other<V: NSView>(_ type: V.Type, reuse: (V) -> Bool, make: () -> V, update: (V) -> Void) {
-        if let v = otherPreview as? V, reuse(v) { update(v); return }
-        removeOtherPreview()
-        let v = make()
-        v.frame = bounds
-        v.autoresizingMask = [.width, .height]
-        addSubview(v)
-        otherPreview = v
-        update(v)
+    private func removePreview() {
+        preview?.close()
+        preview?.removeFromSuperview()
+        preview = nil
     }
-    private func removeOtherPreview() {
-        (otherPreview as? WebPreview)?.close()
-        otherPreview?.removeFromSuperview()
-        otherPreview = nil
-    }
-    /// Loads a web page again after a file it may use has changed.
-    func refreshWebPreview() { if let v = otherPreview as? WebPreview { v.show(v.path, svg: (v.path as NSString).pathExtension.lowercased() == "svg") } }
 
     private var selectedRow: Int?
     private func selectRow(_ row: Int, text: String? = nil) {

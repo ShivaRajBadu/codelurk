@@ -1,0 +1,113 @@
+import AppKit
+import ReaderCore
+@testable import ReaderUI
+
+// Shared by every part. Each part drives the real window against real files, and has its own file and folder.
+let arguments = CommandLine.arguments.dropFirst()
+/// Where to save screenshots, if wanted.
+let shots = arguments.first { !$0.hasPrefix("--") }
+var failures = 0
+func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
+func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+/// Waits for something to become true, and checks that it did if it has a name. Returns the milliseconds it took.
+@discardableResult
+func wait(_ name: String?, timeout: Double = 8, _ cond: () -> Bool) -> Double {
+    let start = Date()
+    while !cond(), Date().timeIntervalSince(start) < timeout { spin(0.005) }
+    if let name { check(cond(), name) }
+    return Date().timeIntervalSince(start) * 1000
+}
+let fm = FileManager.default
+let dir = NSTemporaryDirectory() + "codelurk-ui-\(getpid())"
+func write(_ p: String, _ s: String) {
+    let full = dir + "/" + p
+    try! fm.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try! s.write(toFile: full, atomically: true, encoding: .utf8)
+}
+
+let app: NSApplication = {
+    let a = NSApplication.shared
+    // In the background: no Dock icon, and never in front of what the person is doing.
+    a.setActivationPolicy(.accessory)
+    a.mainMenu = MainMenu.make()
+    return a
+}()
+let reader: ReaderWindow = {
+    _ = app
+    Settings.store = UserDefaults(suiteName: "codelurk.tests.\(getpid())")!
+    let r = ReaderWindow()
+    r.window!.orderBack(nil)
+    r.pasteboard = board
+    return r
+}()
+let window = reader.window!
+let code = reader.code, text = code.textView
+/// A clipboard of our own, so tests never touch the real one.
+let board = NSPasteboard(name: .init("codelurk-tests-\(getpid())"))
+func copied() -> String { board.string(forType: .string) ?? "" }
+
+func shot(_ name: String, dark: Bool = false) {
+    guard let shots else { return }
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    spin(0.3)
+    let v = window.contentView!
+    let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+    v.cacheDisplay(in: v.bounds, to: rep)
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/" + name + ".png"))
+}
+func openAndWait(_ p: String) { reader.open(p); wait(nil) { !reader.isLoading } }
+func run(_ tool: String, _ arguments: [String]) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: tool)
+    p.arguments = arguments
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    try! p.run()
+    p.waitUntilExit()
+}
+/// Runs git in the test folder, without the person's own name or settings.
+func git(_ a: String...) { run("/usr/bin/git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a) }
+
+/// Opens the test folder and waits until its files are listed and copied.
+func openTestFolder(_ path: String = dir) {
+    reader.openFolder(path)
+    var listed = false
+    reader.workspace!.files { _, _ in listed = true }
+    wait(nil) { listed }
+    spin(0.4)
+}
+
+/// A striped picture of the given size in pixels.
+func writePicture(_ p: String, _ width: Int, _ height: Int) {
+    let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.setFillColor(CGColor(red: 0.2, green: 0.7, blue: 0.75, alpha: 1))
+    for y in stride(from: 0, to: height, by: 30) { c.fill([CGRect(x: 0, y: y, width: width, height: 10)]) }
+    try! NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir + "/" + p))
+}
+
+/// A small project with one commit, open in the window.
+func openProject() {
+    write("src/store.ts", (1...80).map { "// filler \($0)\n" }.joined() + "export class Store {\n  save(item: string) {\n    return format(item)\n  }\n}\n")
+    write("src/util.ts", "export function format(x: string) {\n  return x\n}\nexport const twice = (x: string) => x + x\n")
+    write("src/a.ts", "function same() {}\n"); write("src/b.ts", "function same() {}\n"); write("src/c.ts", "same()\nformat('a')\nreformat()\n")
+    write("util.py", "def format(x):\n    return x\n")
+    write("notes.txt", "plain\n")
+    git("init", "-q"); git("add", "."); git("commit", "-q", "-m", "one")
+    writePicture("pic.png", 3000, 1500)
+    write("fake.png", "not an image\n")
+    openTestFolder()
+}
+func closeProject() {
+    reader.workspace!.stop(wait: true)
+    try? fm.removeItem(atPath: dir)
+}
+
+/// Prints the result and ends the program.
+func finish() -> Never {
+    let sessions = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/sessions").path
+    wait("temporary copies cleaned up") { !((try? fm.contentsOfDirectory(atPath: sessions)) ?? []).contains { $0.hasPrefix("\(getpid())-") } }
+    board.releaseGlobally()
+    Settings.store.removePersistentDomain(forName: "codelurk.tests.\(getpid())")
+    print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
+    exit(failures == 0 ? 0 : 1)
+}

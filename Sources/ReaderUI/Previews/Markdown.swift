@@ -1,6 +1,16 @@
 import AppKit
 import ReaderCore
 
+extension PreviewType {
+    static let markdown = PreviewType(["md", "markdown", "mdx"]) { input in
+        guard let text = input.text, input.data.count <= Markdown.maxSize else { return nil }
+        return Markdown.render(String(decoding: text.units, as: UTF16.self), size: input.size) { link in
+            guard let target = PreviewFiles.resolve(link, from: input.rel), let data = PreviewFiles.read(target, root: input.root) else { return nil }
+            return Picture.decode(data)?.image ?? ((target as NSString).pathExtension.lowercased() == "svg" ? NSImage(data: data) : nil)
+        }
+    } view: { FormattedView(host: $0) } show: { view, page, keep in view.show(page, keepPosition: keep) }
+}
+
 /// Turns Markdown into formatted text, using the parser built into macOS.
 enum Markdown {
     static let maxSize = 1_000_000
@@ -135,63 +145,5 @@ enum Markdown {
             let r = NSRange(location: start + Int(t.start), length: Int(t.length))
             if NSMaxRange(r) <= s.length { s.addAttribute(.foregroundColor, value: Theme.color(t.kind), range: r) }
         }
-    }
-}
-
-/// Shows formatted Markdown. Made the first time it is needed.
-final class FormattedView: NSView, NSTextViewDelegate {
-    let textView: NSTextView
-    private let scroll = NSScrollView()
-    var onLink: ((URL) -> Void)?
-
-    override init(frame: NSRect) {
-        // TextKit 1 draws tables and code backgrounds.
-        let storage = NSTextStorage(), layout = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
-        storage.addLayoutManager(layout)
-        layout.addTextContainer(container)
-        textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), textContainer: container)
-        super.init(frame: frame)
-        textView.isEditable = false
-        textView.isVerticallyResizable = true
-        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        textView.usesFindBar = true
-        textView.isIncrementalSearchingEnabled = true
-        textView.backgroundColor = Theme.background
-        textView.delegate = self
-        textView.setAccessibilityLabel("Formatted document")
-        scroll.documentView = textView
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.backgroundColor = Theme.background
-        scroll.autoresizingMask = [.width, .height]
-        scroll.frame = bounds
-        addSubview(scroll)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// Keeps lines at a readable length in a wide window.
-    override func layout() {
-        super.layout()
-        let width = scroll.contentSize.width, side = max(24, (width - 780) / 2)
-        if textView.frame.width != width { textView.setFrameSize(NSSize(width: width, height: textView.frame.height)) }
-        if textView.textContainerInset.width != side { textView.textContainerInset = NSSize(width: side, height: 24) }
-    }
-
-    func show(_ text: NSAttributedString, keepPosition: Bool) {
-        let y = scroll.contentView.bounds.minY
-        textView.setSelectedRange(NSRange(location: 0, length: 0))
-        textView.textStorage?.setAttributedString(text)
-        layoutSubtreeIfNeeded()
-        textView.layoutManager?.ensureLayout(for: textView.textContainer!)
-        textView.sizeToFit()
-        let clip = scroll.contentView
-        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: 0, y: keepPosition ? y : 0), size: clip.bounds.size)).origin)
-        scroll.reflectScrolledClipView(clip)
-    }
-
-    func textView(_ t: NSTextView, clickedOnLink link: Any, at index: Int) -> Bool {
-        if let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)) { onLink?(url) }
-        return true // Never let the system open an arbitrary link type.
     }
 }

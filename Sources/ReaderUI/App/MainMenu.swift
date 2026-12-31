@@ -1,0 +1,128 @@
+import AppKit
+
+/// The menu bar. One command per line: its title, what it does, and its shortcut.
+/// Commands go to the window in use, which decides in `validateMenuItem` whether each one applies.
+enum MainMenu {
+    static func make(recents: NSMenuDelegate? = nil) -> NSMenu {
+        let bar = NSMenu()
+        for (title, items) in [("CodeLurk", app), ("File", file(recents)), ("Edit", edit), ("View", view), ("Go", go), ("Changes", changes), ("Review", review), ("Window", window), ("Help", help)] {
+            let top = NSMenuItem(title: title, action: nil, keyEquivalent: ""), menu = NSMenu(title: title)
+            items.forEach(menu.addItem)
+            top.submenu = menu
+            bar.addItem(top)
+        }
+        return bar
+    }
+
+    private static func item(_ title: String, _ action: Selector, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command, tag: Int = 0) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        i.keyEquivalentModifierMask = modifiers
+        i.tag = tag
+        return i
+    }
+    private static func find(_ title: String, _ action: NSFindPanelAction, _ key: String, _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+        item(title, #selector(ReaderWindow.findInFile(_:)), key, modifiers, tag: Int(action.rawValue))
+    }
+    private static var line: NSMenuItem { .separator() }
+    private static let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+
+    private static var app: [NSMenuItem] { [
+        item("About CodeLurk", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        line,
+        item("Set Up Terminal Command", #selector(AppDelegate.copyTerminalSetup)),
+        line,
+        item("Hide CodeLurk", #selector(NSApplication.hide(_:)), "h"),
+        item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+        item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
+        line,
+        item("Quit CodeLurk", #selector(NSApplication.terminate(_:)), "q"),
+    ] }
+
+    private static func file(_ recents: NSMenuDelegate?) -> [NSMenuItem] {
+        let recent = NSMenuItem(title: "Open Recent", action: nil, keyEquivalent: "")
+        recent.submenu = NSMenu(title: "Open Recent")
+        recent.submenu?.delegate = recents
+        return [
+            item("New Window", #selector(AppDelegate.openNewWindow), "n"),
+            item("Open Folder…", #selector(AppDelegate.openFolder), "o"),
+            recent,
+            line,
+            item("Find File by Name…", #selector(ReaderWindow.showQuickOpen), "p"),
+            line,
+            item("Copy Path", #selector(ReaderWindow.copyPath), "c", [.command, .option]),
+            item("Show in Finder", #selector(ReaderWindow.revealInFinder), "r", [.command, .option]),
+            line,
+            item("Close Tab", #selector(ReaderWindow.closeTab), "w"),
+            item("Close Window", #selector(NSWindow.performClose(_:)), "w", [.command, .shift]),
+        ]
+    }
+
+    private static var edit: [NSMenuItem] { [
+        item("Copy", #selector(NSText.copy(_:)), "c"),
+        item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        line,
+        find("Find in File…", .showFindPanel, "f"),
+        find("Find Next", .next, "g"),
+        find("Find Previous", .previous, "g", [.command, .shift]),
+        line,
+        item("Search in All Files…", #selector(ReaderWindow.showSearch), "f", [.command, .shift]),
+    ] }
+
+    private static var view: [NSMenuItem] { [
+        item("Files", #selector(ReaderWindow.showFiles), "1"),
+        item("Changes", #selector(ReaderWindow.showChanged), "2"),
+        item("Show or Hide Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "b"),
+        line,
+        item("Preview", #selector(ReaderWindow.togglePreview), "m", [.command, .shift]),
+        item("Open in Browser", #selector(ReaderWindow.openInBrowser), "b", [.command, .option]),
+        line,
+        item("Bigger Text", #selector(ReaderWindow.biggerText), "+"),
+        item("Smaller Text", #selector(ReaderWindow.smallerText), "-"),
+        item("Default Text Size", #selector(ReaderWindow.defaultText), "0"),
+        line,
+        item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
+    ] }
+
+    private static var go: [NSMenuItem] { [
+        item("Back", #selector(ReaderWindow.goBack), "["),
+        item("Forward", #selector(ReaderWindow.goForward), "]"),
+        line,
+        item("Next Tab", #selector(ReaderWindow.nextTab), "\t", .control),
+        item("Previous Tab", #selector(ReaderWindow.previousTab), "\t", [.control, .shift]),
+        item("Keep Tab Open", #selector(ReaderWindow.keepTab), "t"),
+        line,
+        item("Symbol in File…", #selector(ReaderWindow.showSymbols), "o", [.command, .shift]),
+        item("Line…", #selector(ReaderWindow.showGoToLine), "g", .control),
+        line,
+        item("Definition", #selector(ReaderWindow.goToDefinitionAtCursor), "j", [.command, .control]),
+        item("Find Uses", #selector(ReaderWindow.findUsesAtCursor), "u", [.command, .control]),
+    ] }
+
+    private static var changes: [NSMenuItem] { [
+        item("Next Change", #selector(ReaderWindow.nextChange), down, [.command, .option]),
+        item("Previous Change", #selector(ReaderWindow.previousChange), up, [.command, .option]),
+        line,
+        item("Mark as Read", #selector(ReaderWindow.markRead), "k"),
+        item("Mark All as Read", #selector(ReaderWindow.markAllRead), "k", [.command, .shift]),
+        line,
+        item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]),
+        item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"),
+        item("Side by Side", #selector(ReaderWindow.toggleSideBySide), "s", [.command, .option]),
+        line,
+        item("Follow Live Edits", #selector(ReaderWindow.toggleFollow), "l"),
+    ] }
+
+    private static var review: [NSMenuItem] { [
+        item("Comment for Agent…", #selector(ReaderWindow.writeNote), "e"),
+        item("Copy Review", #selector(ReaderWindow.copyReview), "e", [.command, .shift]),
+    ] }
+
+    private static var window: [NSMenuItem] { [
+        item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        item("Zoom", #selector(NSWindow.performZoom(_:))),
+        line,
+        item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
+    ] }
+
+    private static var help: [NSMenuItem] { [] }
+}

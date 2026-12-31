@@ -1,6 +1,21 @@
 import AppKit
 import ReaderCore
 
+/// What to load, and how to show it.
+struct DocumentRequest {
+    /// The opened folder, and the file's path inside it.
+    let root: String, rel: String
+    /// How ordinary code looks.
+    let attributes: [NSAttributedString.Key: Any]
+    var change: Change?
+    /// The version to compare with.
+    var earlier: Workspace.Baseline?
+    var showChanges = true
+    var sideBySide = false
+    /// The size of ordinary text in a preview. Nil shows the source.
+    var previewSize: CGFloat?
+}
+
 /// Everything needed to display one file. Built off the main thread.
 struct Document {
     enum Marking { case content(Data), deleted, fromDisk }
@@ -9,7 +24,7 @@ struct Document {
     var text = NSAttributedString()
     var message: String?
     var image: NSImage?
-    var preview: Preview?
+    var preview: LoadedPreview?
     /// The earlier version, when shown side by side.
     var oldRows: [Row] = []
     var oldText = NSAttributedString()
@@ -22,10 +37,11 @@ struct Document {
     /// AppKit lays out very long lines (minified files) extremely slowly.
     static let maxLineUnits = 5_000
 
-    static func load(path: String, name: String, change: Change?, baseline: Workspace.Baseline?, showChanges: Bool, previewSize: CGFloat? = nil, root: String = "", rel: String = "", sideBySide: Bool = false, attributes: [NSAttributedString.Key: Any]) -> Document {
+    static func load(_ request: DocumentRequest) -> Document {
+        let path = request.root + "/" + request.rel, name = request.rel.lastComponent, change = request.change, attributes = request.attributes
         var doc = Document()
         var old: SourceText?
-        if case .content(let d)? = baseline { old = SourceText(data: d) }
+        if case .content(let d)? = request.earlier { old = SourceText(data: d) }
         let language = Language.forFile(name)
 
         var st = stat()
@@ -50,34 +66,25 @@ struct Document {
             return doc
         }
         doc.marking = .content(data)
-        if imageTypes.contains((name as NSString).pathExtension.lowercased()), let (image, size) = image(from: data) {
+        let size = ByteCountFormatter.string(fromByteCount: st.st_size, countStyle: .file)
+        if Picture.extensions.contains((name as NSString).pathExtension.lowercased()), let (image, pixels) = Picture.decode(data) {
             doc.image = image
-            doc.message = "\(Int(size.width)) × \(Int(size.height)) pixels, \(ByteCountFormatter.string(fromByteCount: st.st_size, countStyle: .file))"
+            doc.message = "\(Int(pixels.width)) × \(Int(pixels.height)) pixels, \(size)"
             return doc
         }
-        let kind = previewSize == nil ? nil : Preview.kind(name)
-        if kind == .pdf, data.starts(with: Array("%PDF".utf8)) { doc.preview = .pdf(data); return doc }
-        guard let new = SourceText(data: data) else { doc.message = "This is a binary file, so it can’t be shown as text."; return doc }
-        if let previewSize, let kind, !new.units.isEmpty {
-            switch kind {
-            case .markdown:
-                if data.count <= Markdown.maxSize {
-                    doc.preview = Markdown.render(String(decoding: new.units, as: UTF16.self), size: previewSize) { link in
-                        guard let target = Preview.resolve(link, from: rel), let d = Preview.read(target, root: root) else { return nil }
-                        return image(from: d)?.0 ?? ((target as NSString).pathExtension.lowercased() == "svg" ? NSImage(data: d) : nil)
-                    }.map(Preview.text)
-                }
-            case .html: doc.preview = .web(rel)
-            case .svg: doc.preview = .svg(rel)
-            case .table: doc.preview = .table(CSVTable(new, isTSV: name.lowercased().hasSuffix(".tsv")))
-            case .pdf: break
-            }
+        let text = SourceText(data: data)
+        if let previewSize = request.previewSize, !data.isEmpty {
+            doc.preview = PreviewType.load(PreviewInput(root: request.root, rel: request.rel, data: data, text: text, size: previewSize))
         }
-        if showChanges, let old {
+        guard let new = text else {
+            if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
+            return doc
+        }
+        if request.showChanges, let old {
             doc.rows = LineDiff.rows(old: old, new: new)
             for r in doc.rows { if r.kind == .added { doc.added += 1 } else if r.kind == .removed { doc.removed += 1 } }
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
-        if sideBySide, doc.added + doc.removed > 0, let old {
+        if request.sideBySide, doc.added + doc.removed > 0, let old {
             let sides = LineDiff.sideBySide(doc.rows)
             var left = Document()
             left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
@@ -88,17 +95,6 @@ struct Document {
         }
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, attributes: attributes)
         return doc
-    }
-
-    private static let imageTypes: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "tif", "tiff", "bmp", "ico", "icns", "avif"]
-
-    /// Decodes at screen size, so a huge photo doesn't take hundreds of megabytes.
-    private static func image(from data: Data) -> (NSImage, NSSize)? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = info[kCGImagePropertyPixelWidth] as? CGFloat, let h = info[kCGImagePropertyPixelHeight] as? CGFloat,
-              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), 2000), kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
-        return (NSImage(cgImage: small, size: NSSize(width: small.width, height: small.height)), NSSize(width: w, height: h))
     }
 
     private mutating func compose(new: SourceText, old: SourceText?, language: Language?, attributes: [NSAttributedString.Key: Any]) {

@@ -1,0 +1,157 @@
+import AppKit
+import ReaderCore
+
+/// Starts the app, and gives every open folder its own window.
+public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private(set) var readers: [ReaderWindow] = []
+    private var openedFromSystem = false
+
+    /// The window in use, or the newest one.
+    var reader: ReaderWindow? {
+        let front = (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? ReaderWindow
+        return readers.first { $0 === front } ?? readers.last
+    }
+
+    public static func run() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.regular)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    public func applicationWillFinishLaunching(_ n: Notification) {
+        let menu = MainMenu.make(recents: self)
+        NSApp.mainMenu = menu
+        // macOS lists open windows and adds a search field to these.
+        NSApp.windowsMenu = menu.item(withTitle: "Window")?.submenu
+        NSApp.helpMenu = menu.item(withTitle: "Help")?.submenu
+    }
+
+    public func applicationDidFinishLaunching(_ n: Notification) {
+        DispatchQueue.global(qos: .utility).async { Workspace.removeStaleSessions() }
+        if !openedFromSystem {
+            if let arg = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") && FileManager.default.fileExists(atPath: $0) }) { open(URL(fileURLWithPath: arg)) }
+            else { for path in Settings.openFolders.value { open(URL(fileURLWithPath: path)) } }
+        }
+        if readers.isEmpty { newWindow().showWindow(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        // macOS may decline to activate the app; its window should still appear.
+        reader?.window?.orderFrontRegardless()
+        bringIntoView(tries: 4)
+    }
+
+    /// Started from an app in full screen, the window opens on another desktop, and macOS doesn't always switch to it.
+    /// Asks again until the window has been in view once, so it never pulls the person back after that.
+    private func bringIntoView(tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, tries > 0, let window = self.reader?.window, window.isVisible, !(NSApp.isActive && window.isOnActiveSpace) else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            // Asking through the system, as the Dock does, works when asking directly is declined.
+            if tries < 4, Bundle.main.bundleIdentifier != nil {
+                let c = NSWorkspace.OpenConfiguration()
+                c.activates = true
+                NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c)
+            }
+            self.bringIntoView(tries: tries - 1)
+        }
+    }
+
+    /// Clicking the Dock icon always brings a window back.
+    public func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if hasVisibleWindows { return true }
+        let r = reader ?? newWindow()
+        r.window?.deminiaturize(nil)
+        r.showWindow(nil)
+        return false
+    }
+
+    public func application(_ app: NSApplication, open urls: [URL]) {
+        openedFromSystem = true
+        for url in urls { open(url) }
+    }
+
+    public func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    public func applicationWillTerminate(_ n: Notification) { for r in readers { r.workspace?.stop(wait: true) } }
+
+    // MARK: Windows
+
+    @discardableResult
+    func newWindow() -> ReaderWindow {
+        let r = ReaderWindow()
+        r.onClose = { [weak self] in self?.closed($0) }
+        // The first window comes back where it was. Others open just below the one in use.
+        if let front = reader?.window, let window = r.window {
+            window.setFrame(front.frame, display: false)
+            window.cascadeTopLeft(from: front.cascadeTopLeft(from: .zero))
+        } else { r.window?.setFrameAutosaveName("main") }
+        readers.append(r)
+        return r
+    }
+    @objc func openNewWindow() { newWindow().showWindow(nil) }
+
+    private func closed(_ r: ReaderWindow) {
+        readers.removeAll { $0 === r }
+        if !readers.isEmpty { rememberFolders(); return }
+        // Closing the last window quits, and the next launch opens its folder again.
+        r.workspace?.stop(wait: true)
+    }
+
+    private func rememberFolders() { Settings.openFolders.value = readers.compactMap { $0.workspace?.root } }
+
+    /// Opens a folder in its own window. A file opens inside the folder that contains it.
+    func open(_ url: URL) {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), let real = realpath(url.path, nil) else { return }
+        let path = String(cString: real)
+        free(real)
+        // Reopening what is already open must not forget its unread changes.
+        if isDirectory.boolValue, let r = readers.first(where: { $0.workspace?.root == path }) { r.showWindow(nil); return }
+        if !isDirectory.boolValue {
+            let around = readers.filter { r in r.workspace.map { path.hasPrefix($0.root + "/") } ?? false }
+            if let r = around.max(by: { $0.workspace!.root.count < $1.workspace!.root.count }) {
+                r.showWindow(nil)
+                r.open(String(path.dropFirst(r.workspace!.root.count + 1)))
+                return
+            }
+        }
+        let folder = isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent
+        Settings.recentFolders.value = Array(([folder] + Settings.recentFolders.value.filter { $0 != folder }).prefix(12))
+        let r = readers.first { $0.workspace == nil } ?? newWindow()
+        r.openFolder(folder, thenFile: isDirectory.boolValue ? nil : (path as NSString).lastPathComponent)
+        r.showWindow(nil)
+        rememberFolders()
+    }
+
+    // MARK: Menu commands
+
+    @objc func openRecent(_ item: NSMenuItem) { if let path = item.representedObject as? String { open(URL(fileURLWithPath: path)) } }
+
+    /// Builds the Open Recent menu each time it opens.
+    public func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for path in Settings.recentFolders.value where FileManager.default.fileExists(atPath: path) {
+            let i = NSMenuItem(title: (path as NSString).abbreviatingWithTildeInPath, action: #selector(openRecent), keyEquivalent: "")
+            i.representedObject = path
+            menu.addItem(i)
+        }
+        if menu.items.isEmpty { menu.addItem(withTitle: "No Recent Folders", action: nil, keyEquivalent: "") }
+    }
+
+    @objc func openFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Open"
+        let done: (NSApplication.ModalResponse) -> Void = { [weak self] r in if r == .OK { for url in panel.urls { self?.open(url) } } }
+        if let window = reader?.window, window.isVisible { panel.beginSheetModal(for: window, completionHandler: done) } else { panel.begin(completionHandler: done) }
+    }
+
+    @objc func copyTerminalSetup() {
+        guard let script = Bundle.main.path(forResource: "lurk", ofType: nil), let reader else { return }
+        reader.copy("sudo ln -sf '" + script.replacingOccurrences(of: "'", with: "'\\''") + "' /usr/local/bin/lurk")
+        reader.notify("Copied. Paste it into Terminal, then use: lurk .")
+    }
+}

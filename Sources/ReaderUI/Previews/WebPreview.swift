@@ -1,51 +1,22 @@
 import AppKit
 import Network
-import PDFKit
 import ReaderCore
 import UniformTypeIdentifiers
 import WebKit
 
-/// Another way to show a file, besides its source.
-enum Preview {
-    case text(NSAttributedString), web(String), svg(String), pdf(Data), table(CSVTable)
+extension PreviewType {
+    static let web = PreviewType(["html", "htm", "xhtml"], opensFirst: false, opensInBrowser: true, sharesView: true) { input in
+        input.text.map { _ in input.rel }
+    } view: { WebPreview(host: $0) } show: { view, rel, _ in view.show(rel, svg: false) }
 
-    enum Kind { case markdown, html, svg, pdf, table }
-    static func kind(_ name: String) -> Kind? {
-        switch (name as NSString).pathExtension.lowercased() {
-        case "md", "markdown", "mdx": return .markdown
-        case "html", "htm", "xhtml": return .html
-        case "svg": return .svg
-        case "pdf": return .pdf
-        case "csv", "tsv": return .table
-        default: return nil
-        }
-    }
-
-    /// Follows a relative link from one file to another. Returns nil if it leads out of the folder.
-    static func resolve(_ link: String, from rel: String) -> String? {
-        var parts: [Substring] = []
-        for p in ((link.hasPrefix("/") ? "" : (rel as NSString).deletingLastPathComponent + "/") + link).split(separator: "/") where p != "." {
-            if p != ".." { parts.append(p) } else if parts.popLast() == nil { return nil }
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: "/")
-    }
-
-    /// Reads a file for a preview, refusing anything outside the folder (also through links) and files that hold secrets.
-    static func read(_ rel: String, root: String) -> Data? {
-        guard !Workspace.isSecret(rel), let real = realpath(root + "/" + rel, nil) else { return nil }
-        let path = String(cString: real)
-        free(real)
-        var st = stat()
-        guard path.hasPrefix(root + "/"), !Workspace.isSecret(path), stat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size <= 50_000_000 else { return nil }
-        return FileManager.default.contents(atPath: path)
-    }
+    static let svg = PreviewType(["svg"], opensInBrowser: true, sharesView: true) { input in
+        input.text.map { _ in input.rel }
+    } view: { WebPreview(host: $0) } show: { view, rel, _ in view.show(rel, svg: true) }
 }
-
-// MARK: HTML and SVG
 
 /// Shows a page from the opened folder. Scripts run (on macOS 14 and later), but can't reach the network,
 /// so opening a file can't send anything anywhere.
-final class WebPreview: NSView, WKNavigationDelegate, WKURLSchemeHandler {
+final class WebPreview: NSView, PreviewView, WKNavigationDelegate, WKURLSchemeHandler {
     private final class Web: WKWebView {
         var lastClick = Date.distantPast
         override func mouseDown(with e: NSEvent) { lastClick = Date(); super.mouseDown(with: e) }
@@ -53,12 +24,11 @@ final class WebPreview: NSView, WKNavigationDelegate, WKURLSchemeHandler {
     static let scheme = "codelurk-preview"
     /// Nothing listens here. Replaced in tests, to see what would have been sent.
     static var nowhere: NWEndpoint.Port = 1
-    let root: String
+    private let host: PreviewHost
     private(set) var path = ""
     private var isSVG = false
     private var web: Web?
     var webView: WKWebView? { web }
-    var onLink: ((URL) -> Void)?
     private var active: Set<ObjectIdentifier> = []
 
     private static let rules = """
@@ -85,8 +55,8 @@ final class WebPreview: NSView, WKNavigationDelegate, WKURLSchemeHandler {
     })()
     """
 
-    init(root: String) {
-        self.root = root
+    init(host: PreviewHost) {
+        self.host = host
         super.init(frame: .zero)
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "codelurk-offline-1", encodedContentRuleList: Self.rules) { [weak self] list, _ in
             // Without the block list nothing is loaded at all.
@@ -117,6 +87,9 @@ final class WebPreview: NSView, WKNavigationDelegate, WKURLSchemeHandler {
     required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ dirty: NSRect) { NSColor.white.setFill(); bounds.fill() }
+
+    /// The page may use a style sheet, script or picture that was just edited.
+    func filesChanged() { show(path, svg: isSVG) }
 
     /// Ends the page's process right away rather than when it is next collected.
     func close() {
@@ -162,20 +135,20 @@ final class WebPreview: NSView, WKNavigationDelegate, WKURLSchemeHandler {
             let target = String(url.path.dropFirst())
             if target == path { decisionHandler(.allow); return }
             decisionHandler(.cancel)
-            if clicked, let link = URL(string: "/" + (target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")) { onLink?(link) }
+            if clicked, let link = URL(string: "/" + (target.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "")) { host.onLink?(link) }
         } else if scheme == "about" { decisionHandler(.allow) }
         else {
             decisionHandler(.cancel)
-            if clicked { onLink?(url) }
+            if clicked { host.onLink?(url) }
         }
     }
 
     func webView(_ w: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { task.didFailWithError(URLError(.badURL)); return }
-        let id = ObjectIdentifier(task), rel = String(url.path.dropFirst()), root = root
+        let id = ObjectIdentifier(task), rel = String(url.path.dropFirst()), root = host.root
         active.insert(id)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let data = Preview.read(rel, root: root)
+            let data = PreviewFiles.read(rel, root: root)
             DispatchQueue.main.async {
                 guard let self, self.active.remove(id) != nil else { return } // Stopped meanwhile.
                 guard let data else { task.didFailWithError(URLError(.fileDoesNotExist)); return }
@@ -191,107 +164,4 @@ final class WebPreview: NSView, WKNavigationDelegate, WKURLSchemeHandler {
         }
     }
     func webView(_ w: WKWebView, stop task: WKURLSchemeTask) { active.remove(ObjectIdentifier(task)) }
-}
-
-// MARK: Tables
-
-final class TablePreview: NSView, NSTableViewDataSource, NSTableViewDelegate {
-    private final class CopyingTable: NSTableView {
-        var onCopy: (() -> Void)?
-        @objc func copy(_ sender: Any?) { onCopy?() }
-    }
-    private let view = CopyingTable()
-    var table: NSTableView { view }
-    let note = NSTextField(labelWithString: "")
-    private(set) var data: CSVTable?
-    private var order: [Int] = []
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        view.dataSource = self
-        view.delegate = self
-        view.style = .plain
-        view.usesAlternatingRowBackgroundColors = true
-        view.gridStyleMask = [.solidVerticalGridLineMask]
-        view.columnAutoresizingStyle = .noColumnAutoresizing
-        view.allowsMultipleSelection = true
-        view.rowHeight = 22
-        view.onCopy = { [weak self] in self?.copyRows() }
-        note.font = .systemFont(ofSize: 11)
-        note.textColor = .secondaryLabelColor
-        let scroll = NSScrollView()
-        scroll.documentView = view
-        scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = true
-        for v in [scroll, note] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
-        NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: topAnchor), scroll.leadingAnchor.constraint(equalTo: leadingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: note.topAnchor, constant: -5), note.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14), note.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
-        ])
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override func draw(_ dirty: NSRect) { Theme.background.setFill(); bounds.fill() }
-
-    func show(_ t: CSVTable) {
-        data = t
-        order = Array(t.rows.indices.dropFirst())
-        let header = t.rows.first ?? []
-        if view.tableColumns.map(\.title) != (0..<t.columnCount).map({ $0 < header.count ? header[$0] : "" }) {
-            view.tableColumns.forEach(view.removeTableColumn)
-            for c in 0..<t.columnCount {
-                let column = NSTableColumn(identifier: .init("\(c)"))
-                column.title = c < header.count ? header[c] : ""
-                let longest = t.rows.prefix(100).map { c < $0.count ? min($0[c].count, 40) : 0 }.max() ?? 0
-                column.width = max(60, CGFloat(longest) * 7.5 + 20)
-                column.sortDescriptorPrototype = NSSortDescriptor(key: "\(c)", ascending: true)
-                view.addTableColumn(column)
-            }
-        }
-        sort()
-        let n = max(0, t.rows.count - 1)
-        note.stringValue = "\(n.formatted()) \(n == 1 ? "row" : "rows"), \(t.columnCount) \(t.columnCount == 1 ? "column" : "columns")" + (t.isPartial ? ". Only the first part of this file is shown." : "")
-    }
-
-    private func sort() {
-        guard let data else { return }
-        order = Array(data.rows.indices.dropFirst())
-        if let d = view.sortDescriptors.first, let key = d.key, let c = Int(key), c < data.columnCount {
-            let cells = data.rows.map { c < $0.count ? $0[c] : "" }, numbers = cells.map(Double.init)
-            order.sort { a, b in
-                let up: Bool
-                if let x = numbers[a], let y = numbers[b] { if x == y { return a < b }; up = x < y }
-                else if cells[a] == cells[b] { return a < b }
-                else if (numbers[a] == nil) != (numbers[b] == nil) { up = numbers[a] != nil } // Numbers before words
-                else { let o = cells[a].localizedStandardCompare(cells[b]); if o == .orderedSame { return a < b }; up = o == .orderedAscending }
-                return d.ascending ? up : !up
-            }
-        }
-        view.reloadData()
-    }
-
-    func cell(_ row: Int, _ column: Int) -> String {
-        guard let r = data?.rows[order[row]], column < r.count else { return "" }
-        return r[column]
-    }
-
-    /// Replaced in tests, so they leave the real clipboard alone.
-    var board = NSPasteboard.general
-    func copyRows() {
-        let text = view.selectedRowIndexes.compactMap { order.indices.contains($0) ? data?.rows[order[$0]].joined(separator: "\t") : nil }.joined(separator: "\n")
-        guard !text.isEmpty else { return }
-        board.clearContents()
-        board.setString(text, forType: .string)
-    }
-
-    func numberOfRows(in t: NSTableView) -> Int { order.count }
-    func tableView(_ t: NSTableView, sortDescriptorsDidChange old: [NSSortDescriptor]) { sort() }
-    func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        guard let id = column?.identifier.rawValue, let c = Int(id) else { return nil }
-        let v = LabelCell.reuse(in: t), text = cell(row, c)
-        v.textField?.lineBreakMode = .byTruncatingTail
-        v.textField?.maximumNumberOfLines = 1
-        v.textField?.stringValue = text.replacingOccurrences(of: "\n", with: " ")
-        v.toolTip = text.count > 30 ? text : nil
-        return v
-    }
 }
