@@ -26,9 +26,12 @@ the space of the old version once the file changes or goes, so there are limits:
 
 - Files over 2 MB aren't kept, and neither is anything above 200 MB in one folder. Changes to those are still listed later, but
   without a comparison.
-- A folder is forgotten when it's gone from your disk, a month after you last opened it, or when 20 others came after it.
-  **File > Open Recent > Clear Menu** forgets all folders that aren't open.
+- A folder is forgotten a month after you last opened it, or when 20 others came after it. Most go sooner if they are gone from
+  your disk. **File > Open Recent > Clear Menu** forgets all folders that aren't open.
 - If the same folder is open in two copies of the app, only the first one remembers.
+
+If a folder can't be read for a while, because it was moved, its disk isn't connected or its permissions changed, CodeLurk says so
+and keeps what it knows. Nothing in it counts as deleted, and when it's back, the list goes on from there.
 
 And in general:
 
@@ -76,8 +79,8 @@ the menu of the gear, or look yourself with **Check for Updates…**.
   downloaded.
 - That file is signed with a key that isn't on GitHub. CodeLurk only takes a version that is newer, comes with a valid signature,
   and matches it byte for byte.
-- A new version is fetched in the background and waits. When you quit, it changes places with the old one in a single step, so
-  there is never half an app.
+- A new version is fetched in the background, checked by macOS like any new app, and then waits. When you quit, it changes places
+  with the old one. That is a single step, or two where the disk or macOS doesn't allow that, so there is never half an app.
 - It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. Then it tells you, and
   you do it by hand.
 - After an update, macOS may ask again whether CodeLurk may open folders like Documents or Desktop. To macOS each version is a
