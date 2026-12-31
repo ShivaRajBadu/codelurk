@@ -5,6 +5,7 @@ setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed be
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print(ok ? "ok    \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
 if CommandLine.arguments.contains("--languages") { checkLanguages(); exit(failures == 0 ? 0 : 1) }
+if CommandLine.arguments.contains("--releases") { checkReleases(); exit(failures == 0 ? 0 : 1) }
 if CommandLine.arguments.contains("--git") { checkGit(); exit(failures == 0 ? 0 : 1) }
 
 func kinds(_ code: String, _ file: String) -> [String] {

@@ -1,0 +1,74 @@
+import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
+
+/// The number of a version of the app: up to four numbers with dots between them, such as 0.10.2.
+public struct Version: Comparable, CustomStringConvertible {
+    public let description: String
+    private let parts: [Int]
+
+    /// Nil for anything else, such as "1.0-beta".
+    public init?(_ text: String) {
+        let all = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard all.count <= 4, all.allSatisfy({ (1...9).contains($0.count) && $0.utf8.allSatisfy { (48...57).contains($0) } }) else { return nil }
+        parts = all.map { Int($0)! } + Array(repeating: 0, count: 4 - all.count)
+        description = text
+    }
+    /// 1.0 is the same as 1.
+    public static func == (a: Version, b: Version) -> Bool { a.parts == b.parts }
+    public static func < (a: Version, b: Version) -> Bool { a.parts.lexicographicallyPrecedes(b.parts) }
+}
+
+/// A finished version of the app, as told by a small file that is published with each one, for all systems.
+///
+/// The first line of that file signs all the rest. The key for it isn't on GitHub, so nobody who gets into the account
+/// there, or between there and here, can pass something off as a new version.
+public struct Release {
+    /// What to get for one system.
+    public struct Download: Decodable {
+        public let url: URL, size: Int, sha256: String
+        /// The oldest version of the system that it runs on.
+        public let needs: String?
+
+        /// Whether this is, byte for byte, what the release means.
+        public func matches(_ data: Data) -> Bool { data.count == size && Release.sum(data) == sha256 }
+    }
+    public let version: Version
+    /// Says what is new, and has the download for people.
+    public let page: URL
+    /// Nil if there is nothing for this system.
+    public let download: Download?
+
+    public enum Problem: Error { case notSigned, unclear }
+    /// Far more than they will ever need.
+    public static let maxFileSize = 65_536, maxDownloadSize = 300_000_000
+
+    private struct Text: Decodable { let app: String, version: String, page: URL, files: [String: Download] }
+
+    /// - Parameters:
+    ///   - system: Which of the downloads is wanted, such as "mac".
+    ///   - app: The app that this has to be about, by its ID.
+    ///   - keys: Any of these may have signed it, so that a new key can take over from an old one.
+    public init(_ file: Data, for system: String, app: String, keys: [Data]) throws {
+        guard file.count <= Self.maxFileSize, let end = file.firstIndex(of: 10), let signature = Data(base64Encoded: Data(file[..<end])) else { throw Problem.notSigned }
+        let text = Data(file[(end + 1)...])
+        guard keys.contains(where: { Self.isSigned(text, signature, by: $0) }) else { throw Problem.notSigned }
+        guard let t = try? JSONDecoder().decode(Text.self, from: text), t.app == app, let version = Version(t.version), t.page.scheme == "https" else { throw Problem.unclear }
+        if let d = t.files[system] {
+            guard d.url.scheme == "https", d.url.host != nil, (1...Self.maxDownloadSize).contains(d.size), d.sha256.count == 64, d.needs.map({ Version($0) != nil }) ?? true else { throw Problem.unclear }
+        }
+        (self.version, page, download) = (version, t.page, t.files[system])
+    }
+
+    #if canImport(CryptoKit)
+    private static func isSigned(_ text: Data, _ signature: Data, by key: Data) -> Bool {
+        (try? Curve25519.Signing.PublicKey(rawRepresentation: key))?.isValidSignature(signature, for: text) ?? false
+    }
+    static func sum(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    #else
+    // Nothing counts as signed on the other systems until their window is there.
+    private static func isSigned(_ text: Data, _ signature: Data, by key: Data) -> Bool { false }
+    static func sum(_ data: Data) -> String { "" }
+    #endif
+}
