@@ -62,7 +62,7 @@ private func checkRecognising() {
     check(Language.forFile("LICENSE", text: SourceText("MIT\n")) == nil, "other files stay plain")
     check(isLike("a.h", "@interface A : NSObject\n@end\n", "a.mm") || isLike("a.h", "@interface A : NSObject\n@end\n", "a.m"), "an Objective-C header")
     check(isLike("a.h", "namespace a {\nclass B {};\n}\n", "a.cpp") && isLike("a.h", "int x(void);\n", "a.c"), "C++ and C headers")
-    check(!isLike("a.m", "function y = f(x)\n% c\ny = x;\n", "b.mm") && kinds("% c", "a.m").isEmpty == false || Language.forFile("a.m", text: SourceText("function y = f(x)\n% c\n")) != nil, "MATLAB")
+    check(isLike("a.m", "function y = f(x)\n% c\ny = x;\n", "a.m") && !isLike("a.m", "function y = f(x)\n% c\ny = x;\n", "b.mm") && isLike("a.m", "#import \"a.h\"\n", "b.mm"), "MATLAB and Objective-C share an ending")
     var video = Data(count: 188 * 5)
     for i in 0..<video.count { video[i] = i % 188 == 0 ? 0x47 : UInt8(i % 255 + 1) }
     check(SourceText(data: video) == nil && SourceText(data: Data("G\n".utf8)) != nil, "video in a .ts file isn’t text")
@@ -150,7 +150,7 @@ private func checkLanguageSpeed() {
     let parts = ["(", "/*", "\"", "`", "<", "#", "{", "'", "a", "${", "<a ", "f(", "a: ", "\n"]
     let files = ["a.ts", "a.tsx", "a.py", "a.c", "a.json", "a.swift", "a.rs", "a.go", "a.rb", "a.sh", "a.php", "a.cs", "a.kt", "a.sql", "a.md", "a.yml", "a.html", "a.vue", "a.scss", "a.pl", "a.hs", "Dockerfile", "Makefile"]
     let lock = NSLock()
-    var slow: [String] = [], worst = 0.0
+    nonisolated(unsafe) var slow: [String] = [], worst = 0.0 // The lock guards them.
     // One thread for each language: threads that share its rules slow each other down in a build without optimisation.
     DispatchQueue.concurrentPerform(iterations: files.count) { n in
         for part in parts { test(files[n], part) }
@@ -171,7 +171,7 @@ private func checkLanguageSpeed() {
     check(slow.isEmpty, "unclosed everything takes time in line with its size (at most \(Int(worst * 1000)) ms for 120 KB)")
     for s in slow { print("   ", s) }
     let line = SourceText(String(repeating: "function a(b){return b+1}var c=function(){return'x'};", count: 1_400_000 / 52)), js = Language.forFile("a.js")!
-    let one = seconds { _ = Highlighter.tokens(line, js) }, two = seconds { check(Symbol.list(line, js).count == 1 || Symbol.list(line, js).count > 1, "a bundle on one line has symbols") }
+    let one = seconds { _ = Highlighter.tokens(line, js) }, two = seconds { check(Symbol.list(line, js).count > 50_000, "a bundle on one line has symbols") }
     check(one < 4 && two < 8, "a bundle of 1.4 MB on one line: colours \(Int(one * 1000)) ms, symbols \(Int(two * 1000)) ms")
 }
 

@@ -133,7 +133,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
     public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         for path in Settings.recentFolders.value where FileManager.default.fileExists(atPath: path) {
-            let i = NSMenuItem(title: (path as NSString).abbreviatingWithTildeInPath, action: #selector(openRecent), keyEquivalent: "")
+            let i = NSMenuItem(title: (path as NSString).abbreviatingWithTildeInPath.visible, action: #selector(openRecent), keyEquivalent: "")
             i.representedObject = path
             menu.addItem(i)
         }

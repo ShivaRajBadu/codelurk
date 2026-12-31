@@ -259,7 +259,6 @@ struct Lexer {
             f.isBody = opensBody()
         }
         if pending >= 0, pendingDepth == frames.count {
-            // "let x = 1" and then "if y {" on the next line have nothing to do with each other.
             f.name = Int32(pending)
             if c == 123, names[pending].kind == "function" { f.isBody = true }
             pending = -1
@@ -483,7 +482,7 @@ struct Lexer {
                 i = k
                 return true
             }
-            while let t = out.last, Int(t.start) >= a { _ = t; out.removeLast() }
+            while out.last.map({ Int($0.start) >= a }) == true { out.removeLast() } // It wasn't a key after all.
         }
         if traits.contains(.blocks), frames.last.map({ $0.close == 125 }) ?? true {
             var e = p
@@ -593,7 +592,9 @@ struct Lexer {
             var q = skipBlank(b), words = 0
             while startsName(at(q)), words < 8 { // "class EXPORT Name final {"
                 words += 1
-                if !isWord("final", q) { a = q; b = nameEnd(q) }; q = skipBlank(nameEnd(q)) }
+                if !isWord("final", q) { a = q; b = nameEnd(q) }
+                q = skipBlank(nameEnd(q))
+            }
             guard at(q) == 123 || (at(q) == 58 && at(q + 1) != 58) else { return }
         }
         if kind == "type", case let c = at(skipBlank(b)), [0, 44, 125, 41, 93, 58, 59, 46].contains(c) || language.family == "web" && c != 61 && c != 60 { return }
@@ -989,7 +990,7 @@ struct Lexer {
     /// %w[…], %r{…} and %(…) in Ruby, ~s(…) in Elixir.
     private mutating func readQuoteWord() -> Bool {
         let a = i, isTilde = s[i] == 126
-        guard patience > 0, isTilde || !value || at(a + 1) != 32 && at(a - 1 < 0 ? 0 : a - 1) == 32 else { return false }
+        guard patience > 0, isTilde || !value || at(a + 1) != 32 && a > 0 && s[a - 1] == 32 else { return false }
         var p = a + 1
         while at(p) | 32 &- 97 < 26, p < a + 3 { p += 1 }
         if p == a + 1, isTilde || at(p) != 40 && at(p) != 123 && at(p) != 91 || value { return false }

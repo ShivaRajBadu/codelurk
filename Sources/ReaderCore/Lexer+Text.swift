@@ -38,7 +38,7 @@ extension Lexer {
     /// Whether a line of "=" or "-" makes the line above it a heading.
     private func isUnderline(_ from: Int) -> Bool {
         let sign = at(from)
-        guard sign == 61 || sign == 45, from > i - 1, from < end else { return false }
+        guard sign == 61 || sign == 45 else { return false }
         var k = from
         while at(k) == sign { k += 1 }
         return k - from > 1 && (skipSpaces(k) == end || at(skipSpaces(k)) == 10)
