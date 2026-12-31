@@ -49,7 +49,7 @@ final class Rules {
         for comment in l.comments {
             let place: Start.Place = comment.hasPrefix("^") ? .line : comment.hasPrefix("~") ? .word : .anywhere
             let ends = comment.drop { place != .anywhere && $0 == comment.first }.components(separatedBy: "…")
-            add(Start(open: Array(ends[0].utf16), place: place, action: ends.count == 2 ? .block(close: Array((place == .line ? "\n" : "").utf16) + Array(ends[1].utf16), ["#[", "#!["].contains(ends[0]) ? .attribute : .comment) : .comment))
+            add(Start(open: Array(ends[0].utf16), place: place, action: ends.count == 2 ? .block(close: Array((place == .line ? "\n" : "").utf16) + Array(ends[1].utf16), ends[0].hasSuffix("[") && ends[1] == "]" ? .attribute : .comment) : .comment))
         }
         for rule in l.strings {
             for prefix in [""] + rule.prefixes.parts.flatMap({ [$0, $0.uppercased(), $0.prefix(1).uppercased() + $0.dropFirst()] }) where rule.prefixes.isEmpty || !prefix.isEmpty {

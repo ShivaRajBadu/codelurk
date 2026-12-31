@@ -12,9 +12,8 @@ extension Lexer {
             case 34, 39:
                 let a = i
                 i += 1
-                while i < end, s[i] != c, s[i] != 10 { i += s[i] == 92 ? 2 : 1 }
+                while i < end, s[i] != c, s[i] != 10 { i += s[i] == 92 && at(i + 1) != 10 ? 2 : 1 }
                 i = s[min(i, end - 1)] == c && i < end ? i + 1 : min(i, end)
-                if a + 1 == i, i >= end { mark(a, i, .string); break }
                 var next = i
                 while next < end, s[next] == 32 { next += 1 }
                 if next < end, s[next] == 58 { key(a, i, a + 1, max(a + 1, i - 1), depth) } else { mark(a, i, .string) }
@@ -137,7 +136,7 @@ extension Lexer {
             else if c == 34 || c == 39 {
                 let limit = min(end, a + 20_000)
                 i += 1
-                while i < limit, s[i] != c { i += s[i] == 92 && c == 34 ? 2 : 1 }
+                while i < limit, s[i] != c || c == 39 && at(i + 1) == 39 { i += s[i] == 92 && c == 34 || s[i] == 39 && c == 39 ? 2 : 1 }
                 i = min(i + 1, end)
                 if a + 20_000 <= i { i = stop }
                 let isKey = depth > 0 && at(i) == 58
@@ -162,6 +161,7 @@ extension Lexer {
         let from = s[a] == 36 ? a + 1 : a
         guard at(from) == 123 else { return nil }
         var k = from
+        let e = min(e, a + 500)
         while k < e { if s[k] == 125 { return at(k + 1) == 125 ? k + 2 : k + 1 }; k += 1 }
         return nil
     }
@@ -209,9 +209,12 @@ extension Lexer {
                 while z < limit, s[z] != q { z += s[z] == 92 ? 2 : 1 }
                 if z < limit { z += 1; markLines(a, z, .string); i = max(i, min(lineEnd(z) + 1, end)); a = z; v = lineEnd(z) } else { mark(from, e, .string); continue }
             }
-            for z in a..<max(a, v) where (s[z] == 35 || s[z] == 59) && s[z - 1] <= 32 { mark(z, v, .comment); v = z; break }
+            let all = v
+            for z in a..<max(a, v) where (s[z] == 35 || s[z] == 59) && s[z - 1] <= 32 { v = z; break }
+            let comment = v
             while v > a, s[v - 1] <= 32 { v -= 1 }
             if v > a { plainValue(a, v) }
+            mark(comment, all, .comment)
         }
     }
 
@@ -283,7 +286,7 @@ extension Lexer {
         while i < end {
             lineStart = i
             let a = i, e = lineEnd(i)
-            if spells("# ------------------------ >8", a) || spells("diff --git ", a) { mark(a, a, .comment); if at(a) == 35 { mark(a, e, .comment); i = min(e + 1, end) }; patch(); return }
+            if spells("# ------------------------ >8", a) || spells("diff --git ", a) { if at(a) == 35 { mark(a, e, .comment); i = min(e + 1, end) }; patch(); return }
             i = min(e + 1, end)
             if at(a) == 35 { mark(a, e, .comment) } else if a < e, isFirstLine { mark(a, e, .heading); isFirstLine = false }
             else if a < e, s[a] &- 65 < 26 { // Signed-off-by: …
@@ -309,12 +312,12 @@ extension Lexer {
     // MARK: Requests
 
     mutating func requests() {
-        var isBody = false
+        var isBody = false, hasTitle = false
         while i < end {
             lineStart = i
             let a = skipSpaces(i), e = lineEnd(i), next = min(e + 1, end)
             i = next
-            if spells("###", a) { mark(a, e, .heading); isBody = false; let t = skipSpaces(a + 3); if t < e { add(t, e, "request") }; continue }
+            if spells("###", a) { mark(a, e, .heading); isBody = false; let t = skipSpaces(a + 3); hasTitle = t < e; if hasTitle { add(t, e, "request") }; continue }
             if at(a) == 35 || spells("//", a) { mark(a, e, .comment); continue }
             if isBody {
                 // Everything up to the next ### is sent.
@@ -331,7 +334,7 @@ extension Lexer {
             var k = a
             while k < e, isName(s[k]) || s[k] == 45 { k += 1 }
             if at(k) == 58 { mark(a, k, .property) }
-            else if at(k) == 32 { mark(a, k, .keyword); mark(skipSpaces(k), e, .string); if names.last.map({ $0.start > a - 200 && $0.kind == "request" }) != true { add(a, e, "request") } }
+            else if at(k) == 32 { mark(a, k, .keyword); mark(skipSpaces(k), e, .string); if !hasTitle { add(a, e, "request") }; hasTitle = true }
         }
     }
 }

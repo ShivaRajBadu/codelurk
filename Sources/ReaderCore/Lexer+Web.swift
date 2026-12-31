@@ -121,15 +121,21 @@ extension Lexer {
         let a = i
         i = nameEnd(i + 1)
         if a > 0, isName(s[a - 1]) { return } // An address
-        mark(a, max(i, a + 1), .keyword)
-        if i == a + 1 || at(i) == 40 || at(skipSpaces(i)) == 40, let l = Language.named(language.names[0] == "blade" ? "php-code" : "csharp") {
+        let isRazor = language.names[0] == "razor"
+        let isName = isRazor && at(i) != 40 && ![123, 40].contains(at(skipSpaces(i))) && !["model", "using", "page", "inject", "inherits", "section", "functions", "code", "namespace", "attribute", "implements", "layout"].contains(string(a + 1, i))
+        mark(a, max(i, a + 1), isName ? .variable : .keyword)
+        if i == a + 1 || at(i) == 40 || at(skipSpaces(i)) == 40, let l = Language.named(isRazor ? "csharp" : "php-code") {
             let p = skipSpaces(i)
-            guard at(p) == 40 || at(p) == 123 else { return }
+            guard at(p) == 40 || at(p) == 123, patience > 0 else { return }
             let close: UInt16 = s[p] == 40 ? 41 : 125
             var k = p + 1, depth = 1
             let limit = min(end, p + 20_000)
-            while k < limit { if s[k] == s[p] { depth += 1 } else if s[k] == close { depth -= 1; if depth == 0 { break } }; k += 1 }
-            guard k < limit else { patience -= 1; return }
+            while k < limit {
+                if s[k] == 34 || s[k] == 39 { let q = s[k]; var b = k + 1; while b < limit, s[b] != q, s[b] != 10 { b += s[b] == 92 ? 2 : 1 }; if at(b) == q { k = b + 1; continue } }
+                if s[k] == s[p] { depth += 1 } else if s[k] == close { depth -= 1; if depth == 0 { break } }
+                k += 1
+            }
+            guard k < limit else { patience -= 10; return }
             i = p + 1
             read(l, to: k)
             i = k + 1
@@ -211,17 +217,17 @@ extension Lexer {
             i += 1
             if c == 10 { lineStart = i }
             else if c == 46 || c == 35 || c == 37 {
-                if at(i) == 123 { while i < e, s[i] != 125 { i += 1 }; i = min(i + 1, e); mark(a, i, .variable); continue }
+                if at(i) == 123 { while i < e, s[i] != 125, s[i] != 10 { i += 1 }; if at(i) == 125 { i += 1 }; mark(a, i, .variable); continue }
                 while i < e, isName(s[i]) || s[i] == 45 || s[i] == 92 { i += s[i] == 92 ? 2 : 1 }
                 i = min(i, end)
-                mark(a, i, .type)
+                markLines(a, i, .type)
             } else if c == 58 {
                 while i < e, isName(s[i]) || s[i] == 45 || s[i] == 58 { i += 1 }
                 mark(a, i, .keyword)
             } else if c == 91 {
                 while i < e, s[i] != 93, s[i] != 61, s[i] != 10 { i += 1 }
                 mark(a + 1, i, .property)
-            } else if c == 34 || c == 39 { while i < e, s[i] != c, s[i] != 10 { i += 1 }; if at(i) == c { i += 1 }; mark(a, i, .string) }
+            } else if c == 34 || c == 39 { while i < e, s[i] != c, s[i] != 10 { i += 1 }; if at(i) == c { i += 1 }; markLines(a, i, .string) }
             else if c == 47, at(i) == 42 { i = min(find([42, 47], from: i + 1), e); markLines(a, i, .comment) }
             else if c == 47, at(i) == 47 { i = min(lineEnd(i), e); mark(a, i, .comment) }
             else if startsName(c) { while i < e, isName(s[i]) || s[i] == 45 { i += 1 }; mark(a, i, .tag) }
@@ -233,11 +239,11 @@ extension Lexer {
             let c = s[i], a = i
             i += 1
             if c == 10 { lineStart = i }
-            else if c == 34 || c == 39 { while i < e, s[i] != c, s[i] != 10 { i += s[i] == 92 ? 2 : 1 }; i = min(i, end); if at(i) == c { i += 1 }; mark(a, i, .string) }
+            else if c == 34 || c == 39 { while i < e, s[i] != c, s[i] != 10 { i += s[i] == 92 ? 2 : 1 }; i = min(i, end); if at(i) == c { i += 1 }; markLines(a, i, .string) }
             else if c == 47, at(i) == 42 { i = min(find([42, 47], from: i + 1), end); markLines(a, i, .comment) }
             else if c == 47, at(i) == 47, s[a - 1] != 58, language.names[0] != "css" { i = min(lineEnd(i), e); mark(a, i, .comment) }
             else if c == 35 { while i < e, isName(s[i]) { i += 1 }; mark(a, i, .number) }
-            else if c &- 48 < 10 || (c == 46 && at(i) &- 48 < 10) { while i < e, isName(s[i]) || s[i] == 46 || s[i] == 37 { i += 1 }; mark(a, i, .number) }
+            else if c &- 48 < 10 || (c == 46 || c == 45) && (at(i) &- 48 < 10 || at(i) == 46) { while i < e, isName(s[i]) || s[i] == 46 || s[i] == 37 { i += 1 }; mark(a, i, .number) }
             else if c == 33 { while i < e, isName(s[i]) { i += 1 }; mark(a, i, .keyword) }
             else if c == 36 || c == 64 || (c == 45 && at(i) == 45) { while i < e, isName(s[i]) || s[i] == 45 { i += 1 }; mark(a, i, .variable) }
             else if startsName(c) || c == 45 {

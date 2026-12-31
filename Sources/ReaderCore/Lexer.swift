@@ -353,12 +353,13 @@ struct Lexer {
             if w.isTest { mark(a, j, .function); nameTest(j); (callee, calleeEnd, value) = (-1, j, true); return }
             if traits.contains(.lists), a == 0 || s[a - 1] != 40, w.kind == .keyword { value = true; return }
             mark(a, j, w.kind)
+            let isEnd = w.declares != nil && keywordEnd >= lineStart && isWord("end", keywordStart) && skipSpaces(keywordEnd) == a
             if w.kind == .keyword { keywordStart = a; keywordEnd = j }
             value = w.isValue
             if spells("import", a), j == a + 6 { importEnd = lineEnd(j) }
             if traits.contains(.typedefs), spells("typedef", a) { typedefDepth = frames.count }
             if traits.contains(.creates) { if spells("create", a) { sawCreate = true; return } else if !sawCreate { return } }
-            if let kind = w.declares { declare(kind) }
+            if let kind = w.declares, !isEnd { declare(kind) }
             return
         }
         value = true
@@ -540,7 +541,21 @@ struct Lexer {
             i = p
         } else if at(p) == 46 { p = skipSpaces(p + 1) } // PROGRAM-ID. NAME in COBOL
         if at(p) == 60, let q = afterAngles(p) { p = skipSpaces(q) }
-        while at(p) == 42 { p = skipSpaces(p + 1) } // Generators in JavaScript
+        while at(p) == 42 || at(p) == 33 { p = skipSpaces(p + 1) } // "function* x" in JavaScript, "function! x" in Vim
+        if at(p) == 36, !r.starts[36].isEmpty { p += 1 } // (func $name in WebAssembly
+        if traits.contains(.transposes), kind == "function" { // function result = name(x)
+            var q = p
+            while q < end, s[q] != 10, s[q] != 40, s[q] != 61 { q += 1 }
+            if at(q) == 61 { p = skipSpaces(q + 1) }
+        }
+        if traits.contains(.curried) {
+            while isWord("rec", p) || isWord("inline", p) || isWord("private", p) || isWord("mutable", p) || at(p) == 39 { // let rec f, type 'a tree
+                let e = at(p) == 39 ? nameEnd(p + 1) : nameEnd(p)
+                mark(p, e, at(p) == 39 ? .variable : .keyword)
+                p = skipSpaces(e)
+                i = e
+            }
+        }
         if traits.contains(.creates) { declareInDatabase(kind, p); return }
         if kind == "test" || at(p) == 96 {
             let q = at(p)
@@ -548,7 +563,7 @@ struct Lexer {
             let a = p + 1
             var b = a
             while b < end, s[b] != q, s[b] != 10 { b += 1 }
-            if q == 96 { i = min(b + 1, end); mark(p, i, .definition) }
+            if q == 96 { i = at(b) == 96 ? b + 1 : b; mark(p, i, .definition) }
             open(a, b, kind)
             return
         }
@@ -571,17 +586,19 @@ struct Lexer {
         }
         while kind == "function", at(b) == 63 || at(b) == 33, traits.contains(.quoteWords), at(b + 1) != 61 { b += 1 } // valid? in Ruby
         if traits.contains(.needsBody), kind != "function", kind != "macro" {
-            var q = skipBlank(b)
-            while startsName(at(q)) { if !isWord("final", q) { a = q; b = nameEnd(q) }; q = skipBlank(nameEnd(q)) }
+            var q = skipBlank(b), words = 0
+            while startsName(at(q)), words < 8 { // "class EXPORT Name final {"
+                words += 1
+                if !isWord("final", q) { a = q; b = nameEnd(q) }; q = skipBlank(nameEnd(q)) }
             guard at(q) == 123 || (at(q) == 58 && at(q + 1) != 58) else { return }
         }
         if kind == "type", case let c = at(skipBlank(b)), [0, 44, 125, 41, 93, 58, 59, 46].contains(c) || language.family == "web" && c != 61 && c != 60 { return }
         if kind == "constant" || kind == "variable" {
             let isLambda = traits.contains(.functionValues) && at(skipSpaces(b)) != 0 && isFunctionValue(b)
             // Local variables would drown everything else.
-            guard isLambda || (lineStart < end && s[lineStart] != 32 && s[lineStart] != 9 && frames.isEmpty) else { return }
-            let c = at(skipSpaces(b))
-            if isLambda || traits.contains(.curried) && c != 61 && c != 58 && c != 44 { kind = "function" } else {
+            let c = at(skipSpaces(b)), isCurried = traits.contains(.curried) && c != 61 && c != 58 && c != 44
+            guard isLambda || isCurried || (lineStart < end && s[lineStart] != 32 && s[lineStart] != 9 && frames.isEmpty) else { return }
+            if isLambda || isCurried { kind = "function" } else {
                 open(a, b, kind)
                 i = b
                 value = true
@@ -647,7 +664,7 @@ struct Lexer {
                 var quote = r.quotes[q]
                 if quote.hashes {
                     var k = a + quote.prefix, hashes = 0
-                    while at(k) == 35 { k += 1; hashes += 1 }
+                    while at(k) == 35, hashes < 20 { k += 1; hashes += 1 }
                     guard matches(Array(quote.open[quote.prefix...]), k) else { continue }
                     i = k + quote.open.count - quote.prefix
                     readString(q, hashes: hashes, from: a)
@@ -703,7 +720,7 @@ struct Lexer {
             value = true
             return true
         case 37, 126:
-            return traits.contains(.quoteWords) && readQuoteWord()
+            return traits.contains(.quoteWords) && (c == 126 || traits.contains(.patterns)) && readQuoteWord()
         case 43, 45:
             guard traits.contains(.selectors), isFirst(a), frames.isEmpty else { return false }
             let p = skipSpaces(a + 1)
@@ -778,7 +795,7 @@ struct Lexer {
 
     /// Reads on in a text until it ends or is interrupted by code. `i` is behind its opening sign, and `a` is where to colour from.
     private mutating func readString(_ index: Int, hashes: Int, from a: Int) {
-        let q = r.quotes[index], first = q.close[0], close = q.close + [UInt16](repeating: 35, count: hashes)
+        let q = r.quotes[index], first = q.close[0], close = hashes == 0 ? q.close : q.close + [UInt16](repeating: 35, count: hashes)
         let c1 = q.inner.first?.open[0] ?? 0xFFFF, c2 = q.inner.last?.open[0] ?? 0xFFFF
         let escape = hashes == 0 ? q.escape : 0xFFFF
         var from = a, k = i
@@ -832,7 +849,7 @@ struct Lexer {
             var k = a + 2, depth = 1
             let limit = min(end, k + 500)
             while k < limit, s[k] != 10 {
-                if s[k] == 92 { k += 2; continue }
+                if s[k] == 92, at(k + 1) != 10 { k += 2; continue }
                 if s[k] == 123 { depth += 1 } else if s[k] == 125 { depth -= 1; if depth == 0 { return k + 1 } }
                 k += 1
             }
@@ -853,6 +870,7 @@ struct Lexer {
             if c == 64, at(k) == 64 { k += 1 } // @@name in Ruby
             guard startsName(at(k)), c != 58 || a == 0 || !isName(s[a - 1]) && s[a - 1] != 58 && s[a - 1] != 41, !value || c != 38 && c != 37 || !traits.contains(.perlQuotes) else { return false }
             i = nameEnd(k)
+            if c == 37, at(i) == 37, !traits.contains(.perlQuotes) { i += 1 } // %NAME% in Batch
             if kind == .attribute { while at(i) == 46, startsName(at(i + 1)) { i = nameEnd(i + 1) } }
             if kind == .keyword {
                 keywordStart = k; keywordEnd = i
@@ -870,7 +888,7 @@ struct Lexer {
 
     private mutating func readCharacter() -> Bool {
         let a = i
-        if at(a + 1) == 92 {
+        if at(a + 1) == 92, at(a + 2) != 10 {
             var k = a + 3
             while k < end, s[k] != 39, s[k] != 10, k - a < 14 { k += 1 }
             if at(k) == 39 { i = k + 1; mark(a, i, .string); value = true; return true }
@@ -892,7 +910,7 @@ struct Lexer {
         var k = a + 1, isInClass = false
         let limit = min(end, a + 2_000)
         while k < limit, s[k] != 10 {
-            if s[k] == 92 { k += 2; continue }
+            if s[k] == 92, at(k + 1) != 10 { k += 2; continue }
             if s[k] == 91 { isInClass = true } else if s[k] == 93 { isInClass = false }
             else if s[k] == 47, !isInClass { i = min(nameEnd(k + 1), end); mark(a, i, .string); value = true; return true }
             k += 1

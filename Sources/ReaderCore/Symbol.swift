@@ -48,7 +48,7 @@ public struct Symbol: Equatable {
             let last = starts.count - 1
             for (i, n) in names.enumerated() {
                 let here = line(n.start)
-                while let o = open.last, names[o].level >= n.level { out[o] = max(line(names[o].start), here - 1); open.removeLast() }
+                while let o = open.last, names[o].level >= n.level, n.level > 0 || names[o].level == 0 { out[o] = max(line(names[o].start), here - 1); open.removeLast() }
                 open.append(i)
             }
             for o in open { out[o] = last }
@@ -65,7 +65,8 @@ public struct Symbol: Equatable {
                 while skipped < inside.count, inside[skipped] < starts[l] { skipped += 1 }
                 if skipped < inside.count, inside[skipped] == starts[l] { lastFull = l } else {
                     let indent = p - r.lowerBound
-                    let closes = isEnd(text.units[p..<min(r.upperBound, p + 10)])
+                    let head = text.units[p..<min(r.upperBound, p + 10)], closes = isEnd(head)
+                    if head.count == 5 || head.count > 5 && head[p + 5] == 32, String(decoding: head.prefix(5), as: UTF16.self).lowercased() == "begin" { lastFull = l; continue }
                     while let o = open.last, o.indent >= indent {
                         out[o.name] = closes && o.indent == indent ? l : lastFull
                         open.removeLast()

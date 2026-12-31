@@ -106,6 +106,7 @@ extension Lexer {
             i = next
             guard a < e else { continue }
             let c = s[a]
+            var text = a
             if kind == "rst" {
                 if next < end, c > 32, let line = underline(next), lineEnd(next) - next >= e - a, underline(lineStart) == nil {
                     if !levels.contains(line) { levels.append(line) }
@@ -121,7 +122,7 @@ extension Lexer {
                     if at(k) == 58, at(k + 1) == 58 { mark(a, k + 2, .keyword); mark(skipSpaces(k + 2), e, .string) } else { mark(a, e, .comment) }
                     continue
                 }
-                if c == 58 { var k = a + 1; while k < e, s[k] != 58, s[k] != 96 { k += 1 }; if at(k) == 58 { mark(a, k + 1, .property) } }
+                if c == 58 { var k = a + 1; while k < e, s[k] != 58, s[k] != 96 { k += 1 }; if at(k) == 58 { mark(a, k + 1, .property); text = k + 1 } }
             } else {
                 let sign: UInt16 = kind == "org" ? 42 : 61
                 if c == sign, a == lineStart {
@@ -136,12 +137,12 @@ extension Lexer {
                 } else {
                     if spells("//", a) { mark(a, e, .comment); continue }
                     if spells("----", a), a == lineStart { block(a, e, hint: "") { l, p in l.spells("----", p) }; continue }
-                    if c == 58 { var k = a + 1; while k < e, s[k] != 58 { k += 1 }; if k < e { mark(a, k + 1, .property) } }
+                    if c == 58 { var k = a + 1; while k < e, s[k] != 58 { k += 1 }; if k < e { mark(a, k + 1, .property); text = k + 1 } }
                     if c == 91 { mark(a, e, .attribute); continue }
                 }
             }
             if [45, 42, 43].contains(c), at(a + 1) == 32 { mark(a, a + 1, .keyword) }
-            inline(a, e)
+            inline(text, e)
         }
     }
     /// The sign that a whole line is made of.
@@ -275,7 +276,7 @@ extension Lexer {
                     var w = k + 2
                     while w < e, s[w] == 45 || s[w] == 34 || s[w] == 39 { w += 1 }
                     let mark = (w..<min(e, nameEnd(w))).map { s[$0] }
-                    if !mark.isEmpty { let found = find([10] + mark, from: e); if found < end || matches([10] + mark, found - mark.count - 1) { to = found } }
+                    if !mark.isEmpty, patience > 0 { let found = find([10] + mark, from: e); if found < end || matches([10] + mark, found - mark.count - 1) { to = found } else { patience -= 10 } }
                 }
                 read(shell, to: to, wantsNames: false)
                 e = max(e, to)
@@ -285,7 +286,7 @@ extension Lexer {
                     let c = s[i], p = i
                     i += 1
                     if c == 10 { lineStart = i; let q = skipSpaces(i); if at(q) == 35 { i = lineEnd(q); mark(q, i, .comment) } }
-                    else if c == 34 || c == 39 { while i < e, s[i] != c, s[i] != 10 { i += s[i] == 92 ? 2 : 1 }; i = min(i, end); if at(i) == c { i += 1 }; mark(p, i, .string) }
+                    else if c == 34 || c == 39 { while i < e, s[i] != c, s[i] != 10 { i += s[i] == 92 ? 2 : 1 }; i = min(i, end); if at(i) == c { i += 1 }; markLines(p, i, .string) }
                     else if c == 36 { if at(i) == 123 { while i < e, s[i] != 125, s[i] != 10 { i += 1 }; i = min(i + 1, e) } else { i = nameEnd(i) }; mark(p, i, .variable) }
                     else if spells("--", p) { while i < e, s[i] > 32, s[i] != 61 { i += 1 }; mark(p, i, .property) }
                     else if c &- 48 < 10 { while i < e, isName(s[i]) || s[i] == 46 { i += 1 }; mark(p, i, .number) }
@@ -306,7 +307,7 @@ extension Lexer {
             guard a < e else { continue }
             if s[a] == 35 { mark(a, e, .comment); continue }
             if s[a] == 64 { mark(a, e, .attribute); continue }
-            if spells("\"\"\"", a) { i = find([34, 34, 34], from: a + 3); markLines(a, i, .string); continue }
+            if spells("\"\"\"", a) { i = find([34, 34, 34], from: a + 3); markLines(a, i, .string); i = min(lineEnd(i) + 1, end); continue }
             var p = a
             for w in ["Feature:", "Rule:", "Background:", "Scenario Outline:", "Scenario Template:", "Scenario:", "Examples:", "Example:"] as [StaticString] where spells(w, a) {
                 p = a + w.utf8CodeUnitCount
