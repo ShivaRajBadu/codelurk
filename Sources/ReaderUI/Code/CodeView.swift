@@ -238,6 +238,15 @@ final class CodeView: NSView {
         return (near, near, code(Array(a...b)), true)
     }
 
+    /// The changed row at the cursor, or the one that was jumped to last.
+    var changeAtCursor: Row? {
+        guard let i = textView.showsCursorLine ? textView.row(at: textView.selectedRange().location) : selectedRow, textView.rows.indices.contains(i) else { return nil }
+        let row = textView.rows[i]
+        // Beside the earlier version, an empty row stands for the removed line next to it.
+        if row.kind == .filler { return document.oldRows.indices.contains(i) && document.oldRows[i].kind == .removed ? document.oldRows[i] : nil }
+        return row.kind == .same ? nil : row
+    }
+
     /// Where the selection is on screen, for placing a popover.
     var selectionRect: NSRect {
         let s = textView.selectedRange()

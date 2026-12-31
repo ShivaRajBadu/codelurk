@@ -41,6 +41,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     /// Opened as soon as the comparison is ready.
     var fileToOpen: (path: String, position: CodeView.Position)?
     let gitChanges = GitQuestion(), gitPlace = GitQuestion()
+    let lineCounter = LineCounter()
     var isCheckingGit: Bool { gitChanges.isWaiting }
     /// The branch, and what it can be compared with. Nil without a repository.
     var place: Git.Place?
@@ -142,6 +143,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         sidebar.onOpen = { [weak self] in self?.open($0) }
         sidebar.onKeep = { [weak self] in self?.keep($0) }
         sidebar.onCompare = { [weak self] in self?.chooseComparison($0) }
+        sidebar.onCount = { [weak self] in self?.countLines($0) }
         sidebar.search.onOpen = { [weak self] m, query in self?.openOnDisk(m.path, line: m.line, text: query) }
         sidebar.search.provider = { [weak self] use in
             guard let ws = self?.workspace else { return }
@@ -163,7 +165,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             code.updateFontSize()
             oldCode?.updateFontSize()
             reload()
-        case Settings.sideBySide.key, Settings.ignoreSpaces.key: reload()
+        case Settings.ignoreSpaces.key: forgetCounts(); reload()
+        case Settings.sideBySide.key: reload()
         case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
         default: break
         }
@@ -300,7 +303,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     }
 
     /// The version a file is compared with, and the one to show if that isn't the file on disk. On any queue. Nothing for a file without changes.
-    private func versions(_ rel: String, _ done: @escaping (_ earlier: Workspace.Baseline?, _ later: FileContents?) -> Void) {
+    func versions(_ rel: String, _ done: @escaping (_ earlier: Workspace.Baseline?, _ later: FileContents?) -> Void) {
         guard let workspace, let change = changes[rel] else { done(nil, nil); return } // Opens at once, even while a big folder is being indexed.
         var st = stat()
         if !isOneCommit, stat(workspace.root + "/" + rel, &st) == 0, st.st_size > Document.maxOpenSize { done(nil, nil); return } // Won't be shown anyway.
@@ -417,6 +420,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         for answer in [validateCompare, validateHistory, validateSteps, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
         switch item.action {
         case #selector(markRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
+        case #selector(markChangeRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
         case #selector(markAllRead): return !unread.isEmpty
         case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true
         case #selector(toggleFollow): item.state = follow ? .on : .off; return workspace != nil
