@@ -67,7 +67,7 @@ func checkUpdates() {
     u = fresh(); check(look(u, .ready(v("0.4.0"))) && asked == ["latest.txt", "0.4.0.zip"] && version() == "0.3.0", "a newer one is fetched, and nothing changes while the app is open")
     check(u.page?.absoluteString == "https://example.invalid/new", "with the page about it")
     let time = wait(nil) { true }, start = Date(); _ = time
-    check(u.install() && version() == "0.4.0" && words() == "0.4.0" && AppSwap.isGenuine(app, id: id, version: v("0.4.0")), "when the app quits, it moves in (\(version() ?? "nothing"))"); print(String(format: "      moving in took %.1f ms", Date().timeIntervalSince(start) * 1000))
+    check(u.install() && version() == "0.4.0" && words() == "0.4.0" && AppSwap.fingerprint(of: app, id: id, version: v("0.4.0")) != nil, "when the app quits, it moves in (\(version() ?? "nothing"))"); print(String(format: "      moving in took %.1f ms", Date().timeIntervalSince(start) * 1000))
     let p = Process(); p.executableURL = app.appendingPathComponent("Contents/MacOS/Made"); try! p.run(); p.waitUntilExit(); check(p.terminationStatus == 7, "and runs")
     check((try? fm.contentsOfDirectory(atPath: home + "/Applications")) == ["CodeLurk.app"], "alone in its folder"); wait("nothing is left behind") { !fm.fileExists(atPath: own) }
     check(reopened.isEmpty && !u.install(), "once, and the app stays closed")
@@ -120,6 +120,8 @@ func checkUpdates() {
     u = ready(); try? fm.removeItem(at: app); check(!u.install() && !fm.fileExists(atPath: app.path), "an app in the Trash stays there")
     u = ready(); isTwice = true; check(!u.install() && version() == "0.3.0", "while a second copy is open, nothing is replaced")
     u = ready(); try? fm.removeItem(at: u.waiting!.app.appendingPathComponent("Contents/Resources/words.txt")); check(!u.install() && version() == "0.3.0" && Settings.failedUpdate.value.isEmpty, "a waiting version with a file missing isn't used")
+    u = ready(); let there = u.waiting!.app; try? fm.removeItem(at: there); make("0.4.0", at: there.path); try! "mine".write(toFile: there.path + "/Contents/Resources/words.txt", atomically: true, encoding: .utf8); run("/usr/bin/codesign", ["--force", "--sign", "-", there.path])
+    check(AppSwap.fingerprint(of: there, id: id, version: v("0.4.0")) != nil && !u.install() && version() == "0.3.0", "nor one that another program put there, however well it is signed")
     u = ready(); chmod(home + "/Applications", 0o555); check(!u.install() && version() == "0.3.0" && Settings.failedUpdate.value == "0.4.0", "if macOS says no, everything is as it was"); chmod(home + "/Applications", 0o755)
     asked = []; u.look(isAsked: false); wait(nil) { u.state == .manual(v("0.4.0"), .notAllowed) }; check(asked == ["latest.txt"], "and it isn't fetched every day for nothing")
 
@@ -147,7 +149,7 @@ private func checkOtherDisks(_ world: Updater.World, make: (String, String) -> V
     guard AppSwap.version(of: app, id: world.id) != nil else { check(false, "a small disk for the checks"); return }
     make("0.4.0", dir + "/there/CodeLurk.app"); run("/usr/bin/ditto", ["-c", "-k", dir + "/there", dir + "/there.zip"])
     let new = AppSwap.unpack(fm.contents(atPath: dir + "/there.zip")!, id: world.id, version: Version("0.4.0")!, beside: app)
-    check(new?.path.contains(mount) == true, "for an app on another disk, the new version waits there"); if let new { check(AppSwap.swap(new, with: app) && AppSwap.version(of: app, id: world.id)?.description == "0.4.0", "and moves in") }
+    check(new?.app.path.contains(mount) == true, "for an app on another disk, the new version waits there"); if let new { check(AppSwap.swap(new.app, with: app) && AppSwap.version(of: app, id: world.id)?.description == "0.4.0", "and moves in") }
     run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]); run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-noautofsck", "-mountpoint", mount, image])
     check(fm.fileExists(atPath: app.path) && AppSwap.obstacle(at: app) == .readOnly, "an app that is still in its disk image can't be replaced")
 }

@@ -12,8 +12,11 @@ enum AppSwap {
         return access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
     }
 
+    /// A new version that waits, and the fingerprint it had when it was checked.
+    struct Waiting { let app: URL, version: Version, print: Data }
+
     /// Unpacks a download on the same disk as the app. Nil unless it holds the version that was promised.
-    static func unpack(_ zip: Data, id: String, version: Version, beside app: URL) -> URL? {
+    static func unpack(_ zip: Data, id: String, version: Version, beside app: URL) -> Waiting? {
         let files = FileManager.default, own = URL(fileURLWithPath: Workspace.ownFolder("update")), place: URL
         func disk(_ u: URL) -> dev_t? { var s = stat(); return stat(u.path, &s) == 0 ? s.st_dev : nil }
         try? files.removeItem(at: own)
@@ -24,12 +27,12 @@ enum AppSwap {
         }
         let packed = own.appendingPathComponent("new.zip"), out = place.appendingPathComponent("new")
         guard (try? zip.write(to: packed)) != nil, run("/usr/bin/ditto", ["-x", "-k", packed.path, out.path]), let all = try? files.contentsOfDirectory(at: out, includingPropertiesForKeys: nil),
-              case let apps = all.filter({ $0.pathExtension == "app" }), apps.count == 1, isGenuine(apps[0], id: id, version: version) else {
+              case let apps = all.filter({ $0.pathExtension == "app" }), apps.count == 1, let print = fingerprint(of: apps[0], id: id, version: version) else {
             for u in [own, place] { try? files.removeItem(at: u) }
             return nil
         }
         try? files.removeItem(at: packed)
-        return apps[0]
+        return Waiting(app: apps[0], version: version, print: print)
     }
 
     /// The version of the app at a place. Read from disk each time, since Bundle remembers what was there before.
@@ -39,11 +42,13 @@ enum AppSwap {
         return (info["CFBundleShortVersionString"] as? String).flatMap(Version.init)
     }
 
-    /// Whether this is the whole app, with every file as it was when it was signed.
-    static func isGenuine(_ app: URL, id: String, version: Version) -> Bool {
-        var code: SecStaticCode?
+    /// Stands for the program and all its files. Nil unless this is the whole app, with every file as it was when it was signed.
+    static func fingerprint(of app: URL, id: String, version: Version) -> Data? {
+        var code: SecStaticCode?, info: CFDictionary?
         let how = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
-        return self.version(of: app, id: id) == version && SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess && code.map { SecStaticCodeCheckValidity($0, how, nil) } == errSecSuccess
+        guard self.version(of: app, id: id) == version, SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecStaticCodeCheckValidity(code, how, nil) == errSecSuccess, SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
     }
 
     /// Both change places in one step, so there is never a moment without an app, or with half of one. The old one ends up where the new one was.

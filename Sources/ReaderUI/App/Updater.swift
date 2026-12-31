@@ -50,8 +50,8 @@ final class Updater {
     var onChange: ((Bool) -> Void)?
     /// Says what is new in the version that was found.
     private(set) var page: URL?
-    /// The new version, waiting to be put in place.
-    private(set) var waiting: (app: URL, version: Version)?
+    /// The new version, until it is put in place.
+    private(set) var waiting: AppSwap.Waiting?
     private var isBusy = false, isAsked = false, restarts = false, timer: Timer?
     private static let day = 86_400.0, retry = 4 * 3_600.0
 
@@ -96,10 +96,10 @@ final class Updater {
             guard let data else { self.done(.noAnswer); return }
             let world = self.world
             DispatchQueue.global(qos: .utility).async {
-                let app = download.matches(data) ? AppSwap.unpack(data, id: world.id, version: new, beside: world.app) : nil
+                let unpacked = download.matches(data) ? AppSwap.unpack(data, id: world.id, version: new, beside: world.app) : nil
                 DispatchQueue.main.async {
-                    guard let app else { self.done(.notGenuine); return }
-                    self.waiting = (app, new)
+                    self.waiting = unpacked
+                    guard unpacked != nil else { self.done(.notGenuine); return }
                     self.done(.ready(new))
                 }
             }
@@ -136,7 +136,8 @@ final class Updater {
         }
         // The person may have put another version there meanwhile, or thrown the app away. A second copy that is still running needs its files.
         guard let waiting, AppSwap.version(of: world.app, id: world.id) == world.version, !world.isOpenTwice(world.app) else { return false }
-        guard AppSwap.isGenuine(waiting.app, id: world.id, version: waiting.version) else { return false } // Something cleaned up in the meantime.
+        // It may have been waiting for weeks. Something may have cleaned up there, or put its own program in the place of ours.
+        guard AppSwap.fingerprint(of: waiting.app, id: world.id, version: waiting.version) == waiting.print else { return false }
         let ok = AppSwap.swap(waiting.app, with: world.app)
         // Trying the same again every day would get nowhere.
         Settings.failedUpdate.value = ok ? "" : waiting.version.description

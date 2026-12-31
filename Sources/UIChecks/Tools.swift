@@ -65,7 +65,7 @@ func checkTools() {
     // Comments outlive the window, until they are copied
     let root = reader.workspace!.root; write(".env", "KEY=1\n")
     for c in ["three", "four"] { reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = c; reader.note!.addNote() }
-    openAndWait(".env"); text.setSelectedRange(NSRange(location: 0, length: 5)); reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = "secret"; reader.note!.addNote(); check(reader.review.count == 3, "also on a file with secrets")
+    openAndWait(".env"); text.setSelectedRange(NSRange(location: 0, length: 5)); reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = "secret"; reader.note!.addNote(); check(reader.review.count == 3 && reader.review.last?.path == ".env", "also on a file with secrets (\(reader.review.map(\.path)), \(reader.current ?? "none"))")
     reader.openFolder(dir); check(reader.review.map(\.comment) == ["three", "four"] && reader.status.stringValue.contains("2 comments"), "comments that weren't copied are still there later, but nothing from a file with secrets (\(reader.review.map(\.comment)))")
     check(!Settings.reviews.value.values.contains { String(decoding: $0, as: UTF8.self).contains("KEY=1") }, "and that was never written down")
     reader.copyReview(); reader.openFolder(dir); check(reader.review.isEmpty && Settings.reviews.value.isEmpty, "once they are copied, they are gone")
