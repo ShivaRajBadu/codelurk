@@ -36,6 +36,12 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     private var definitionJob: FileSearch?
     private var noticeID = 0
     private var tabHeight: NSLayoutConstraint!
+    private var codeLeading: NSLayoutConstraint!
+    /// The earlier version, made the first time side by side is used.
+    private(set) var oldCode: CodeView?
+    private var splitConstraints: [NSLayoutConstraint] = []
+    private(set) var sideBySide = UserDefaults.standard.bool(forKey: "sideBySide")
+    private var isSyncing = false
     private var shownChange: Change?
     private var lastFollowed = Date.distantPast
     private var generation = 0
@@ -77,13 +83,14 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         let line = NSBox()
         line.boxType = .separator
         for v in [tabBar, header, line, code, openButton] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; main.view.addSubview(v) }
+        codeLeading = code.leadingAnchor.constraint(equalTo: main.view.leadingAnchor)
         tabHeight = tabBar.heightAnchor.constraint(equalToConstant: 0)
         let top = main.view.safeAreaLayoutGuide.topAnchor
         NSLayoutConstraint.activate([
             tabBar.topAnchor.constraint(equalTo: top), tabBar.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), tabBar.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), tabHeight,
             header.topAnchor.constraint(equalTo: tabBar.bottomAnchor), header.heightAnchor.constraint(equalToConstant: 34), header.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), header.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
             line.topAnchor.constraint(equalTo: header.bottomAnchor), line.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), line.trailingAnchor.constraint(equalTo: main.view.trailingAnchor),
-            code.topAnchor.constraint(equalTo: line.bottomAnchor), code.leadingAnchor.constraint(equalTo: main.view.leadingAnchor), code.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), code.bottomAnchor.constraint(equalTo: main.view.bottomAnchor),
+            code.topAnchor.constraint(equalTo: line.bottomAnchor), codeLeading, code.trailingAnchor.constraint(equalTo: main.view.trailingAnchor), code.bottomAnchor.constraint(equalTo: main.view.bottomAnchor),
             openButton.centerXAnchor.constraint(equalTo: main.view.centerXAnchor), openButton.topAnchor.constraint(equalTo: code.message.bottomAnchor, constant: 16),
         ])
 
@@ -145,6 +152,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         window?.representedURL = URL(fileURLWithPath: ws.root)
         sidebar.setRoot(ws.root)
         sidebar.search.reset()
+        showOld(Document())
         code.show(message: "Choose a file on the left, or press ⌘P to find one by name.")
         updateHeader()
         ws.onChange = { [weak self, weak ws] changes, folders in
@@ -235,15 +243,17 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         isLoading = true
         let target = position
         let id = generation, formattedSize = isFormatted(rel) ? code.fontSize + 1 : nil
-        let full = workspace.root + "/" + rel, attributes = code.attributes, showChanges = showChanges
+        let full = workspace.root + "/" + rel, attributes = code.attributes, showChanges = showChanges, sideBySide = sideBySide
         let finish: (Workspace.Baseline?) -> Void = { [weak self] baseline in
             DispatchQueue.global(qos: .userInitiated).async {
-                let doc = Document.load(path: full, name: (rel as NSString).lastPathComponent, change: change, baseline: baseline, showChanges: showChanges, formattedSize: formattedSize, attributes: attributes)
+                let doc = Document.load(path: full, name: (rel as NSString).lastPathComponent, change: change, baseline: baseline, showChanges: showChanges, formattedSize: formattedSize, sideBySide: sideBySide, attributes: attributes)
                 DispatchQueue.main.async {
                     // A newer request replaces this one, so fast clicking never shows the wrong file.
                     guard let self, id == self.generation else { return }
                     self.isLoading = false
+                    self.showOld(doc)
                     self.code.show(doc, position: target)
+                    self.sync(from: self.code)
                     self.updateHeader()
                 }
             }
@@ -300,6 +310,54 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if let self, id == self.noticeID { self.updateHeader() } }
     }
 
+    // MARK: Side by side
+
+    private func showOld(_ doc: Document) {
+        let split = !doc.oldRows.isEmpty && doc.formatted == nil
+        if split, oldCode == nil, let parent = code.superview {
+            let v = CodeView()
+            v.gutter.numbersRemoved = true
+            v.textView.setAccessibilityLabel("Earlier version")
+            v.textView.onNameClick = code.textView.onNameClick
+            v.translatesAutoresizingMaskIntoConstraints = false
+            parent.addSubview(v)
+            splitConstraints = [v.leadingAnchor.constraint(equalTo: parent.leadingAnchor), v.topAnchor.constraint(equalTo: code.topAnchor), v.bottomAnchor.constraint(equalTo: code.bottomAnchor),
+                                code.leadingAnchor.constraint(equalTo: v.trailingAnchor, constant: 1), v.widthAnchor.constraint(equalTo: code.widthAnchor)]
+            v.onScroll = { [weak self, weak v] in if let v { self?.sync(from: v) } }
+            code.onScroll = { [weak self] in if let self { self.sync(from: self.code) } }
+            oldCode = v
+        }
+        guard let oldCode else { return }
+        oldCode.isHidden = !split
+        if split { codeLeading.isActive = false; NSLayoutConstraint.activate(splitConstraints) }
+        else { NSLayoutConstraint.deactivate(splitConstraints); codeLeading.isActive = true }
+        var left = Document()
+        left.rows = split ? doc.oldRows : []
+        left.text = split ? doc.oldText : NSAttributedString()
+        isSyncing = true
+        oldCode.show(left, position: .top)
+        isSyncing = false
+    }
+
+    private func sync(from source: CodeView) {
+        guard !isSyncing, let oldCode, !oldCode.isHidden else { return }
+        isSyncing = true
+        (source === code ? oldCode : code).match(scrollOf: source)
+        isSyncing = false
+    }
+
+    @objc func toggleSideBySide() {
+        sideBySide.toggle()
+        UserDefaults.standard.set(sideBySide, forKey: "sideBySide")
+        reload()
+    }
+
+    private func setTextSize(_ size: CGFloat) {
+        code.setFontSize(size)
+        oldCode?.setFontSize(size)
+        reload()
+    }
+
     // MARK: Tabs
 
     private func showInTab(_ rel: String) {
@@ -325,6 +383,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         current = nil
         shownChange = nil
         note?.popover.close()
+        showOld(Document())
         code.show(message: "Choose a file on the left, or press ⌘P to find one by name.")
         updateHeader()
     }
@@ -484,9 +543,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
     @objc func previousChange() { code.jumpToChange(forward: false) }
     @objc func toggleChanges() { showChanges.toggle(); reload() }
     @objc func toggleFollow() { follow.toggle(); lastFollowed = Date() }
-    @objc func biggerText() { code.setFontSize(code.fontSize + 1); reload() }
-    @objc func smallerText() { code.setFontSize(code.fontSize - 1); reload() }
-    @objc func defaultText() { code.setFontSize(13); reload() }
+    @objc func biggerText() { setTextSize(code.fontSize + 1) }
+    @objc func smallerText() { setTextSize(code.fontSize - 1) }
+    @objc func defaultText() { setTextSize(13) }
     @objc func showFiles() { sidebar.showTab(0) }
     @objc func showChanged() { sidebar.showTab(1) }
     private func reload() { if let current { open(current, position: .keep) } }
@@ -513,6 +572,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation {
         case #selector(nextChange), #selector(previousChange): return code.textView.rows.contains { $0.kind != .same }
         case #selector(showQuickOpen), #selector(showSearch): return workspace != nil
         case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true
+        case #selector(toggleSideBySide): item.state = sideBySide ? .on : .off; return true
         case #selector(toggleFollow): item.state = follow ? .on : .off; return workspace != nil
         default: return true
         }

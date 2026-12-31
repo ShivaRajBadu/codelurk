@@ -39,13 +39,15 @@ final class CodeTextView: NSTextView {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         for i in rowRange(in: rect) where rows[i].kind != .same {
-            (rows[i].kind == .added ? Theme.addedRow : Theme.removedRow).setFill()
+            (rows[i].kind == .added ? Theme.addedRow : rows[i].kind == .removed ? Theme.removedRow : Theme.fillerRow).setFill()
             NSRect(x: rect.minX, y: y(ofRow: i), width: rect.width, height: lineHeight).fill(using: .sourceOver)
         }
     }
 }
 
 final class GutterView: NSView {
+    /// Beside the current version, old lines show their own numbers.
+    var numbersRemoved = false
     weak var textView: CodeTextView?
     var font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     override var isFlipped: Bool { true }
@@ -59,13 +61,14 @@ final class GutterView: NSView {
         for i in textView.rowRange(in: clip.bounds) {
             let row = textView.rows[i]
             let y = convert(NSPoint(x: 0, y: textView.y(ofRow: i)), from: textView).y
+            if row.kind == .filler { continue }
             var color = Theme.lineNumber
             if row.kind != .same {
                 color = row.kind == .added ? Theme.added : Theme.removed
                 color.setFill()
                 NSRect(x: bounds.width - 4, y: y, width: 3, height: textView.lineHeight).fill()
             }
-            let label = (row.kind == .removed ? "−" : String(row.line + 1)) as NSString
+            let label = (row.kind == .removed && !numbersRemoved ? "−" : String(row.line + 1)) as NSString
             let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
             let size = label.size(withAttributes: attributes)
             label.draw(at: NSPoint(x: bounds.width - 12 - size.width, y: y + (textView.lineHeight - size.height) / 2), withAttributes: attributes)
@@ -150,7 +153,20 @@ final class CodeView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    @objc private func scrolled() { gutter.needsDisplay = true }
+    var onScroll: (() -> Void)?
+    @objc private func scrolled() { gutter.needsDisplay = true; onScroll?() }
+
+    /// Moves to the same height as another view, for reading two versions side by side.
+    func match(scrollOf other: CodeView) {
+        let clip = scroll.contentView, y = other.scroll.contentView.bounds.minY
+        guard abs(clip.bounds.minY - y) > 0.5 else { return }
+        if textView.frame.height < y + clip.bounds.height {
+            textView.layoutManager?.ensureLayout(forBoundingRect: NSRect(x: 0, y: 0, width: 10, height: y + clip.bounds.height * 2), in: textView.textContainer!)
+            textView.sizeToFit()
+        }
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+        scroll.reflectScrolledClipView(clip)
+    }
 
     private var font: NSFont { .monospacedSystemFont(ofSize: fontSize, weight: .regular) }
 
@@ -220,13 +236,13 @@ final class CodeView: NSView {
         case .firstChange: scroll(toRow: hunks.first ?? 0, offset: hunks.isEmpty ? 0 : scroll.contentView.bounds.height / 4)
         case .match(let line, let query):
             // The file may have been edited since the search, so the line can be gone.
-            guard let row = doc.rows.firstIndex(where: { $0.kind != .removed && $0.line >= line }) ?? doc.rows.indices.last else { break }
+            guard let row = doc.rows.firstIndex(where: { $0.isCurrent && $0.line >= line }) ?? doc.rows.indices.last else { break }
             scroll(toRow: row, offset: scroll.contentView.bounds.height / 4)
             selectRow(row, text: query)
         case .restore(let line):
-            if let row = doc.rows.firstIndex(where: { $0.kind != .removed && $0.line >= line }) { scroll(toRow: row, offset: 0) }
+            if let row = doc.rows.firstIndex(where: { $0.isCurrent && $0.line >= line }) { scroll(toRow: row, offset: 0) }
         case .keep:
-            if let anchor, let row = doc.rows.firstIndex(where: { $0.kind != .removed && $0.line >= anchor.line }) { scroll(toRow: row, offset: anchor.offset, x: x) }
+            if let anchor, let row = doc.rows.firstIndex(where: { $0.isCurrent && $0.line >= anchor.line }) { scroll(toRow: row, offset: anchor.offset, x: x) }
         }
         textView.needsDisplay = true
         gutter.needsDisplay = true
@@ -236,7 +252,7 @@ final class CodeView: NSView {
     private func topAnchorLine() -> (line: Int32, offset: CGFloat)? {
         let visible = scroll.contentView.bounds
         guard visible.minY > 0 else { return nil }
-        for i in textView.rowRange(in: visible) where textView.rows[i].kind != .removed {
+        for i in textView.rowRange(in: visible) where textView.rows[i].isCurrent {
             return (textView.rows[i].line, textView.y(ofRow: i) - visible.minY)
         }
         return nil
@@ -268,11 +284,11 @@ final class CodeView: NSView {
         // Dragging to the start of the next line doesn't include that line.
         if b > a, NSMaxRange(range) <= s.length, s.character(at: NSMaxRange(range) - 1) == 10 { b -= 1 }
         let lines = s.components(separatedBy: "\n")
-        let current = (a...b).filter { rows[$0].kind != .removed }
+        let current = (a...b).filter { rows[$0].isCurrent }
         if let first = current.first, let last = current.last {
             return (Int(rows[first].line) + 1, Int(rows[last].line) + 1, current.map { lines[$0] }.joined(separator: "\n"), false)
         }
-        let near = rows[..<a].last { $0.kind != .removed }.map { Int($0.line) + 1 } ?? 1
+        let near = rows[..<a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
         return (near, near, (a...b).map { lines[$0] }.joined(separator: "\n"), true)
     }
 

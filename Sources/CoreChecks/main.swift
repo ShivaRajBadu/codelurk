@@ -34,6 +34,7 @@ func valid(_ a: [String], _ b: [String]) -> Bool {
         case .same: if i >= a.count || j >= b.count || a[i] != b[j] || Int(r.line) != j { return false }; i += 1; j += 1
         case .removed: if Int(r.line) != i { return false }; i += 1
         case .added: if Int(r.line) != j { return false }; j += 1
+        case .filler: return false // Only side by side has these.
         }
     }
     return i == a.count && j == b.count
@@ -47,6 +48,14 @@ for _ in 0..<3000 {
     if !valid(a, b) { allValid = false; print(a, b); break }
 }
 check(allValid, "3000 random diffs replay correctly")
+var sidesOK = true
+for _ in 0..<2000 {
+    let a = (0..<Int.random(in: 1...12)).map { _ in String(Int.random(in: 0...4)) }, b = (0..<Int.random(in: 1...12)).map { _ in String(Int.random(in: 0...4)) }
+    let s = LineDiff.sideBySide(LineDiff.rows(old: SourceText(a.joined(separator: "\n")), new: SourceText(b.joined(separator: "\n"))))
+    let level = zip(s.old, s.new).allSatisfy { l, r in ((l.kind == .same) == (r.kind == .same)) && (l.kind != .same || a[Int(l.line)] == b[Int(r.line)]) && !(l.kind == .filler && r.kind == .filler) }
+    if s.old.count != s.new.count || !level || s.old.filter({ $0.kind != .filler }).map(\.line) != Array(0..<Int32(a.count)) || s.new.filter(\.isCurrent).map(\.line) != Array(0..<Int32(b.count)) { sidesOK = false; print(a, b); break }
+}
+check(sidesOK, "2000 random diffs line up side by side")
 check(valid((0..<5000).map { "a\($0)" }, (0..<5000).map { "b\($0)" }), "huge rewrite")
 
 // Search

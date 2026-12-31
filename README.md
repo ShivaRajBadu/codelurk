@@ -8,6 +8,8 @@ Native Swift and AppKit, with no third-party packages.
 - Shows exactly what changed since you last read a file, with or without git
 - Compare with your last commit too, including work done while the app was closed
 - Comment on lines and copy the comment, with file and line numbers, for your coding agent
+- Changes shown inline or side by side
+- Tabs, and formatted Markdown
 - Go to definition, find uses, symbols in a file, back and forward
 - Find a file by name, or search text across all files
 - Image preview
@@ -18,6 +20,14 @@ Native Swift and AppKit, with no third-party packages.
     open -a "$PWD/dist/CodeLurk.app" ~/path/to/folder
 
 Needs macOS 13 or later and Apple's Command Line Tools.
+
+## The lurk command
+
+Choose CodeLurk > Set Up Terminal Command. It copies one line to paste into Terminal, which links `lurk` into
+`/usr/local/bin`. Then:
+
+    lurk .
+    lurk src/main.ts
 
 ## Shortcuts
 
@@ -40,6 +50,10 @@ Needs macOS 13 or later and Apple's Command Line Tools.
 | ⌥⌘↓ / ⌥⌘↑ | Next / previous change |
 | ⌘K / ⇧⌘K | Mark as read / mark all as read |
 | ⌘D | Show or hide changes in the code |
+| ⌥⌘S | Side by side |
+| ⇧⌘M | Formatted Markdown or source |
+| ⌘T | Keep this tab open (or double-click it) |
+| ⌃⇥ / ⌃⇧⇥ / ⌘W | Next / previous / close tab |
 | ⌘L | Follow live edits: open each file as it is edited |
 | ⌘B | Show or hide the sidebar |
 | ⌘+ / ⌘− / ⌘0 | Text size |

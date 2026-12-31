@@ -10,6 +10,9 @@ struct Document {
     var message: String?
     var image: NSImage?
     var formatted: NSAttributedString?
+    /// The earlier version, when shown side by side.
+    var oldRows: [Row] = []
+    var oldText = NSAttributedString()
     var added = 0
     var removed = 0
     var marking = Marking.fromDisk
@@ -19,7 +22,7 @@ struct Document {
     /// AppKit lays out very long lines (minified files) extremely slowly.
     static let maxLineUnits = 5_000
 
-    static func load(path: String, name: String, change: Change?, baseline: Workspace.Baseline?, showChanges: Bool, formattedSize: CGFloat? = nil, attributes: [NSAttributedString.Key: Any]) -> Document {
+    static func load(path: String, name: String, change: Change?, baseline: Workspace.Baseline?, showChanges: Bool, formattedSize: CGFloat? = nil, sideBySide: Bool = false, attributes: [NSAttributedString.Key: Any]) -> Document {
         var doc = Document()
         var old: SourceText?
         if case .content(let d)? = baseline { old = SourceText(data: d) }
@@ -58,6 +61,15 @@ struct Document {
             doc.rows = LineDiff.rows(old: old, new: new)
             for r in doc.rows { if r.kind == .added { doc.added += 1 } else if r.kind == .removed { doc.removed += 1 } }
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
+        if sideBySide, doc.added + doc.removed > 0, let old {
+            let sides = LineDiff.sideBySide(doc.rows)
+            var left = Document()
+            left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
+            left.compose(new: old, old: nil, language: language, attributes: attributes)
+            doc.oldRows = sides.old
+            doc.oldText = left.text
+            doc.rows = sides.new
+        }
         doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, attributes: attributes)
         return doc
     }
@@ -104,6 +116,7 @@ struct Document {
 
         for (i, row) in rows.enumerated() {
             if i > 0 { units.append(10) }
+            if row.kind == .filler { continue }
             if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor) }
             else { append(new, Int(row.line), newTokens, &newCursor) }
         }

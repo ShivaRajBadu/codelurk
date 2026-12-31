@@ -1,10 +1,13 @@
 import Foundation
 
 public struct Row: Equatable {
-    public enum Kind: UInt8 { case same, added, removed }
+    /// `filler` is an empty row that keeps two sides level.
+    public enum Kind: UInt8 { case same, added, removed, filler }
     public let kind: Kind
     /// 0-based line in the new text, or in the old text for removed rows.
     public let line: Int32
+    /// Whether this row is a line of the current file.
+    public var isCurrent: Bool { kind == .same || kind == .added }
     public init(kind: Kind, line: Int32) { self.kind = kind; self.line = line }
 }
 
@@ -36,6 +39,30 @@ public enum LineDiff {
         rows += middle(Array(a[head..<(a.count - tail)]), Array(b[head..<(b.count - tail)]), offset: head)
         for i in (b.count - tail)..<b.count { rows.append(Row(kind: .same, line: Int32(i))) }
         return rows
+    }
+
+    /// Splits inline rows into two columns of equal length. Rows on the left are numbered in the old text.
+    public static func sideBySide(_ rows: [Row]) -> (old: [Row], new: [Row]) {
+        var left: [Row] = [], right: [Row] = [], i = 0, oldLine: Int32 = 0
+        left.reserveCapacity(rows.count)
+        right.reserveCapacity(rows.count)
+        while i < rows.count {
+            if rows[i].kind == .same {
+                left.append(Row(kind: .same, line: oldLine))
+                right.append(rows[i])
+                oldLine += 1
+                i += 1
+                continue
+            }
+            var removed: [Row] = [], added: [Row] = []
+            while i < rows.count, rows[i].kind != .same { if rows[i].kind == .removed { removed.append(rows[i]) } else { added.append(rows[i]) }; i += 1 }
+            oldLine += Int32(removed.count)
+            for k in 0..<max(removed.count, added.count) {
+                left.append(k < removed.count ? removed[k] : Row(kind: .filler, line: 0))
+                right.append(k < added.count ? added[k] : Row(kind: .filler, line: 0))
+            }
+        }
+        return (left, right)
     }
 
     private static func middle(_ a: [Int32], _ b: [Int32], offset: Int) -> [Row] {

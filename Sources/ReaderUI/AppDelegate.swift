@@ -24,6 +24,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
             else if let last = UserDefaults.standard.string(forKey: "lastFolder") { open(URL(fileURLWithPath: last)) }
         }
         NSApp.activate(ignoringOtherApps: true)
+        // macOS may decline to activate the app; its window should still appear.
+        reader.window?.orderFrontRegardless()
+    }
+
+    /// Clicking the Dock icon always brings the window back.
+    public func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        reader.window?.deminiaturize(nil)
+        reader.showWindow(nil)
+        return false
     }
 
     public func application(_ app: NSApplication, open urls: [URL]) {
@@ -129,7 +138,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         add("Changes", [
             item("Next Change", #selector(ReaderWindow.nextChange), down, [.command, .option]), item("Previous Change", #selector(ReaderWindow.previousChange), up, [.command, .option]), .separator(),
             item("Mark as Read", #selector(ReaderWindow.markRead), "k"), item("Mark All as Read", #selector(ReaderWindow.markAllRead), "k", [.command, .shift]), .separator(),
-            item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]), item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"), item("Follow Live Edits", #selector(ReaderWindow.toggleFollow), "l"),
+            item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]), item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"), item("Side by Side", #selector(ReaderWindow.toggleSideBySide), "s", [.command, .option]), item("Follow Live Edits", #selector(ReaderWindow.toggleFollow), "l"),
         ])
         return bar
     }
