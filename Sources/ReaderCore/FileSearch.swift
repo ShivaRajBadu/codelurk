@@ -107,6 +107,25 @@ public final class FileSearch {
         return out
     }
 
+    /// The small form of every letter that takes two bytes, which covers accented Latin, Greek and Cyrillic. The length never changes.
+    private static let small: [UInt16] = (0..<0x800).map { v in
+        guard v >= 0x80, let c = UnicodeScalar(v) else { return UInt16(v) }
+        let l = c.properties.lowercaseMapping.unicodeScalars
+        return l.count == 1 && (0x80..<0x800).contains(l.first!.value) ? UInt16(l.first!.value) : UInt16(v)
+    }
+    private static func lowerAccented(_ t: UnsafeMutablePointer<UInt8>, _ count: Int) {
+        small.withUnsafeBufferPointer { small in
+            var i = 0
+            while i + 1 < count {
+                guard t[i] & 0xE0 == 0xC0, t[i + 1] & 0xC0 == 0x80 else { i += 1; continue }
+                let v = small[Int(t[i] & 0x1F) << 6 | Int(t[i + 1] & 0x3F)]
+                t[i] = 0xC0 | UInt8(v >> 6)
+                t[i + 1] = 0x80 | UInt8(v & 0x3F)
+                i += 2
+            }
+        }
+    }
+
     private static func isWord(_ c: UInt8) -> Bool { (c | 32) &- 97 < 26 || c &- 48 < 10 || c == 95 || c == 36 || c > 127 }
 
     private static func matches(_ path: String, _ text: UnsafeMutablePointer<UInt8>, _ count: Int, _ needle: [UInt8], _ matchCase: Bool, _ wholeWord: Bool) -> [SearchMatch] {
@@ -115,10 +134,12 @@ public final class FileSearch {
         if !matchCase {
             let f = UnsafeMutablePointer<UInt8>.allocate(capacity: count)
             for i in 0..<count { let c = text[i]; f[i] = c &- 65 < 26 ? c | 32 : c }
+            if needle.contains(where: { $0 > 127 }) { lowerAccented(f, count) }
             folded = f
             haystack = UnsafePointer(f)
         }
-        let target = matchCase ? needle : needle.map { $0 &- 65 < 26 ? $0 | 32 : $0 }
+        var target = matchCase ? needle : needle.map { $0 &- 65 < 26 ? $0 | 32 : $0 }
+        if !matchCase { target.withUnsafeMutableBufferPointer { lowerAccented($0.baseAddress!, $0.count) } }
 
         var out: [SearchMatch] = []
         var from = 0, line: Int32 = 0, lineStart = 0, counted = 0

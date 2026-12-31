@@ -21,11 +21,12 @@ func checkGitCompare() {
     git("add", "."); git("commit", "-q", "-m", "two")
     wait("a commit clears the list by itself") { reader.changes.isEmpty && !text.rows.contains { $0.kind != .same } }
     check(reader.sidebar.empty.stringValue.contains("since the last commit"), "empty list explained")
-    reader.toggleCompare(); check(!reader.sinceCommit && reader.changes.keys.sorted() == ["src/util.ts"], "switching back keeps unread changes")
+    reader.toggleCompare(); check(reader.comparison == .lastRead && reader.changes.keys.sorted() == ["src/util.ts"], "switching back keeps unread changes")
     let plain = dir + "-plain"
     try! fm.createDirectory(atPath: plain, withIntermediateDirectories: true); fm.createFile(atPath: plain + "/x.txt", contents: Data("x\n".utf8))
     reader.openFolder(plain)
-    check(!reader.sinceCommit && !reader.validateMenuItem(NSMenuItem(title: "", action: #selector(ReaderWindow.goBack), keyEquivalent: "")), "new folder starts fresh")
+    check(reader.comparison == .lastRead && reader.sidebar.compare.titleOfSelectedItem == "Since you last read" && !reader.validateMenuItem(NSMenuItem(title: "", action: #selector(ReaderWindow.goBack), keyEquivalent: "")), "new folder starts fresh")
+    check(window.subtitle == "", "without a repository there is no branch to show")
     reader.toggleCompare(); wait("folder without git explained") { !reader.isCheckingGit && reader.sidebar.empty.stringValue.contains("isn’t in a git repository") }
     closeProject()
     try? fm.removeItem(atPath: plain)

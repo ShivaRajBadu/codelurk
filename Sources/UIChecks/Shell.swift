@@ -66,13 +66,15 @@ func checkShell() {
     try! fm.createSymbolicLink(atPath: dir + "/lurk-link", withDestinationPath: fakeApp + "/Contents/Resources/lurk")
     func lurk(_ a: [String]) -> (String, Int32) {
         let p = Process(), o = Pipe(); p.executableURL = URL(fileURLWithPath: dir + "/lurk-link"); p.arguments = a; p.currentDirectoryURL = URL(fileURLWithPath: dir + "/src")
-        p.environment = ["LURK_DRY_RUN": "1", "PATH": "/usr/bin:/bin"]; p.standardOutput = o; p.standardError = FileHandle.nullDevice; try! p.run()
+        p.environment = ["LURK_DRY_RUN": "1", "PATH": "/usr/bin:/bin", "CDPATH": dir + "/decoy"]; p.standardOutput = o; p.standardError = FileHandle.nullDevice; try! p.run()
         let d = o.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
         return (String(decoding: d, as: UTF8.self).trimmingCharacters(in: .newlines).replacingOccurrences(of: "/private", with: ""), p.terminationStatus)
     }
     let bare = dir.replacingOccurrences(of: "/private", with: ""), appPath = bare + "/My Apps/CodeLurk.app|" + bare
     check(lurk([]) == (appPath + "/src", 0) && lurk(["a.ts"]) == (appPath + "/src/a.ts", 0) && lurk([".."]) == (appPath, 0), "lurk opens folders and files \(lurk([]))")
     check(lurk(["missing"]).1 == 1, "lurk explains a missing path")
+    for f in ["src/inner", "decoy/inner", "src/-odd"] { try! fm.createDirectory(atPath: dir + "/" + f, withIntermediateDirectories: true) }
+    check(lurk(["inner"]) == (appPath + "/src/inner", 0) && lurk(["-odd"]) == (appPath + "/src/-odd", 0), "lurk isn’t misled by CDPATH or a name with a dash \(lurk(["inner"])) \(lurk(["-odd"]))")
 
     // Every shortcut must be unique
     var keys: [String: String] = [:], clash: [String] = []

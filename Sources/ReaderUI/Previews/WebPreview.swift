@@ -6,12 +6,12 @@ import WebKit
 
 extension PreviewType {
     static let web = PreviewType(["html", "htm", "xhtml"], opensFirst: false, opensInBrowser: true, sharesView: true) { input in
-        input.text.map { _ in input.rel }
-    } view: { WebPreview(host: $0) } show: { view, rel, _ in view.show(rel, svg: false) }
+        input.text.map { _ in input }
+    } view: { WebPreview(host: $0) } show: { view, input, _ in view.show(input.rel, input.data, svg: false) }
 
     static let svg = PreviewType(["svg"], opensInBrowser: true, sharesView: true) { input in
-        input.text.map { _ in input.rel }
-    } view: { WebPreview(host: $0) } show: { view, rel, _ in view.show(rel, svg: true) }
+        input.text.map { _ in input }
+    } view: { WebPreview(host: $0) } show: { view, input, _ in view.show(input.rel, input.data, svg: true) }
 }
 
 /// Shows a page from the opened folder. Scripts run (on macOS 14 and later), but can't reach the network,
@@ -26,6 +26,8 @@ final class WebPreview: NSView, PreviewView, WKNavigationDelegate, WKURLSchemeHa
     static var nowhere: NWEndpoint.Port = 1
     private let host: PreviewHost
     private(set) var path = ""
+    /// The page itself, which can be an earlier version than the one on disk.
+    private var page = Data()
     private var isSVG = false
     private var web: Web?
     var webView: WKWebView? { web }
@@ -89,7 +91,7 @@ final class WebPreview: NSView, PreviewView, WKNavigationDelegate, WKURLSchemeHa
     override func draw(_ dirty: NSRect) { NSColor.white.setFill(); bounds.fill() }
 
     /// The page may use a style sheet, script or picture that was just edited.
-    func filesChanged() { show(path, svg: isSVG) }
+    func filesChanged() { show(path, page, svg: isSVG) }
 
     /// Ends the page's process right away rather than when it is next collected.
     func close() {
@@ -100,9 +102,10 @@ final class WebPreview: NSView, PreviewView, WKNavigationDelegate, WKURLSchemeHa
         web = nil
     }
 
-    func show(_ path: String, svg: Bool) {
+    func show(_ path: String, _ page: Data, svg: Bool) {
         let again = path == self.path
         self.path = path
+        self.page = page
         isSVG = svg
         if again, !svg, let web, web.url != nil { web.reload() } else { load() }
     }
@@ -145,18 +148,18 @@ final class WebPreview: NSView, PreviewView, WKNavigationDelegate, WKURLSchemeHa
 
     func webView(_ w: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { task.didFailWithError(URLError(.badURL)); return }
-        let id = ObjectIdentifier(task), rel = String(url.path.dropFirst()), root = host.root
+        let id = ObjectIdentifier(task), rel = String(url.path.dropFirst()), root = host.root, own = rel == path ? page : nil
         active.insert(id)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let data = PreviewFiles.read(rel, root: root)
+            let data = own ?? PreviewFiles.read(rel, root: root)
             DispatchQueue.main.async {
                 guard let self, self.active.remove(id) != nil else { return } // Stopped meanwhile.
                 guard let data else { task.didFailWithError(URLError(.fileDoesNotExist)); return }
                 let type = UTType(filenameExtension: (rel as NSString).pathExtension)?.preferredMIMEType ?? "text/plain"
                 let mime = ["js", "mjs"].contains((rel as NSString).pathExtension.lowercased()) ? "text/javascript" : type
-                let own = Self.scheme + ":"
+                let from = Self.scheme + ":"
                 let headers = ["Content-Type": mime + (mime.hasPrefix("text/") ? "; charset=utf-8" : ""), "Content-Length": "\(data.count)", "Cache-Control": "no-store",
-                               "Content-Security-Policy": "default-src \(own) data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'"]
+                               "Content-Security-Policy": "default-src \(from) data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'"]
                 task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
                 task.didReceive(data)
                 task.didFinish()
