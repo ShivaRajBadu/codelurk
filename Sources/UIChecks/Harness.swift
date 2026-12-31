@@ -33,8 +33,21 @@ final class TestSettings: UserDefaults {
     override func removeObject(forKey key: String) { values[key] = nil }
 }
 
+/// Keeps test windows on the Mac's first desktop, so they never show up where the person is working. Does the same as
+/// “Assign To: This Desktop” in the Dock, for which there is no official call.
+private func stayOnFirstDesktop() {
+    let library = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+    func call<T>(_ name: String, as type: T.Type) -> T? { dlsym(library, name).map { unsafeBitCast($0, to: type) } }
+    guard let connection = call("SLSMainConnectionID", as: (@convention(c) () -> UInt32).self)?(),
+          let displays = call("SLSCopyManagedDisplaySpaces", as: (@convention(c) (UInt32) -> Unmanaged<CFArray>?).self)?(connection)?.takeRetainedValue() as? [[String: Any]],
+          let first = (displays.first?["Spaces"] as? [[String: Any]])?.first(where: { $0["type"] as? Int == 0 })?["id64"] as? UInt64,
+          call("SLSProcessAssignToSpace", as: (@convention(c) (UInt32, pid_t, UInt64) -> Int32).self)?(connection, getpid(), first) == 0
+    else { print("FAIL  The test windows can’t be kept on the first desktop, so nothing was run."); exit(1) }
+}
+
 let app: NSApplication = {
     let a = NSApplication.shared
+    stayOnFirstDesktop()
     // In the background: no Dock icon, and never in front of what the person is doing.
     a.setActivationPolicy(.accessory)
     a.mainMenu = MainMenu.make()
@@ -62,6 +75,13 @@ func shot(_ name: String, dark: Bool = false) {
     let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
     v.cacheDisplay(in: v.bounds, to: rep)
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/" + name + ".png"))
+}
+/// Draws what the window shows right now, and returns the milliseconds it took.
+@discardableResult
+func draw(_ v: NSView = window.contentView!) -> (image: NSBitmapImageRep, ms: Double) {
+    let rep = v.bitmapImageRepForCachingDisplay(in: v.visibleRect)!, start = Date()
+    v.cacheDisplay(in: v.visibleRect, to: rep)
+    return (rep, Date().timeIntervalSince(start) * 1000)
 }
 func openAndWait(_ p: String) { reader.open(p); wait(nil) { !reader.isLoading } }
 func run(_ tool: String, _ arguments: [String]) {

@@ -3,6 +3,8 @@ import Foundation
 public struct Language {
     enum Mode { case code, markdown, markup }
     var mode = Mode.code
+    /// Written for people rather than computers.
+    public var isProse: Bool { mode == .markdown }
     var keywords: Set<String> = []
     var lineComments: [[UInt16]] = []
     var blockComments: [(open: [UInt16], close: [UInt16])] = []

@@ -5,8 +5,6 @@ import ReaderCore
 struct DocumentRequest {
     /// The opened folder, and the file's path inside it.
     let root: String, rel: String
-    /// How ordinary code looks.
-    let attributes: [NSAttributedString.Key: Any]
     var change: Change?
     /// The version to compare with.
     var earlier: Workspace.Baseline?
@@ -21,31 +19,33 @@ struct Document {
     enum Marking { case content(Data), deleted, fromDisk }
 
     var rows: [Row] = []
-    /// Where each row starts in `text`.
-    var starts: [Int32] = []
-    var text = NSAttributedString()
+    var text = CodeText()
     var message: String?
     var image: NSImage?
     var preview: LoadedPreview?
     /// The earlier version, when shown side by side.
     var oldRows: [Row] = []
-    var oldStarts: [Int32] = []
-    var oldText = NSAttributedString()
+    var oldText = CodeText()
+    /// Text for people, such as Markdown, rather than code.
+    var isProse = false
     var added = 0
     var removed = 0
     var marking = Marking.fromDisk
 
     static let maxOpenSize = 20_000_000
     static let maxHighlightUnits = 1_500_000
-    /// AppKit lays out very long lines (minified files) extremely slowly.
-    static let maxLineUnits = 5_000
+    /// Very long lines, as in minified files, take long to draw.
+    static let maxLineUnits = 20_000
+    /// More rows than this can't be placed exactly on screen.
+    static let maxRows = 500_000
 
     static func load(_ request: DocumentRequest) -> Document {
-        let path = request.root + "/" + request.rel, name = request.rel.lastComponent, change = request.change, attributes = request.attributes
+        let path = request.root + "/" + request.rel, name = request.rel.lastComponent, change = request.change
         var doc = Document()
         var old: SourceText?
         if case .content(let d)? = request.earlier { old = SourceText(data: d) }
         let language = Language.forFile(name)
+        doc.isProse = language?.isProse == true || ["txt", "text", "rst", "adoc", "org", "tex"].contains((name as NSString).pathExtension.lowercased())
 
         var st = stat()
         guard stat(path, &st) == 0 else {
@@ -54,7 +54,7 @@ struct Document {
                 guard let old else { doc.message = "This file was deleted."; return doc }
                 if !old.units.isEmpty { doc.rows = (0..<old.lineCount).map { Row(kind: .removed, line: Int32($0)) } }
                 doc.removed = doc.rows.count
-                doc.compose(new: SourceText(""), old: old, language: language, attributes: attributes)
+                doc.compose(new: SourceText(""), old: old, language: language)
             } else { doc.message = "This file can’t be found. It may have been moved or deleted." }
             return doc
         }
@@ -83,38 +83,53 @@ struct Document {
             if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
             return doc
         }
+        var words = WordDiff.Marks()
         if request.showChanges, let old {
             doc.rows = LineDiff.rows(old: old, new: new)
-            for r in doc.rows { if r.kind == .added { doc.added += 1 } else if r.kind == .removed { doc.removed += 1 } }
+            let blocks = LineDiff.blocks(doc.rows)
+            for b in blocks { doc.added += b.new.count; doc.removed += b.old.count }
+            words = WordDiff.marks(blocks, old: old, new: new)
         } else if !new.units.isEmpty { doc.rows = (0..<new.lineCount).map { Row(kind: .same, line: Int32($0)) } }
+        let rest = max(0, doc.rows.count - maxRows)
+        doc.rows.removeLast(rest)
         if request.sideBySide, doc.added + doc.removed > 0, let old {
-            let sides = LineDiff.sideBySide(doc.rows)
+            let sides = LineDiff.sideBySide(doc.rows, pairs: words.pairs)
             var left = Document()
             left.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
-            left.compose(new: old, old: nil, language: language, attributes: attributes)
-            doc.oldRows = sides.old
-            doc.oldStarts = left.starts
+            left.compose(new: old, old: nil, language: language, words: words.old, rest: rest)
+            doc.oldRows = sides.old + left.rows[sides.old.count...]
             doc.oldText = left.text
             doc.rows = sides.new
         }
-        doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, attributes: attributes)
+        doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
         return doc
     }
 
-    private mutating func compose(new: SourceText, old: SourceText?, language: Language?, attributes: [NSAttributedString.Key: Any]) {
+    /// Joins the text of all rows, and moves the colours and the marked words along. `rest` is the number of rows left out at the end.
+    private mutating func compose(new: SourceText, old: SourceText?, language: Language?, words: [Range<Int>] = [], oldWords: [Range<Int>] = [], rest: Int = 0) {
         func tokens(_ t: SourceText?) -> [Token] {
             guard let t, let language, t.units.count <= Self.maxHighlightUnits else { return [] }
             return Highlighter.tokens(t, language)
         }
         let newTokens = tokens(new), oldTokens = tokens(old)
+        let starts = new.lineStarts
+        // Usually the text is the file as it is.
+        if old == nil, rest == 0, rows.count == starts.count, !rows.contains(where: { $0.kind == .filler }),
+           starts.indices.allSatisfy({ ($0 + 1 < starts.count ? starts[$0 + 1] : new.units.count) - starts[$0] <= Self.maxLineUnits }) {
+            var units = new.units
+            if units.last == 10 { units.removeLast() }
+            text = CodeText(units: units, tokens: newTokens, starts: starts.map(Int32.init), words: words.map { NSRange($0) })
+            return
+        }
         var units: [UInt16] = []
         units.reserveCapacity(new.units.count + 64)
         var spans: [Token] = []
         spans.reserveCapacity(newTokens.count)
+        var marked: [NSRange] = []
         // Rows visit each version's lines in order, so one cursor per version is enough.
-        var newCursor = 0, oldCursor = 0
+        var newCursor = 0, oldCursor = 0, newWord = 0, oldWord = 0
 
-        func append(_ t: SourceText, _ line: Int, _ tokens: [Token], _ cursor: inout Int) {
+        func append(_ t: SourceText, _ line: Int, _ tokens: [Token], _ cursor: inout Int, _ words: [Range<Int>], _ word: inout Int) {
             let r = t.lineRange(line)
             var end = min(r.upperBound, r.lowerBound + Self.maxLineUnits)
             if end < r.upperBound, t.units[end - 1] & 0xFC00 == 0xD800 { end -= 1 } // Don't split an emoji.
@@ -127,22 +142,29 @@ struct Document {
                 if length > 0 { spans.append(Token(start: Int32(Int(k.start) + shift), length: Int32(length), kind: k.kind)) }
                 cursor += 1
             }
+            while word < words.count, words[word].lowerBound < r.upperBound {
+                let place = words[word]
+                if place.lowerBound >= r.lowerBound { marked.append(NSRange(location: place.lowerBound + shift, length: place.count)) }
+                word += 1
+            }
             if end < r.upperBound { units.append(contentsOf: Array("  … \(r.upperBound - end) more characters".utf16)) }
         }
 
-        starts = []
-        starts.reserveCapacity(rows.count)
+        var places: [Int32] = []
+        places.reserveCapacity(rows.count + 1)
         for (i, row) in rows.enumerated() {
             if i > 0 { units.append(10) }
-            starts.append(Int32(units.count))
+            places.append(Int32(units.count))
             if row.kind == .filler { continue }
-            if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor) }
-            else { append(new, Int(row.line), newTokens, &newCursor) }
+            if row.kind == .removed, let old { append(old, Int(row.line), oldTokens, &oldCursor, oldWords, &oldWord) }
+            else { append(new, Int(row.line), newTokens, &newCursor, words, &newWord) }
         }
-        let result = NSMutableAttributedString(string: NSString(characters: units, length: units.count) as String, attributes: attributes)
-        result.beginEditing()
-        for s in spans { result.addAttribute(.foregroundColor, value: Theme.color(s.kind), range: NSRange(location: Int(s.start), length: Int(s.length))) }
-        result.endEditing()
-        text = result
+        if rest > 0 {
+            rows.append(Row(kind: .filler, line: 0))
+            units.append(10)
+            places.append(Int32(units.count))
+            units += Array("… \(rest.formatted()) more \(rest == 1 ? "line isn’t" : "lines aren’t") shown".utf16)
+        }
+        text = CodeText(units: units, tokens: spans, starts: places, words: marked)
     }
 }

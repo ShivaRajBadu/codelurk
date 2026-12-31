@@ -23,6 +23,8 @@ enum Settings {
     static let fontSize = Setting(key: "fontSize", initial: 13.0)
     /// The text size, whatever is stored.
     static var textSize: CGFloat { min(32, max(9, fontSize.value)) }
+    static let wrapCode = Setting(key: "wrapCode", initial: false)
+    static let wrapText = Setting(key: "wrapText", initial: true)
     static let sideBySide = Setting(key: "sideBySide", initial: false)
     /// Folders open when the app was last used, so they can be opened again.
     static let openFolders = Setting(key: "openFolders", initial: [String]())

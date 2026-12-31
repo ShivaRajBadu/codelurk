@@ -11,18 +11,18 @@ func checkMarkdown() {
     openAndWait("docs/guide.md"); check(!code.isPreviewing && !reader.formatButton.isHidden, "changed Markdown opens as source, to show the changes")
     reader.markAllRead(); wait(nil) { reader.changes.isEmpty && !reader.isLoading }
     reader.open("docs/guide.md"); wait("read Markdown opens formatted") { !reader.isLoading && code.isPreviewing }
-    let page = code.activeText!.string
+    let page = code.preview!.textView!.string
     check(page.hasPrefix("Guide\n") && page.contains("bold") && !page.contains("**") && !page.contains("title: x") && !page.contains("```"), "Markdown marks are gone")
     check(page.contains("•\tone\n") && page.contains("•\tinner\n") && page.contains("1.\tfirst\n2.\tsecond\n"), "lists")
     check(page.contains("const a = 1 // note\n") && page.contains("Name\nSize\na\n1\n"), "code and tables")
     check(page.contains("[Image: logo]"), "pictures are named, not downloaded")
-    let storage = code.activeText!.textStorage!
+    let storage = code.preview!.textView!.textStorage!
     check(storage.attribute(.foregroundColor, at: (page as NSString).range(of: "const a").location, effectiveRange: nil) as? NSColor == Theme.color(.keyword), "code blocks are coloured")
     window.layoutIfNeeded()
-    check(abs(code.activeText!.frame.width - code.activeText!.enclosingScrollView!.contentSize.width) < 1, "formatted page fits the window")
+    check(abs(code.preview!.textView!.frame.width - code.preview!.textView!.enclosingScrollView!.contentSize.width) < 1, "formatted page fits the window")
     shot("13-markdown"); shot("13-markdown-dark", dark: true)
     var opened: [URL] = []; reader.openExternally = { opened.append($0) }
-    func followLink(_ word: String) { let i = (page as NSString).range(of: word).location; _ = (code.preview as! FormattedView).textView(code.activeText!, clickedOnLink: storage.attribute(.link, at: i, effectiveRange: nil)!, at: i) }
+    func followLink(_ word: String) { let i = (page as NSString).range(of: word).location; _ = (code.preview as! FormattedView).textView(code.preview!.textView!, clickedOnLink: storage.attribute(.link, at: i, effectiveRange: nil)!, at: i) }
     followLink("web"); followLink("bad"); followLink("out")
     check(opened.map(\.absoluteString) == ["https://example.com"] && reader.current == "docs/guide.md", "only web links leave the app")
     followLink("file"); wait("link opens a file here") { reader.current == "src/a.ts" && !reader.isLoading && !code.isPreviewing }

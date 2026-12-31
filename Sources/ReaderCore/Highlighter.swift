@@ -1,6 +1,6 @@
 import Foundation
 
-public enum TokenKind: UInt8 { case keyword, type, function, string, number, comment, tag, heading }
+public enum TokenKind: UInt8, CaseIterable { case keyword, type, function, string, number, comment, tag, heading }
 
 /// Tokens never cross a newline, so each displayed line can be coloured by itself.
 public struct Token: Equatable {
