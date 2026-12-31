@@ -16,6 +16,8 @@ public struct SourceText {
             return
         }
         if data.prefix(8000).contains(0) { return nil }
+        // Video in a file ending in .ts: packets of 188 bytes that each start with a G.
+        if data.count > 564, (0..<4).allSatisfy({ data[data.startIndex + $0 * 188] == 0x47 }), String(data: data, encoding: .utf8) == nil { return nil }
         var s = String(data: data, encoding: .utf8) ?? Self.repaired(data) ?? String(data: data, encoding: .isoLatin1) ?? ""
         if s.unicodeScalars.first == "\u{FEFF}" { s.unicodeScalars.removeFirst() }
         self.init(s)
@@ -39,8 +41,6 @@ public struct SourceText {
             if c == 13 {
                 if i + 1 < raw.count, raw[i + 1] == 10 { i += 1 }
                 c = 10
-            } else if c == 0x2028 || c == 0x2029 || c == 0x85 || c == 0x0C || c == 0x0B {
-                c = 32 // AppKit would break the line here and desync line numbers.
             }
             out.append(c)
             if c == 10 { starts.append(out.count) }

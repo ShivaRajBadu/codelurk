@@ -37,13 +37,11 @@ enum Markdown {
     static func pack(_ first: Int, _ last: Int) -> Int { first << 32 | last }
     static func lines(_ packed: Any?) -> ClosedRange<Int>? { (packed as? Int).map { $0 >> 32...max($0 >> 32, $0 & 0xFFFF_FFFF) } }
 
-    private static let extensions = ["typescript": "ts", "javascript": "js", "python": "py", "rust": "rs", "shell": "sh", "bash": "sh", "console": "sh", "ruby": "rb", "golang": "go", "kotlin": "kt", "csharp": "cs", "c++": "cpp", "objc": "m"]
-
     /// Colours some code, which must be all there is in `s`.
     static func highlight(_ s: NSMutableAttributedString, hint: String?) {
         guard let hint = hint?.lowercased().split(separator: " ").first.map(String.init) else { return }
         if hint == "diff" || hint == "patch" { colourChanges(s); return }
-        guard let language = Language.forFile("x." + (extensions[hint] ?? hint)), hint != "md", hint != "markdown" else { return }
+        guard let language = Language.named(hint), !language.isProse else { return }
         for t in Highlighter.tokens(SourceText(s.string), language) {
             let r = NSRange(location: Int(t.start), length: Int(t.length))
             if NSMaxRange(r) <= s.length { s.addAttribute(.foregroundColor, value: Theme.color(t.kind), range: r) }

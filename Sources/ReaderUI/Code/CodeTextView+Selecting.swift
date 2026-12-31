@@ -34,8 +34,6 @@ extension CodeTextView: NSMenuItemValidation {
 
     // MARK: Mouse
 
-    override func resetCursorRects() { addCursorRect(visibleRect, cursor: .iBeam) }
-
     override func mouseDown(with event: NSEvent) {
         let i = index(at: convert(event.locationInWindow, from: nil)), flags = event.modifierFlags
         if flags.contains(.command), let name = name(at: i) { onNameClick?(name, flags.contains(.shift)); return }
@@ -180,11 +178,11 @@ extension CodeTextView: NSMenuItemValidation {
         scrollRangeToVisible(NSRange(location: to, length: 0))
     }
 
-    /// The next place, skipping the inside of characters made of several parts, such as emoji.
+    /// The next place, skipping the inside of characters made of several parts, such as emoji. Hidden ones count as their signs.
     func character(from index: Int, _ isForward: Bool) -> Int {
         let i = isForward ? index : index - 1
         guard text.units.indices.contains(i) else { return index }
-        let around = characters(ofRow: row(at: i)), s = substring(around) as NSString
+        let around = characters(ofRow: row(at: i)), s = String(decoding: text.shown[around.location..<NSMaxRange(around)], as: UTF16.self) as NSString
         guard i < NSMaxRange(around) else { return isForward ? index + 1 : index - 1 } // A line ending
         let c = s.rangeOfComposedCharacterSequence(at: i - around.location)
         return around.location + (isForward ? NSMaxRange(c) : c.location)

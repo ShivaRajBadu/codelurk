@@ -25,7 +25,7 @@ extension ReaderWindow {
             return {
                 guard let self else { return }
                 self.place = place
-                self.window?.subtitle = place?.branch ?? place?.commit ?? ""
+                self.window?.subtitle = (place?.branch ?? place?.commit ?? "").visible
                 self.updateCompare()
             }
         }

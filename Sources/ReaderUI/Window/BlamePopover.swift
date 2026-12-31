@@ -18,7 +18,7 @@ final class BlamePopover: NSViewController {
 
     override func loadView() {
         func label(_ text: String, _ font: NSFont, _ color: NSColor, lines: Int) -> NSTextField {
-            let l = NSTextField(wrappingLabelWithString: text)
+            let l = NSTextField(wrappingLabelWithString: text.visible)
             l.font = font
             l.textColor = color
             l.maximumNumberOfLines = lines

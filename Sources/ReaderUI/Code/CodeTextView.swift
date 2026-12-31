@@ -3,7 +3,10 @@ import ReaderCore
 
 /// Text ready to be shown: rows joined by line ends, and where the colours go.
 struct CodeText {
-    var units: [UInt16] = []
+    private(set) var units: [UInt16] = []
+    /// Characters that can't be seen, and the text with a sign in place of each. What is drawn and measured is `shown`. What is
+    /// copied, found and named is `units`. Both are equally long, so places are the same.
+    private(set) var hidden: [NSRange] = [], shown: [UInt16] = []
     /// In order, never overlapping, and never longer than a row.
     var tokens: [Token] = []
     /// Where each row starts.
@@ -16,11 +19,15 @@ struct CodeText {
     init() {}
     init(units: [UInt16], tokens: [Token], starts: [Int32], words: [NSRange] = []) {
         self.units = units
+        hidden = HiddenCharacters.ranges(units)
+        shown = hidden.isEmpty ? units : HiddenCharacters.replaced(units, hidden)
+        let shown = shown
         self.tokens = tokens
         self.starts = starts
         self.words = words
-        widths = starts.indices.map { Int32(LineWrap.width(of: units[Int(starts[$0])..<($0 + 1 < starts.count ? Int(starts[$0 + 1]) - 1 : units.count)])) }
+        widths = starts.indices.map { Int32(LineWrap.width(of: shown[Int(starts[$0])..<($0 + 1 < starts.count ? Int(starts[$0 + 1]) - 1 : units.count)])) }
     }
+    var hiddenCount: Int { HiddenCharacters.count(units, in: hidden) }
 }
 
 /// The code itself. It is made of rows: lines of the file, and lines that were removed from it.
@@ -65,6 +72,7 @@ final class CodeTextView: NSView {
         showsCursorLine = false
         goalX = nil
         layOut()
+        window?.invalidateCursorRects(for: self) // The notes on hidden characters belong to the text before.
         NSAccessibility.post(element: self, notification: .valueChanged)
     }
 
@@ -137,7 +145,7 @@ final class CodeTextView: NSView {
         resize()
     }
     private func breaks(ofRow row: Int) -> (cuts: [Int], indent: Int) {
-        let r = characters(ofRow: row), units = text.units[r.location..<NSMaxRange(r)]
+        let r = characters(ofRow: row), units = text.shown[r.location..<NSMaxRange(r)]
         let indent = LineWrap.indent(of: units, isProse: isProse, limit: limit)
         return (LineWrap.breaks(units, limit: limit, indent: indent), indent)
     }
@@ -206,19 +214,23 @@ final class CodeTextView: NSView {
     private var lines: [Int: CTLine] = [:]
     private typealias Style = [NSAttributedString.Key: Any]
     /// How plain code looks, and the colour of each kind of token, for the present look of the window.
-    private var styles: (plain: Style, tokens: [TokenKind: CGColor])?
+    private var styles: (plain: Style, tokens: [TokenKind: CGColor], hidden: CGColor)?
 
     private func line(_ piece: Piece) -> CTLine {
         if let line = lines[piece.start] { return line }
         if lines.count > 500 { lines.removeAll(keepingCapacity: true) }
         let styles = self.styles ?? makeStyles()
         self.styles = styles
-        let s = NSMutableAttributedString(string: substring(NSRange(location: piece.start, length: piece.end - piece.start)), attributes: styles.plain)
+        let s = NSMutableAttributedString(string: String(decoding: text.shown[piece.start..<piece.end], as: UTF16.self), attributes: styles.plain)
         var i = firstToken(endingAfter: piece.start)
         while i < text.tokens.count, Int(text.tokens[i].start) < piece.end {
             let t = text.tokens[i], from = max(piece.start, Int(t.start)), to = min(piece.end, Int(t.start + t.length))
             if let color = styles.tokens[t.kind] { s.addAttribute(Self.color, value: color, range: NSRange(location: from - piece.start, length: to - from)) }
             i += 1
+        }
+        for h in Self.part(of: text.hidden, inside: piece.start..<piece.end) {
+            let from = max(piece.start, h.location), to = min(piece.end, NSMaxRange(h))
+            s.addAttribute(Self.color, value: styles.hidden, range: NSRange(location: from - piece.start, length: to - from))
         }
         let line = CTLineCreateWithAttributedString(s)
         lines[piece.start] = line
@@ -232,17 +244,18 @@ final class CodeTextView: NSView {
         return low
     }
 
-    private func makeStyles() -> (plain: Style, tokens: [TokenKind: CGColor]) {
+    private func makeStyles() -> (plain: Style, tokens: [TokenKind: CGColor], hidden: CGColor) {
         let p = NSMutableParagraphStyle()
         p.tabStops = []
         p.defaultTabInterval = column * CGFloat(LineWrap.tab / LineWrap.unit)
         p.baseWritingDirection = .leftToRight // Code starts on the left, whatever its comments are written in.
-        var plain: Style = [:], tokens: [TokenKind: CGColor] = [:]
+        var plain: Style = [:], tokens: [TokenKind: CGColor] = [:], hidden = Theme.hidden.cgColor
         effectiveAppearance.performAsCurrentDrawingAppearance {
             plain = [.font: font, .paragraphStyle: p, .ligature: 0, Self.color: Theme.text.cgColor]
             for kind in TokenKind.allCases { tokens[kind] = Theme.color(kind).cgColor }
+            hidden = Theme.hidden.cgColor
         }
-        return (plain, tokens)
+        return (plain, tokens, hidden)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -341,6 +354,8 @@ final class CodeTextView: NSView {
             (rows[row(at: word.location)].kind == .removed ? Theme.removedWord : Theme.addedWord).setFill()
             for r in rects(for: word, within: visible) { r.fill() }
         }
+        Theme.hiddenBack.setFill()
+        for h in Self.part(of: text.hidden, inside: all) { for r in rects(for: h, within: visible) { r.fill(using: .sourceOver) } }
         Theme.match.setFill()
         for match in Self.part(of: matches, inside: all) { for r in rects(for: match, within: visible) { r.fill(using: .sourceOver) } }
         let selection = selectedRange()
@@ -375,6 +390,32 @@ final class CodeTextView: NSView {
             widest = wide
             DispatchQueue.main.async { [weak self] in self?.resize() } // Not while drawing.
         }
+    }
+
+    // MARK: Hidden characters
+
+    /// A note on each hidden stretch on screen. AppKit asks for this again after scrolling.
+    override func resetCursorRects() {
+        addCursorRect(visibleRect, cursor: .iBeam)
+        removeAllToolTips()
+        let visible = rowRange(in: visibleRect)
+        guard !text.hidden.isEmpty, let first = visible.first, let last = visible.last else { return }
+        for h in Self.part(of: text.hidden, inside: characters(ofRow: first).location..<NSMaxRange(characters(ofRow: last))).prefix(500) {
+            for r in rects(for: h, within: visible) { addToolTip(r, owner: self, userData: nil) }
+        }
+    }
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
+        let i = index(at: point)
+        return (hidden(at: i) ?? hidden(at: i - 1)).map { HiddenCharacters.describe(text.units[$0.location..<NSMaxRange($0)]) } ?? ""
+    }
+    private func hidden(at index: Int) -> NSRange? { Self.part(of: text.hidden, inside: index..<index + 1).first }
+
+    /// Selects the next hidden characters after the selection, and starts again at the top after the last.
+    func goToNextHidden() {
+        guard let next = text.hidden.first(where: { $0.location > selectedRange().location || $0.location == selectedRange().location && selectedRange().length == 0 }) ?? text.hidden.first else { return }
+        setSelectedRange(next)
+        scrollRangeToVisible(next, margin: visibleRect.height / 4)
+        flash(next)
     }
 
     /// The ranges that touch a part of the text. They must be in order.

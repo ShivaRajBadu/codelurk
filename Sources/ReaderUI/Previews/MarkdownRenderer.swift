@@ -397,7 +397,7 @@ final class MarkdownRenderer {
             if let width, let n = Double(width.filter { $0.isNumber || $0 == "." }), n > 0 { if width.hasSuffix("%") { cell.part = min(1, n / 100) } else { cell.wanted = n } }
             cellPicture = max(cellPicture, cell.wanted ?? image.size.width)
             image.accessibilityDescription = name.isEmpty ? path.split(separator: "/").last.map(String.init) : name
-            attributes[.toolTip] = name.isEmpty ? nil : name
+            attributes[.toolTip] = name.isEmpty ? nil : name.visible
             out.append(attachment(cell, attributes))
             return
         }

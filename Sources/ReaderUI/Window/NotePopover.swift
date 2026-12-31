@@ -18,7 +18,7 @@ final class NotePopover: NSViewController, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        let title = NSTextField(labelWithString: place)
+        let title = NSTextField(labelWithString: place.visible)
         title.font = .systemFont(ofSize: 11)
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingHead

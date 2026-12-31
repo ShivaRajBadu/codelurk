@@ -40,7 +40,7 @@ func checkTools() {
 
     // Symbols and lines
     openAndWait("src/store.ts"); reader.showSymbols()
-    check(reader.quickOpen.results == ["Store", "save"], "symbols listed")
+    wait("symbols listed") { reader.quickOpen.results == ["Store", "save"] }
     reader.quickOpen.field.stringValue = "sav"; reader.quickOpen.search(); reader.quickOpen.openSelected()
     wait("symbol opens its line") { !reader.isLoading && code.selectedLines()?.first == 82 }
     reader.showGoToLine(); reader.quickOpen.field.stringValue = "3"; reader.quickOpen.openSelected()
