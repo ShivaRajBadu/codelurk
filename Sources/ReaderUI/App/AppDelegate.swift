@@ -150,6 +150,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate 
         if let window = reader?.window, window.isVisible { panel.beginSheetModal(for: window, completionHandler: done) } else { panel.begin(completionHandler: done) }
     }
 
+    @objc func showAcknowledgements() { Acknowledgements.window.makeKeyAndOrderFront(nil) }
+
     @objc func copyTerminalSetup() {
         guard let script = Bundle.main.path(forResource: "lurk", ofType: nil), let reader else { return }
         reader.copy("sudo mkdir -p /usr/local/bin && sudo ln -sf '" + script.replacingOccurrences(of: "'", with: "'\\''") + "' /usr/local/bin/lurk")

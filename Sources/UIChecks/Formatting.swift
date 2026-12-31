@@ -221,4 +221,16 @@ func checkFormatting() {
     }
     check(true, "800 random pieces of broken Markdown do no harm")
     closeProject()
+
+    // Named in the menu, and never shown here: only its contents are looked at.
+    let licences = (Acknowledgements.window.contentView as! NSScrollView).documentView as! NSTextView
+    check(["Knut Sveidqvist", "Mike Bostock", "Braintree", "Alexander Grooff"].allSatisfy(licences.string.contains), "licences of the parts others made")
+    check(app.mainMenu!.item(withTitle: "Help")?.submenu?.item(withTitle: "Acknowledgements")?.action == #selector(AppDelegate.showAcknowledgements), "they are in the Help menu")
+    if let shots {
+        for dark in [false, true] {
+            let v = Acknowledgements.window.contentView!
+            Acknowledgements.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            try! draw(v).image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/f4-licences\(dark ? "-dark" : "").png"))
+        }
+    }
 }

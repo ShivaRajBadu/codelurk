@@ -146,5 +146,7 @@ enum MainMenu {
         item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:))),
     ] }
 
-    private static var help: [NSMenuItem] { [] }
+    private static var help: [NSMenuItem] { [
+        item("Acknowledgements", #selector(AppDelegate.showAcknowledgements)),
+    ] }
 }

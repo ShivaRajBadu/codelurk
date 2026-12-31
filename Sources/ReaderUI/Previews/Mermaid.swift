@@ -73,9 +73,10 @@ enum Mermaid {
     }
 
     private static func picture(_ source: String, _ lightSVG: String, _ darkSVG: String) -> Outcome {
-        guard let light = Drawing(svg: lightSVG), let dark = Drawing(svg: darkSVG) else { return .problem("This diagram can’t be shown.") }
         // An author who picks a theme gets it in both modes, on paper that suits it.
-        let paper: NSAppearance.Name? = lightSVG != darkSVG ? nil : source.range(of: #"theme\W+[\w-]*dark"#, options: .regularExpression) != nil ? .darkAqua : .aqua
+        let theme = source.range(of: #"\btheme["']?\s*:\s*["']?[\w-]+"#, options: .regularExpression).map { source[$0] }
+        let paper: NSAppearance.Name? = theme == nil && lightSVG != darkSVG ? nil : theme?.hasSuffix("dark") == true ? .darkAqua : .aqua
+        guard let light = Drawing(svg: paper == .darkAqua ? darkSVG : lightSVG), let dark = Drawing(svg: paper == .aqua ? lightSVG : darkSVG) else { return .problem("This diagram can’t be shown.") }
         let image = NSImage(size: light.size, flipped: true) { rect in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
             let mode = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua])
