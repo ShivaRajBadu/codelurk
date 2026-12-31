@@ -43,6 +43,9 @@ if let last = try? String(contentsOfFile: a[3], encoding: .utf8), !last.isEmpty,
 // One entry for each kind of Mac that it has a program for.
 let chips = Bundle(url: app)?.executableArchitectures?.map(\.intValue) ?? [], kinds = [NSBundleExecutableArchitectureARM64: "mac-arm64", NSBundleExecutableArchitectureX86_64: "mac-x64"].filter { chips.contains($0.key) }.values
 if kinds.isEmpty { stop("There is no program for any Mac in it.") }
+// Copies ask it whether it can start before they make room for it.
+let program = app.appendingPathComponent("Contents/MacOS/" + (info["CFBundleExecutable"] as? String ?? "?")).path
+for kind in kinds where !run("/usr/bin/arch", [kind == "mac-x64" ? "-x86_64" : "-arm64", program, Release.canYouStart]) { stop("It doesn’t start as \(kind). On a Mac with an Apple chip, trying the Intel one needs Rosetta.") }
 let address = a.count == 5 ? a[4] : "\(site)/download/v\(version)"
 let download: [String: Any] = ["url": address + "/" + (a[1] as NSString).lastPathComponent, "size": zip.count, "sha256": Release.sum(zip), "contents": contents, "needs": needs]
 let entry: [String: Any] = ["app": id, "version": version, "page": "\(site)/tag/v\(version)", "files": Dictionary(uniqueKeysWithValues: kinds.map { ($0, download) })]

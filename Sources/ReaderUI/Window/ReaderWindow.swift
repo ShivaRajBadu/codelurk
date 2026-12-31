@@ -82,7 +82,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     private(set) var crumbs: [String] = []
     let status = NSTextField(labelWithString: "")
     var notice: String?
-    private var noticeID = 0
+    private var noticeID = 0, laterNotices: [String] = []
+    /// How long a message can be read.
+    static var noticeTime = 4.0
     /// Says how many characters of the open file can’t be seen, and goes from one to the next.
     let hiddenButton = NSButton(title: "", target: nil, action: nil)
     let formatButton = FlatButton("Show Preview")
@@ -137,7 +139,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         let header = NSStackView(views: [path, status, hiddenButton, spacer, formatButton, markButton])
         header.spacing = 12
         header.edgeInsets = NSEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
-        for v in [tabBar, header, code, welcome] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; main.view.addSubview(v) }
+        // Messages are in the header, so it is in front of the page that shows while no file is open.
+        for v in [tabBar, code, welcome, header] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; main.view.addSubview(v) }
         codeLeading = code.leadingAnchor.constraint(equalTo: main.view.leadingAnchor)
         tabHeight = tabBar.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
@@ -269,13 +272,18 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         guard let main = welcome.superview else { return }
         card.translatesAutoresizingMaskIntoConstraints = false
         main.addSubview(card)
-        NSLayoutConstraint.activate([card.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -26), card.bottomAnchor.constraint(equalTo: main.bottomAnchor, constant: -24)])
+        let width = card.widthAnchor.constraint(equalToConstant: 420)
+        width.priority = .init(490) // Less than what keeps the window at its size.
+        NSLayoutConstraint.activate([width, card.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -26), card.bottomAnchor.constraint(equalTo: main.bottomAnchor, constant: -24),
+                                     card.leadingAnchor.constraint(greaterThanOrEqualTo: main.leadingAnchor, constant: 10)])
+        window?.recalculateKeyViewLoop() // So that Tab gets there.
     }
     /// One at a time, and not while Kevin is talking.
     var news: News? {
         didSet {
             oldValue?.close()
-            if let news { if tour?.isOver == false { self.news = nil } else { place(news.card) } }
+            guard let news else { return }
+            if tour?.isOver == false { notify(news.card.title.stringValue); self.news = nil } else { place(news.card) }
         }
     }
     /// The one that says why nothing can be seen of the folder.
@@ -332,7 +340,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         ws.onReturn = { [weak self, weak ws] changed in
             guard let self, let ws, ws === self.workspace, changed > 0 else { return }
             let files = changed == 1 ? "1 changed file" : "\(changed.formatted()) changed files"
-            self.notify("Welcome back. \(files)\(self.review.isEmpty ? "" : " and \(self.comments)") \(changed == 1 && self.review.isEmpty ? "is" : "are") waiting for you")
+            self.endNotice(self.commentsLeft) // They are in here too.
+            self.notify("Welcome back. \(files)\(self.review.isEmpty ? "" : " and \(self.comments)") \(changed == 1 && self.review.isEmpty ? "is" : "are") waiting for you", canWait: true)
         }
         ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
         ws.start { [weak self, weak ws] in
@@ -342,8 +351,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             ws.markRead(current, shown: shown)
         }
         if let file { open(file) }
-        if !review.isEmpty { notify("\(comments) \(review.count == 1 ? "is" : "are") still here. Press ⇧⌘E to copy") }
+        if !review.isEmpty { notify(commentsLeft) }
     }
+    private var commentsLeft: String { "\(comments) \(review.count == 1 ? "is" : "are") still here. Press ⇧⌘E to copy" }
     private var comments: String { review.count == 1 ? "1 comment" : "\(review.count) comments" }
 
     private func received(_ new: [String: Change], _ folders: Set<String>) {
@@ -568,12 +578,27 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     }
 
     /// Shows a short message next to the file name, then puts the usual text back.
-    func notify(_ text: String) {
+    /// - Parameters:
+    ///   - canWait: It isn't about something the person just did, so it doesn't push another message away.
+    ///   - stays: Until `endNotice`, or until another message comes.
+    func notify(_ text: String, canWait: Bool = false, stays: Bool = false) {
+        if canWait, notice != nil { laterNotices.append(text); return }
         notice = text.visible
         noticeID += 1
         updateHeader()
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        if stays { return }
         let id = noticeID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in if let self, id == self.noticeID { self.notice = nil; self.updateHeader() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noticeTime) { [weak self] in if let self, id == self.noticeID { self.nextNotice() } }
+    }
+    private func nextNotice() {
+        notice = nil
+        updateHeader()
+        if !laterNotices.isEmpty { notify(laterNotices.removeFirst()) }
+    }
+    /// Takes this message away, if it is still there.
+    func endNotice(_ text: String) {
+        if notice == text { nextNotice() }
     }
 
     // MARK: Commands

@@ -80,10 +80,11 @@ enum AppSwap {
         return true
     }
 
-    /// Lets macOS check a new version now. Otherwise its first start waits for that, and for seconds when Apple's server is slow.
-    static func scan(_ app: URL) {
-        // Before 14.4, apps that were moved after this got warnings.
-        if #available(macOS 14.4, *) { _ = run("/usr/bin/gktool", ["scan", app.path], limit: 10) }
+    /// Whether the program in there starts on this Mac. The first time, macOS looks at it closely, which takes half a second and
+    /// sometimes several. Now nobody has to wait for that any more.
+    static func starts(_ app: URL) -> Bool {
+        guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")), let name = info["CFBundleExecutable"] as? String else { return false }
+        return run(app.appendingPathComponent("Contents/MacOS/" + name).path, [Release.canYouStart], limit: 30)
     }
 
     /// Opens the app as soon as this one has quit.

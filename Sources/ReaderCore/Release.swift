@@ -43,6 +43,9 @@ public struct Release {
     public let download: Download?
 
     public enum Problem: Error { case notSigned, unclear }
+    /// Asked this, the app only says yes and opens nothing. Every version has to know it, because the one before asks it
+    /// before it makes room.
+    public static let canYouStart = "--can-you-start"
     /// Far more than they will ever need.
     public static let maxFileSize = 65_536, maxDownloadSize = 100_000_000
 

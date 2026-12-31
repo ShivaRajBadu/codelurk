@@ -79,7 +79,7 @@ the menu of the gear, or look yourself with **Check for Updates…**.
   downloaded.
 - That file is signed with a key that isn't on GitHub. CodeLurk only takes a version that is newer, comes with a valid signature,
   and matches it byte for byte.
-- A new version is fetched in the background, checked by macOS like any new app, and then waits. When you quit, it changes places
+- A new version is fetched in the background, shows that it starts on your Mac, and then waits. When you quit, it changes places
   with the old one. That is a single step, or two where the disk or macOS doesn't allow that, so there is never half an app.
 - If we take a version back, copies that have only fetched it drop it. So does yours when you turn updates off.
 - It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. Then it tells you, and

@@ -2,8 +2,10 @@ import AppKit
 
 /// A card on which the eyes have something to say: a step of the tour, or news about the app.
 final class EyesCard: NSView {
-    let eyes = Eyes(), title = NSTextField(labelWithString: ""), text = NSTextField(wrappingLabelWithString: ""), count = NSTextField(labelWithString: "")
+    let eyes = Eyes(), title = NSTextField(wrappingLabelWithString: ""), text = NSTextField(wrappingLabelWithString: ""), count = NSTextField(labelWithString: "")
     let main = FlatButton("", isMain: true, isLarge: true), other = FlatButton("", isLarge: true), skip: BarButton
+    /// For the Escape key.
+    var onCancel: (() -> Void)?
 
     /// - Parameters:
     ///   - label: What a screen reader calls the card.
@@ -21,6 +23,7 @@ final class EyesCard: NSView {
         text.font = .systemFont(ofSize: 13)
         text.textColor = Theme.panelText
         text.isSelectable = false
+        title.isSelectable = false
         count.font = .systemFont(ofSize: 11)
         count.textColor = Theme.quietText
         let words = NSStackView(views: [title, text]), space = NSView(), row = NSStackView(views: [count, skip, space, other, main])
@@ -30,9 +33,9 @@ final class EyesCard: NSView {
         space.setContentHuggingPriority(.init(1), for: .horizontal)
         for v in [eyes, words, row] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 420), eyes.widthAnchor.constraint(equalToConstant: 54), eyes.heightAnchor.constraint(equalToConstant: 54),
+            eyes.widthAnchor.constraint(equalToConstant: 54), eyes.heightAnchor.constraint(equalToConstant: 54),
             eyes.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16), eyes.topAnchor.constraint(equalTo: topAnchor, constant: 16),
-            words.leadingAnchor.constraint(equalTo: eyes.trailingAnchor, constant: 14), words.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16), words.topAnchor.constraint(equalTo: topAnchor, constant: 15), text.widthAnchor.constraint(equalTo: words.widthAnchor),
+            words.leadingAnchor.constraint(equalTo: eyes.trailingAnchor, constant: 14), words.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16), words.topAnchor.constraint(equalTo: topAnchor, constant: 15), text.widthAnchor.constraint(equalTo: words.widthAnchor), title.widthAnchor.constraint(equalTo: words.widthAnchor),
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18), row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14), row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -13),
             row.topAnchor.constraint(greaterThanOrEqualTo: words.bottomAnchor, constant: 14), row.topAnchor.constraint(greaterThanOrEqualTo: eyes.bottomAnchor, constant: 12),
         ])
@@ -54,6 +57,7 @@ final class EyesCard: NSView {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: title + " " + text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
     override func mouseDown(with event: NSEvent) {} // Not through to the code.
+    override func cancelOperation(_ sender: Any?) { if let onCancel { onCancel() } else { nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender) } }
     override func draw(_ dirty: NSRect) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 12, yRadius: 12)
         Theme.panel.setFill(); box.fill()

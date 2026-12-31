@@ -17,12 +17,17 @@ final class News: NSObject {
         card.skip.isHidden = link == nil
         card.eyes.mood = mood
         card.say(title, text, main.title, other?.title)
+        card.onCancel = { [weak self] in self?.close() }
     }
     @objc private func answer(_ b: NSButton) {
         if b !== card.skip { close() }
         answers[b.tag]?.action()
     }
-    func close() { card.removeFromSuperview() }
+    func close() {
+        let window = card.window
+        card.removeFromSuperview()
+        window?.recalculateKeyViewLoop()
+    }
 }
 
 extension ReaderWindow {

@@ -10,7 +10,7 @@ func checkSigning() {
     DispatchQueue.concurrentPerform(iterations: 3) { i in
         if i == 0 { run("/usr/bin/swiftc", ["-o", home + "/sign-update", repo + "/scripts/sign-update/main.swift", repo + "/Sources/ReaderCore/Release.swift"]) }
         if i == 1 { run("/usr/bin/swiftc", ["-o", home + "/new-key", repo + "/scripts/new-key.swift"]) }
-        if i == 2 { try! "int main(void) { return 7; }\n".write(toFile: home + "/program.c", atomically: true, encoding: .utf8); for (name, chips) in [("both", ["arm64", "x86_64"]), ("intel", ["x86_64"])] { run("/usr/bin/cc", chips.flatMap { ["-arch", $0] } + ["-o", home + "/" + name, home + "/program.c"]) } }
+        if i == 2 { try! "int main(int n, char **a) { return n > 1 && !BROKEN ? 0 : 7; }\n".write(toFile: home + "/program.c", atomically: true, encoding: .utf8); for (name, chips, broken) in [("both", ["arm64", "x86_64"], "0"), ("intel", ["x86_64"], "0"), ("broken", ["arm64", "x86_64"], "1")] { run("/usr/bin/cc", chips.flatMap { ["-arch", $0] } + ["-DBROKEN=" + broken, "-o", home + "/" + name, home + "/program.c"]) } }
     }
     func said(_ command: String) -> (isOk: Bool, text: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", "cd '\(repo)' && " + command + " 2>&1"]; let out = String(decoding: try! p.output(), as: UTF8.self); return (p.terminationStatus == 0, out) }
 
@@ -44,6 +44,7 @@ func checkSigning() {
     let m = half(main), s = half(spare); refuses("nor a list of keys with something wrong in it", [[m], [m, m], [m, String(s.dropLast())], [m, s + "x"], [m, "\t" + s], [s, s], ["", m]].map { sign(keys: $0) })
     refuses("nor one that gives a private key away", [sign(keys: [m, s, main.rawRepresentation.base64EncodedString()])]); refuses("nor anything with a key that the app doesn’t know", [sign(by: other)]); refuses("nor an app that doesn’t update itself", [sign(keys: [])])
     refuses("nor with one that only the new version knows", [sign(last: "# The keys\n\(half(other))\n\(s)\n")]); check(sign(last: "# The keys\n\(m) since 0.3.0\n\(s)\n").isOk, "one that the last release knew is fine")
+    refuses("nor an app that doesn’t say that it can start", [sign(program: "broken")])
     refuses("nor an app that was changed after it was signed", ["echo x > Contents/more.txt", "echo x >> Contents/MacOS/Made", "rm -r Contents/_CodeSignature"].map { sign(then: $0) })
     try! "no zip".write(toFile: home + "/new.zip", atomically: true, encoding: .utf8); try? fm.removeItem(atPath: out); refuses("nor something else than an app", [said("'\(home)/sign-update' '\(home)/with.key' '\(home)/new.zip' '\(out)' '\(home)/last.txt'")])
     let odd = said("CODELURK_KEY_FILE='\(text.trimmingCharacters(in: .whitespacesAndNewlines))' scripts/package.sh"); check(!odd.isOk && !odd.text.isEmpty && ![main, spare, other].contains { (kept + odd.text).contains($0.rawRepresentation.base64EncodedString()) }, "a private key is never printed, not even when it is given in the wrong place")

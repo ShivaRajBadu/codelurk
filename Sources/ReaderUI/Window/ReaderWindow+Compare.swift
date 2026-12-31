@@ -192,7 +192,7 @@ extension ReaderWindow {
             v.textView.onCopy = code.textView.onCopy
             v.textView.onGap = code.textView.onGap
             v.translatesAutoresizingMaskIntoConstraints = false
-            parent.addSubview(v)
+            parent.addSubview(v, positioned: .below, relativeTo: code) // Under what lies on the code.
             splitConstraints = [v.leadingAnchor.constraint(equalTo: parent.leadingAnchor), v.topAnchor.constraint(equalTo: code.topAnchor), v.bottomAnchor.constraint(equalTo: code.bottomAnchor),
                                 code.leadingAnchor.constraint(equalTo: v.trailingAnchor, constant: 1), v.widthAnchor.constraint(equalTo: code.widthAnchor)]
             v.onScroll = { [weak self, weak v] in if let v { self?.sync(from: v) } }

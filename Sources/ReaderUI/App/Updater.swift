@@ -23,6 +23,11 @@ final class Updater {
         case notForMac
         /// It couldn't be unpacked. Most likely the disk is full.
         case noRoom
+        /// It doesn't start on this Mac. We made a mistake.
+        case broken
+
+        /// Whether the person can do something about it.
+        var isForPerson: Bool { self == .readOnly || self == .notAllowed || self == .noRoom }
     }
 
     /// What it needs from the world. Replaced in checks.
@@ -37,8 +42,7 @@ final class Updater {
         /// Gets a file of at most so many bytes. A polite one leaves people alone who are short of data. Answers on the main thread.
         var get: (_ url: URL, _ limit: Int, _ isPolite: Bool, _ done: @escaping (Data?) -> Void) -> Void = Fetch.get
         var now: () -> Date = Date.init
-        /// Makes the first start of a new version as quick as any other.
-        var scan: (URL) -> Void = AppSwap.scan
+        var starts: (URL) -> Bool = AppSwap.starts
         /// Whether the app is also running a second time, from the same place.
         var isOpenTwice: (URL) -> Bool = { app in NSWorkspace.shared.runningApplications.contains { $0.processIdentifier != getpid() && $0.bundleURL?.resolvingSymlinksInPath().path == app.path } }
         var swap: (_ new: URL, _ old: URL) -> Bool = AppSwap.swap
@@ -63,6 +67,8 @@ final class Updater {
     private(set) var page: URL?
     /// The new version, until it is put in place.
     private(set) var waiting: AppSwap.Waiting?
+    /// Someone who doesn't want updates looked for one, and then said yes to it.
+    var isWanted = false
     private var isBusy = false, isAsked = false, restarts = false, timer: Timer?
     /// Goes up when what is under way isn't wanted any more.
     private var round = 0
@@ -117,7 +123,11 @@ final class Updater {
         guard let download = release.download else { done(.manual(new, .notForMac)); return }
         if let needs = download.needs, needs > world.system { done(.manual(new, .needs(needs))); return }
         if let reason = AppSwap.obstacle(at: world.app) { done(.manual(new, reason)); return }
-        if Settings.failedUpdate.value == new.description { done(.manual(new, .notAllowed)); return }
+        switch Settings.failedUpdate.value {
+        case new.description: done(.manual(new, .notAllowed)); return
+        case Self.broken(new): done(.manual(new, .broken)); return
+        default: break
+        }
         // Someone who only opens the app for a few seconds each time shouldn't download it every time.
         Settings.lastUpdateCheck.value = world.now().timeIntervalSince1970 - Self.day + Self.retry
         let round = round
@@ -127,15 +137,24 @@ final class Updater {
             let world = self.world
             self.queue.async {
                 let isRight = download.matches(data), unpacked = isRight ? AppSwap.unpack(data, id: world.id, version: new, contents: download.contents, beside: world.app) : nil
-                if let unpacked { world.scan(unpacked.app) }
+                let starts = unpacked.map { world.starts($0.app) } ?? false
                 DispatchQueue.main.async {
-                    guard self.round == round else { if let unpacked { try? FileManager.default.removeItem(at: unpacked.place) }; return }
+                    guard self.round == round, starts else {
+                        if let unpacked { try? FileManager.default.removeItem(at: unpacked.place) }
+                        if self.round != round { return }
+                        if unpacked != nil { Settings.failedUpdate.value = Self.broken(new) } // Not fetched again every day.
+                        self.done(unpacked != nil ? .manual(new, .broken) : isRight ? .manual(new, .noRoom) : .notGenuine)
+                        return
+                    }
+                    if self.waiting?.place != unpacked?.place { self.forgetWaiting() }
                     self.waiting = unpacked
-                    self.done(unpacked != nil ? .ready(new) : isRight ? .manual(new, .noRoom) : .notGenuine)
+                    self.done(.ready(new))
                 }
             }
         }
     }
+
+    private static func broken(_ v: Version) -> String { "broken \(v)" }
 
     private func done(_ new: State) {
         let wasAsked = isAsked, now = world.now().timeIntervalSince1970, isAnswer = new != .noAnswer && new != .notGenuine
@@ -153,19 +172,26 @@ final class Updater {
     /// Quits, and opens the new version.
     func restart() {
         restarts = true
+        isWanted = true
         world.quit()
+        DispatchQueue.main.async { [weak self] in self?.restarts = false } // Something kept it open.
     }
 
     /// The last thing the app does. True if the new version is in place.
     @discardableResult
     func install() -> Bool {
-        defer {
-            // What was unpacked, or the old version, which is there now. And whatever isn't finished.
-            let places = [waiting?.place.path, isBusy ? Workspace.ownFolder("update") : nil]
-            for place in Set(places.compactMap { $0 }) { Workspace.discard(place) }
-            waiting = nil
-            if restarts { world.reopen(world.app) }
-        }
+        let hadOne = waiting != nil && (isWanted || Settings.updatesItself.value == "yes"), ok = hadOne && moveIn()
+        // The next start looks again, and says what is wrong. Otherwise nobody would know that it didn't work.
+        if hadOne, !ok { Settings.toldVersion.value = ""; Settings.lastUpdateCheck.value = 0 }
+        // What was unpacked, or the old version, which is there now. And whatever isn't finished.
+        let places = [waiting?.place.path, isBusy ? Workspace.ownFolder("update") : nil]
+        for place in Set(places.compactMap { $0 }) { Workspace.discard(place) }
+        waiting = nil
+        if restarts { world.reopen(world.app) }
+        return ok
+    }
+
+    private func moveIn() -> Bool {
         // The person may have put another version there meanwhile, or thrown the app away. A second copy that is still running needs its files.
         guard let waiting, AppSwap.version(of: world.app, id: world.id) == world.version, !world.isOpenTwice(world.app) else { return false }
         // It may have been waiting for weeks. Something may have cleaned up there, or put its own program in the place of ours.
