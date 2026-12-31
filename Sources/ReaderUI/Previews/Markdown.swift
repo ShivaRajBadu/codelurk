@@ -62,8 +62,8 @@ enum Markdown {
         }
     }
 
-    /// A box with code in it. `line` is the line of the file that its first line came from.
-    static func code(_ code: String, hint: String?, size: CGFloat, indent: CGFloat, inside: [NSTextBlock], line: Int?) -> NSMutableAttributedString {
+    /// A box with code in it. `lines` are those of the file that it came from.
+    static func code(_ code: String, hint: String?, size: CGFloat, indent: CGFloat, inside: [NSTextBlock], lines: ClosedRange<Int>) -> NSMutableAttributedString {
         let box = CodeBox()
         box.setContentWidth(100, type: .percentageValueType)
         box.setWidth(indent, type: .absoluteValueType, for: .margin, edge: .minX)
@@ -76,22 +76,20 @@ enum Markdown {
         let s = NSMutableAttributedString(string: code + "\n", attributes: [.font: NSFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular), .foregroundColor: Theme.text])
         highlight(s, hint: hint)
         s.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: s.length))
-        if var line {
-            let text = s.string as NSString
-            var at = 0
-            while at < text.length {
-                let r = text.lineRange(for: NSRange(location: at, length: 0))
-                s.addAttribute(.sourceLines, value: pack(line, line), range: r)
-                line += 1
-                at = NSMaxRange(r)
-            }
+        let text = s.string as NSString
+        var at = 0, line = lines.lowerBound
+        while at < text.length {
+            let r = text.lineRange(for: NSRange(location: at, length: 0))
+            s.addAttribute(.sourceLines, value: pack(line, line), range: r)
+            line = min(line + 1, lines.upperBound)
+            at = NSMaxRange(r)
         }
         return s
     }
 
     /// The source of a diagram that can't be drawn, and what is wrong with it.
     static func broken(_ d: MarkdownPage.Diagram, _ problem: String, size: CGFloat) -> NSAttributedString {
-        let s = code(d.source, hint: nil, size: size, indent: d.indent, inside: d.inside, line: d.firstLine)
+        let s = code(d.source, hint: nil, size: size, indent: d.indent, inside: d.inside, lines: min(d.firstLine, d.lines.upperBound)...d.lines.upperBound)
         let bar = bar(Theme.removed, indent: d.indent, size: size), p = NSMutableParagraphStyle()
         p.textBlocks = d.inside + [bar]
         // The message points at a place in a line, so its letters must be equally wide.

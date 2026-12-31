@@ -69,7 +69,11 @@ public struct HTMLPiece: Equatable {
             finishText()
             add(isClosing ? .close(name) : .open(name, values), at: i)
             i = j
-            if !isClosing, name == "script" || name == "style" { i = after(">", from: after("</" + name, from: i)) }
+            if !isClosing, name == "script" || name == "style" {
+                let end = after("</" + name, from: i)
+                if end < s.count { add(.close(name), at: end) }
+                i = after(">", from: end)
+            }
             start = i
         }
         finishText()

@@ -58,6 +58,7 @@ window.open('\(at("popup"))')
 </script>
 """)
     write("data.csv", "name,qty,note\nPen,10,\"red, blue\"\nInk,9,\"say \"\"hi\"\"\"\nCap,,\"two\nlines\"\n")
+    write("nan.csv", "n,v\na,3\nb,NaN\nc,1\nd,nan\ne,-inf\nf,2\ng,x\n")
     write("data.tsv", "a\tb\n1,5\t2\n")
     write("icon.svg", "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><script>fetch('\(at("svg"))')</script><image href='\(at("svg"))'/><circle cx='5' cy='5' r='4' fill='green'/></svg>")
     write("empty.html", ""); write("empty.csv", ""); write("fake.pdf", "not a pdf"); write("broken.svg", "<svg")
@@ -156,6 +157,10 @@ window.open('\(at("popup"))')
     grid.table.selectRowIndexes([0], byExtendingSelection: false); grid.copyRows()
     check(grid.board.string(forType: .string) == "Ink\t9\tsay \"hi\"", "rows can be copied"); grid.board.releaseGlobally()
     shot("19-table"); shot("19-table-dark", dark: true)
+    openAndWait("nan.csv")
+    let odd = code.preview as! TablePreview
+    func sorted(_ up: Bool) -> String { odd.table.sortDescriptors = [NSSortDescriptor(key: "1", ascending: up)]; return (0..<7).map { odd.cell($0, 0) }.joined() }
+    check(["ecfabdg", "ecfadbg"].contains(sorted(true)) && ["gbdafce", "gdbafce"].contains(sorted(false)), "NaN sorts with the words, behind all numbers: \(sorted(true)) \(sorted(false))")
     openAndWait("data.tsv"); check((code.preview as? TablePreview)?.cell(0, 0) == "1,5", "TSV uses tabs")
     openAndWait("empty.csv"); check(true, "empty CSV does not crash")
     let wideStart = Date(); openAndWait("wide.csv")

@@ -46,7 +46,7 @@ func checkMarkdownText() {
     func pieces(_ s: String) -> [HTMLPiece.Kind] { HTMLPiece.read(s).map(\.kind) }
     check(pieces("<P align=center>\nA &amp; b<br/><!-- no\n<b> --></p>") == [.open("p", ["align": "center"]), .text("\nA & b"), .open("br", [:]), .close("p")], "tags, text and comments")
     check(pieces("<img src='a b.png' alt=\"x > y\" width = 10 hidden>") == [.open("img", ["src": "a b.png", "alt": "x > y", "width": "10", "hidden": ""])], "values with quotes, spaces and signs")
-    check(pieces("<script>if (a < b) alert('<b>')</SCRIPT>x<style>p{}</style>y") == [.open("script", [:]), .text("x"), .open("style", [:]), .text("y")], "scripts and style sheets are left out")
+    check(pieces("<script>if (a < b) alert('<b>')</SCRIPT>x<style>p{}</style>y") == [.open("script", [:]), .close("script"), .text("x"), .open("style", [:]), .close("style"), .text("y")], "scripts and style sheets are left out")
     check(pieces("1 < 2 <3 a<b") == [.text("1 < 2 <3 a<b")], "a loose sign is text")
     check(HTMLPiece.read("<p>\n\nx\n<b>").map(\.line) == [0, 0, 3], "pieces know their line")
     check(HTMLPiece.decoded("&#8984;&#x2318;&nope;&#0;&#xD800;&&amp;") == "⌘⌘&nope; &#xD800;&&", "signs written as codes")

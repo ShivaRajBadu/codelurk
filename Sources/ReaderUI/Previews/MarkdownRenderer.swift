@@ -39,25 +39,35 @@ final class MarkdownRenderer {
 
     func write(_ parsed: AttributedString) {
         writeSettings()
+        /// A paragraph right above a table: the line it starts on, and how many it has.
+        var above: (start: Int, count: Int)?
         for run in parsed.runs {
             let parts = run.presentationIntent?.components ?? [], position = run.markdownSourcePosition
-            let first = position.map { source.sourceLine($0.startLine - 1) } ?? line
-            // An end before the first letter of a line means the line above it.
-            let last = position.map { source.sourceLine(max($0.startLine, $0.endColumn == 0 ? $0.endLine - 1 : $0.endLine) - 1) } ?? first
-            line = first
             let text = String(parsed[run.range].characters), inline = run.inlinePresentationIntent ?? []
+            // Text outside of any block doesn't happen, but would otherwise run into the block before it.
+            let id = parts.first?.identity ?? -1
+            // The parser counts the lines of such a paragraph from 0, and gives the header of the table the line that the paragraph starts on.
+            var shift = 0
+            if let position {
+                if id != block, position.startLine == 0 {
+                    let next = parsed[run.range.upperBound...].runs.first { $0.presentationIntent?.components.first?.identity != parts.first?.identity }
+                    above = (next.flatMap { Self.isHeader($0) ? $0.markdownSourcePosition?.startLine : nil } ?? 1, 0)
+                } else if above != nil, id != block, !Self.isHeader(run) { above = nil }
+                if let a = above { if Self.isHeader(run) { shift = a.count } else { shift = a.start; above = (a.start, max(a.count, position.endLine + 1)) } }
+            }
+            let first = position.map { source.sourceLine($0.startLine - 1 + shift) } ?? line
+            // An end before the first letter of a line means the line above it.
+            let last = position.map { source.sourceLine(max($0.startLine, $0.endColumn == 0 ? $0.endLine - 1 : $0.endLine) - 1 + shift) } ?? first
+            if id != block || inline.contains(.blockHTML) { finishBlock() }
+            line = first
             if inline.contains(.blockHTML) {
-                finishBlock()
                 begin(parts, text, isNote: (position?.startLine ?? 0) > source.firstNoteLine)
                 writeHTML(text)
                 finishBlock()
                 continue
             }
-            // Text outside of any block doesn't happen, but would otherwise run into the block before it.
-            let id = parts.first?.identity ?? -1
             var rest = text
             if id != block {
-                finishBlock()
                 begin(parts, text, isNote: (position?.startLine ?? 0) > source.firstNoteLine)
                 block = id
                 if let name = noteTitle(parts, text) { writeTitle(name, first); continue }
@@ -76,6 +86,8 @@ final class MarkdownRenderer {
         page.tables += tables.values
         page.text.setAttributedString(out)
     }
+
+    private static func isHeader(_ run: AttributedString.Runs.Run) -> Bool { run.presentationIntent?.components.contains { $0.kind == .tableHeaderRow } == true }
 
     // MARK: Blocks
 
@@ -242,13 +254,13 @@ final class MarkdownRenderer {
         block = nil
         defer { start = out.length }
         guard hint?.lowercased().split(separator: " ").first == "mermaid" else {
-            out.append(Markdown.code(text, hint: hint, size: size, indent: indent, inside: inside, line: lines.lowerBound + (isFenced ? 1 : 0)))
+            out.append(Markdown.code(text, hint: hint, size: size, indent: indent, inside: inside, lines: min(lines.lowerBound + (isFenced ? 1 : 0), lines.upperBound)...lines.upperBound))
             return
         }
         diagrams += 1
         var d = MarkdownPage.Diagram(source: text, lines: lines, firstLine: lines.lowerBound + 1, indent: indent, inside: inside, place: out.length)
         guard diagrams <= Markdown.maxDiagrams else {
-            out.append(Markdown.code(text, hint: nil, size: size, indent: indent, inside: inside, line: lines.lowerBound + 1))
+            out.append(Markdown.code(text, hint: nil, size: size, indent: indent, inside: inside, lines: min(lines.lowerBound + 1, lines.upperBound)...lines.upperBound))
             if diagrams == Markdown.maxDiagrams + 1 { writeRemark("Only the first \(Markdown.maxDiagrams) diagrams of a page are drawn.", inside) }
             return
         }
@@ -337,8 +349,9 @@ final class MarkdownRenderer {
     // MARK: Words
 
     private func write(_ text: String, _ inline: InlinePresentationIntent = [], link: URL? = nil, image: URL? = nil, lines: ClosedRange<Int>) {
-        if let table, column >= table.count { return }
         func has(_ names: String...) -> Bool { tags.contains { names.contains($0.name) } }
+        if has("script", "style") { return }
+        if let table, column >= table.count { return }
         let isMono = inline.contains(.code) || has("code", "kbd", "samp", "tt", "pre"), isShifted = has("sub", "sup")
         var fontSize = heading > 0 ? size * [1.9, 1.5, 1.25, 1.1, 1, 1][min(heading, 6) - 1] : size
         if note != nil { fontSize = size * 0.9 }
@@ -400,7 +413,7 @@ final class MarkdownRenderer {
         isPlain = true // Marks that lines are ended here, and not by the parser.
         let base = line
         for piece in HTMLPiece.read(text) {
-            line = base + piece.line
+            line = min(base + piece.line, source.lineCount - 1)
             write(piece)
         }
         endLine()

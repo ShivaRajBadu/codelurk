@@ -13,15 +13,18 @@ public struct MarkdownText {
     public private(set) var notes: [String: Int] = [:]
     /// The first line of the body that belongs to the footnotes.
     public let firstNoteLine: Int
+    /// The number of lines of the file.
+    public let lineCount: Int
     private var skipped = 0
     private var noteLines: [Int] = []
 
     /// The line of the file that a line of the body came from. Both count from 0.
-    public func sourceLine(_ line: Int) -> Int { line < firstNoteLine ? line + skipped : noteLines.isEmpty ? skipped : noteLines[min(line - firstNoteLine, noteLines.count - 1)] }
+    public func sourceLine(_ line: Int) -> Int { line < firstNoteLine ? max(0, line) + skipped : noteLines.isEmpty ? lineCount - 1 : noteLines[min(line - firstNoteLine, noteLines.count - 1)] }
 
     public init(_ text: SourceText) {
         func units(_ line: Int) -> ArraySlice<UInt16> { text.units[text.lineRange(line)] }
         func string(_ line: Int) -> String { String(decoding: units(line), as: UTF16.self) }
+        lineCount = text.lineCount
         (settings, skipped) = Self.frontMatter(text.lineCount, string)
 
         // Looks for footnotes, and leaves out code, where the same signs mean something else.

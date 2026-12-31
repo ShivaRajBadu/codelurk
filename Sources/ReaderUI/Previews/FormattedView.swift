@@ -110,7 +110,7 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
     private var place: Place {
         let top = scroll.contentView.bounds.minY, layout = page.layout
         guard top > 0, page.text.length > 0 else { return (0, 0) }
-        let glyph = layout.glyphIndex(for: NSPoint(x: 0, y: top - text.textContainerOrigin.y), in: page.container)
+        let glyph = layout.glyphIndex(for: NSPoint(x: 0, y: top + 1 - text.textContainerOrigin.y), in: page.container)
         return (layout.characterIndexForGlyph(at: glyph), layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + text.textContainerOrigin.y - top)
     }
 
