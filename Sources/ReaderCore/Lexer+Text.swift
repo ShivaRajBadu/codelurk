@@ -287,7 +287,7 @@ extension Lexer {
                     i += 1
                     if c == 10 { lineStart = i; let q = skipSpaces(i); if at(q) == 35 { i = lineEnd(q); mark(q, i, .comment) } }
                     else if c == 34 || c == 39 { while i < e, s[i] != c, s[i] != 10 { i += s[i] == 92 ? 2 : 1 }; i = min(i, end); if at(i) == c { i += 1 }; markLines(p, i, .string) }
-                    else if c == 36 { if at(i) == 123 { while i < e, s[i] != 125, s[i] != 10 { i += 1 }; i = min(i + 1, e) } else { i = nameEnd(i) }; mark(p, i, .variable) }
+                    else if c == 36 { if at(i) == 123 { while i < e, s[i] != 125, s[i] != 10 { i += 1 }; if at(i) == 125 { i += 1 } } else { i = nameEnd(i) }; mark(p, i, .variable) }
                     else if spells("--", p) { while i < e, s[i] > 32, s[i] != 61 { i += 1 }; mark(p, i, .property) }
                     else if c &- 48 < 10 { while i < e, isName(s[i]) || s[i] == 46 { i += 1 }; mark(p, i, .number) }
                     else if startsName(c) { while i < e, isName(s[i]) || s[i] == 45 { i += 1 }; if at(i) == 61 { mark(p, i, .property) } }

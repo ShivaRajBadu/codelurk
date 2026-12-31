@@ -18,6 +18,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("changes", checkChanges),
     ("habits", checkHabits),
     ("steps", checkSteps),
+    ("languages", checkLanguages),
 ]
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
 if arguments.contains("--list") { for p in parts { print(p.name) } } else {
