@@ -16,9 +16,8 @@ func checkTools() {
     // Go to definition, by real ⌘-click
     func click(_ needle: String, _ flags: NSEvent.ModifierFlags) {
         let r = (text.string as NSString).range(of: needle)
-        let g = text.layoutManager!.boundingRect(forGlyphRange: text.layoutManager!.glyphRange(forCharacterRange: r, actualCharacterRange: nil), in: text.textContainer!)
         text.scrollRangeToVisible(r)
-        let p = text.convert(NSPoint(x: g.minX + text.textContainerOrigin.x + 10, y: g.midY + text.textContainerOrigin.y), to: nil)
+        let place = text.rects(for: r)[0], p = text.convert(NSPoint(x: place.minX + 10, y: place.midY), to: nil)
         text.mouseDown(with: NSEvent.mouseEvent(with: .leftMouseDown, location: p, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
     }
     openAndWait("src/store.ts")

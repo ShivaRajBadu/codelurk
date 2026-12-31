@@ -58,6 +58,43 @@ for _ in 0..<2000 {
 }
 check(sidesOK, "2000 random diffs line up side by side")
 check(valid((0..<5000).map { "a\($0)" }, (0..<5000).map { "b\($0)" }), "huge rewrite")
+let scattered = (0..<9000).map { String($0 % 3 == 0 ? $0 : $0 % 7) }
+check(valid(scattered, scattered.enumerated().map { $0 % 4 == 1 ? "new \($0)" : $1 }) && valid(scattered, Array(scattered.reversed())), "more changes than are looked at in one go")
+checkChanges()
+
+// Long lines
+func wrapped(_ t: String, _ columns: Int, prose: Bool = false) -> [String] {
+    let u = Array(t.utf16)[...], limit = columns * LineWrap.unit, cuts = LineWrap.breaks(u, limit: limit, indent: LineWrap.indent(of: u, isProse: prose, limit: limit))
+    return zip([0] + cuts, cuts + [u.count]).map { String(decoding: u[$0..<$1], as: UTF16.self) }
+}
+same(wrapped("one two three four five six", 14), ["one two three ", "four five ", "six"], "long lines break between words, and continue further in")
+same(wrapped("- one two three four", 12, prose: true), ["- one two ", "three four"], "a list item continues below its words")
+same(wrapped("call(alpha,beta,gamma,delta)", 14), ["call(alpha,", "beta,gamma,", "delta)"], "without spaces, behind a comma")
+same(wrapped(String(repeating: "x", count: 25), 10), ["xxxxxxxxxx", "xxxxxxxx", "xxxxxxx"], "a word that never ends is cut")
+same(wrapped("short", 20) + wrapped("", 20), ["short", ""], "short lines stay whole")
+var wrapOK = true, wrapped5000 = 0
+for _ in 0..<5000 {
+    let t = String((0..<Int.random(in: 0...90)).map { _ in ["a", "b", "word", " ", " ", "  ", "\t", ",", "(", ")", "😀", "👩‍👩‍👧", "🇳🇵", "👍🏽", "e\u{301}", "中", "か\u{3099}", "ने", "क्षि", "-"].randomElement()! }.joined())
+    let u = Array(t.utf16)[...], limit = Int.random(in: 20...60) * LineWrap.unit, indent = LineWrap.indent(of: u, isProse: Bool.random(), limit: limit), cuts = LineWrap.breaks(u, limit: limit, indent: indent)
+    let edges = [0] + cuts + [u.count]
+    wrapped5000 += cuts.count
+    for k in 0..<edges.count - 1 {
+        guard edges[k] < edges[k + 1] || u.isEmpty else { wrapOK = false; break }
+        var x = k == 0 ? 0 : indent, end = edges[k + 1]
+        while end > edges[k], u[end - 1] == 32 || u[end - 1] == 9 { end -= 1 }
+        for c in u[edges[k]..<end] { x += c == 9 ? 16 - x % 16 : LineWrap.width(of: [c]) }
+        if x > limit { wrapOK = false; print("too wide", x, limit, t.debugDescription) }
+        if k > 0, (t as NSString).rangeOfComposedCharacterSequence(at: edges[k]).location != edges[k] { wrapOK = false; print("character cut", edges[k], t.debugDescription) }
+        // The next word must not have fitted.
+        if k + 2 < edges.count { var y = k == 0 ? 0 : indent, j = edges[k]; while j < u.count, j < edges[k + 1] || (u[j] != 32 && u[j] != 9 && y <= limit) { y += u[j] == 9 ? 16 - y % 16 : LineWrap.width(of: [u[j]]); j += 1 }; if y <= limit { wrapOK = false; print("broke too early", y, limit, t.debugDescription) } }
+    }
+}
+check(wrapOK && wrapped5000 > 1000, "5,000 random lines fit, lose nothing, cut no character, and break as late as they can")
+for part in ["👩‍👩‍👧", "🇳🇵", "👍🏽", "e\u{301}", "क्षि"] {
+    let t = String(repeating: part, count: 200)
+    check(wrapped(t, 24).count > 5 && wrapped(t, 24).allSatisfy { $0.replacingOccurrences(of: part, with: "").isEmpty }, "a long run of \(part) breaks between them")
+}
+check(wrapped("a" + String(repeating: "\u{301}", count: 5000) + String(repeating: "b", count: 30), 20).joined().utf16.count == 5031, "one letter with thousands of marks is no trouble")
 
 // Search
 let index = FuzzyIndex(["src/app/main.ts", "docs/domain.md", "src/mainframe/x.ts"])

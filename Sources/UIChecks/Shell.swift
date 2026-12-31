@@ -9,7 +9,7 @@ func checkShell() {
     openAndWait("src/a.ts"); window.makeFirstResponder(reader.sidebar.outline)
     let findItem = app.mainMenu!.items.flatMap { $0.submenu!.items }.first { $0.title == "Find in File…" }!
     reader.findInFile(findItem); spin(0.1)
-    check(code.scroll.isFindBarVisible, "⌘F works from the sidebar")
+    check(code.isFinding, "⌘F works from the sidebar")
     code.scroll.isFindBarVisible = false
 
     // Reopening the same folder

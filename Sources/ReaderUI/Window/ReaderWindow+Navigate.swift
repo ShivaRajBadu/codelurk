@@ -73,7 +73,7 @@ extension ReaderWindow {
         guard workspace != nil else { return }
         revealSidebar(tab: 2)
         // Start from the selected word, if there is one.
-        let selection = (code.textView.string as NSString).substring(with: code.textView.selectedRange())
+        let selection = code.textView.substring(code.textView.selectedRange())
         let usable = selection.count >= 2 && selection.count <= 200 && !selection.contains { $0.isNewline }
         sidebar.search.focus(with: usable ? selection : nil)
     }
