@@ -152,6 +152,8 @@ private func checkOtherDisks(_ world: Updater.World, make: (String, String) -> V
     check(new?.app.path.contains(mount) == true, "for an app on another disk, the new version waits there"); if let new { check(AppSwap.swap(new.app, with: app) && AppSwap.version(of: app, id: world.id)?.description == "0.4.0", "and moves in") }
     run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]); run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-noautofsck", "-mountpoint", mount, image])
     check(fm.fileExists(atPath: app.path) && AppSwap.obstacle(at: app) == .readOnly, "an app that is still in its disk image can't be replaced")
+    run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", mount]); run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-size", "24m", "-fs", "HFS+", "-volname", "CodeLurk checks", image]); run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-noautofsck", "-mountpoint", mount, image])
+    try? fm.createDirectory(at: app, withIntermediateDirectories: true); check(access(app.path, W_OK) == 0 && AppSwap.obstacle(at: app) == .notAllowed, "nor one on a disk with an older format, which can't let them change places")
 }
 
 /// A web server that only this Mac can reach. It behaves like the internet on a bad day.

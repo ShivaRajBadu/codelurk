@@ -9,7 +9,9 @@ enum AppSwap {
         var disk = statfs()
         // macOS runs an app that was never moved from its download folder out of a hidden, read-only place.
         if statfs(app.path, &disk) != 0 || disk.f_flags & UInt32(MNT_RDONLY) != 0 || app.path.contains("/AppTranslocation/") { return .readOnly }
-        return access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
+        // On disks with an older format, two folders can't change places in one step.
+        let canSwap = (try? app.resourceValues(forKeys: [.volumeSupportsSwapRenamingKey]))?.volumeSupportsSwapRenaming == true
+        return canSwap && access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
     }
 
     /// A new version that waits, and the fingerprint it had when it was checked.
@@ -26,13 +28,25 @@ enum AppSwap {
             place = other
         }
         let packed = own.appendingPathComponent("new.zip"), out = place.appendingPathComponent("new")
-        guard (try? zip.write(to: packed)) != nil, run("/usr/bin/ditto", ["-x", "-k", packed.path, out.path]), let all = try? files.contentsOfDirectory(at: out, includingPropertiesForKeys: nil),
+        guard (try? zip.write(to: packed)) != nil, run("/usr/bin/ditto", ["-x", "-k", "--noqtn", packed.path, out.path]), let all = try? files.contentsOfDirectory(at: out, includingPropertiesForKeys: nil),
               case let apps = all.filter({ $0.pathExtension == "app" }), apps.count == 1, let print = fingerprint(of: apps[0], id: id, version: version) else {
             for u in [own, place] { try? files.removeItem(at: u) }
             return nil
         }
         try? files.removeItem(at: packed)
+        settle(out)
         return Waiting(app: apps[0], version: version, print: print)
+    }
+
+    /// Waits until a folder is really on the disk. Otherwise parts of it could be missing after a power cut.
+    private static func settle(_ folder: URL) {
+        for name in ((try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []) + [""] {
+            let fd = open(folder.path + "/" + name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+            if fd < 0 { continue }
+            fsync(fd)
+            if name.isEmpty { _ = fcntl(fd, F_FULLFSYNC) } // The disk writes out all it was given so far.
+            close(fd)
+        }
     }
 
     /// The version of the app at a place. Read from disk each time, since Bundle remembers what was there before.

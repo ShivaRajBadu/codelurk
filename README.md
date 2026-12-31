@@ -142,7 +142,7 @@ CodeLurk shows and counts them.
 
 You only do this once. CodeLurk asks if it may keep itself up to date, and then new versions move in by themselves when you quit.
 They’re signed, so nobody else can slip you one. To look right away, choose **CodeLurk > Check for Updates…**. Versions 0.1.0
-and 0.2.0 can’t do this yet, so please replace those by hand.
+and 0.2.0 can’t do this yet: quit them, put them in the Trash, and install this one by hand.
 
 To open folders from Terminal, choose **CodeLurk > Set Up Terminal Command** and paste the line it copies. Then:
 

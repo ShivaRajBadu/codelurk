@@ -80,4 +80,6 @@ the menu of the gear, or look yourself with **Check for Updates…**.
   there is never half an app.
 - It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. Then it tells you, and
   you do it by hand.
+- After an update, macOS may ask again whether CodeLurk may open folders like Documents or Desktop. To macOS each version is a
+  different app, as long as we don't have a paid Apple developer account.
 - What you build yourself doesn't look for updates at all.
