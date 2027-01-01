@@ -69,26 +69,37 @@ extension String {
 
     /// For comparing: without capitals, and without the accents on Latin, Greek and Cyrillic letters, however those are stored.
     var plain: [UInt8] {
-        var bytes = Array(utf8), i = 0
-        while i < bytes.count, bytes[i] < 128 { if bytes[i] &- 65 < 26 { bytes[i] |= 32 }; i += 1 }
-        if i == bytes.count { return bytes } // Nearly all paths
-        var out = String(decoding: bytes[..<i], as: UTF8.self), losesAccents = i > 0
+        var out = Array(utf8), i = 0
+        while i < out.count, out[i] < 128 { if out[i] &- 65 < 26 { out[i] |= 32 }; i += 1 }
+        if i == out.count { return out } // Nearly all paths
+        out.removeSubrange(i...)
+        let usual = Self.usual
         for c in unicodeScalars[utf8.index(startIndex, offsetBy: i)...] {
-            for c in c.properties.lowercaseMapping.unicodeScalars {
-                if c.properties.isGraphemeExtend, losesAccents || c.value < 0x510 { continue }
-                let bare = Self.bare[c]
-                if let bare { out += bare } else { out.unicodeScalars.append(c) }
-                losesAccents = (bare?.unicodeScalars.last ?? c).value < 0x510
-            }
+            var left = c.value < usual.count ? usual[Int(c.value)] : Self.rest(of: c)
+            // The marks of other scripts only go behind a letter before U+0500, whose first byte is a low one.
+            if left == Self.accent || left == Self.mark && out.last(where: { $0 & 0xC0 != 0x80 }) ?? 255 < 0xD4 { continue }
+            if left == Self.mark { left = Self.packed(c.utf8) }
+            repeat { out.append(UInt8(truncatingIfNeeded: left)); left >>= 8 } while left != 0
         }
-        return Array(out.utf8)
+        return out
     }
-    /// What is left of letters with accents, and of a few others that are only another way to write a letter.
-    private static let bare: [Unicode.Scalar: String] = {
-        var out: [Unicode.Scalar: String] = [:]
+    /// What is left of a character: the small letter without an accent, as up to four bytes of UTF-8, the first one lowest.
+    private static func rest(of c: Unicode.Scalar) -> UInt32 {
+        if 0x3400...0xA4CF ~= c.value || 0xAC00...0xD7A3 ~= c.value { return packed(c.utf8) } // Chinese and Korean
+        if c.properties.isGraphemeExtend { return c.value < 0x510 ? accent : mark }
+        let small = c.properties.changesWhenLowercased ? c.properties.lowercaseMapping.unicodeScalars.first! : c
+        return bare[small] ?? packed(small.utf8)
+    }
+    private static let accent: UInt32 = 0x80, mark: UInt32 = 0x81 // No character starts with these bytes.
+    private static func packed(_ bytes: some BidirectionalCollection<UInt8>) -> UInt32 { bytes.reversed().reduce(0) { $0 << 8 | UInt32($1) } }
+    /// For everything before the Chinese characters, because looking it up takes ten times as long.
+    private static let usual: [UInt32] = (0..<0x3400).map { rest(of: Unicode.Scalar($0)!) }
+    /// Letters with accents, and a few others that are only another way to write a letter.
+    private static let bare: [Unicode.Scalar: UInt32] = {
+        var out: [Unicode.Scalar: UInt32] = [:]
         for group in letters.unicodeScalars.split(whereSeparator: { $0 == " " || $0 == "\n" }) {
             let end = group.lastIndex(of: ":")!
-            for c in group[group.index(after: end)...] { out[c] = String(group[..<end]) }
+            for c in group[group.index(after: end)...] { out[c] = packed(String(group[..<end]).utf8) }
         }
         return out
     }()

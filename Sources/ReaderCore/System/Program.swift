@@ -14,8 +14,6 @@ public enum Program {
     ///   it is stopped, together with everything it started.
     public static func run(_ path: String, _ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment, input: Data? = nil,
                            most: Int = .max, until end: DispatchTime = .distantFuture, isCancelled: () -> Bool = { false }) -> Data? {
-        // Nothing to read is the same as an empty file.
-        let input = input.flatMap { $0.isEmpty ? nil : $0 }
         var out: [Int32] = [-1, -1], into: [Int32] = [-1, -1]
         func shut(_ fd: inout Int32) { if fd >= 0 { close(fd) }; fd = -1 }
         defer { for fd in out + into where fd >= 0 { close(fd) } }
@@ -28,7 +26,7 @@ public enum Program {
             _ = fcntl(into[1], F_SETFL, O_NONBLOCK) // It may want to be read before it reads on.
             System.allowBrokenPipe(into[1])
         }
-        var data = Data(), buffer = [UInt8](repeating: 0, count: 65_536), written = 0, status: Int32 = 0, pause: useconds_t = 50
+        var rest = input ?? Data(), data = Data(), buffer = [UInt8](repeating: 0, count: 65_536), status: Int32 = 0, pause: useconds_t = 50
         while true {
             if isCancelled() || DispatchTime.now() > end || data.count > most { stop(pid); return nil }
             if out[0] < 0, into[1] < 0 {
@@ -45,10 +43,10 @@ public enum Program {
                 let n = read(out[0], &buffer, buffer.count)
                 if n > 0 { data.append(buffer, count: n) } else if n == 0 || errno != EINTR { shut(&out[0]) }
             }
-            if ready[1].revents != 0, let input {
-                let n = input.withUnsafeBytes { write(into[1], $0.baseAddress! + written, min($0.count - written, 65_536)) }
-                if n > 0 { written += n }
-                if written == input.count || n < 0 && ![EAGAIN, EINTR].contains(errno) { shut(&into[1]) }
+            if ready[1].revents != 0 {
+                let n = rest.withUnsafeBytes { write(into[1], $0.baseAddress, min($0.count, 65_536)) }
+                if n > 0 { rest = rest.dropFirst(n) }
+                if rest.isEmpty || n < 0 && ![EAGAIN, EINTR].contains(errno) { shut(&into[1]) }
             }
         }
     }

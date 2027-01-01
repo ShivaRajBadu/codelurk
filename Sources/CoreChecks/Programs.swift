@@ -16,7 +16,8 @@ func checkPrograms() {
     check(run(#"printf '%s|' "$@""#, words) == words.map { $0 + "|" }.joined(), "arguments arrive as they are")
     check(Program.run("/usr/bin/env", [], environment: ["A": "1 2", "नेपाल": "x"]).map { Set(String(decoding: $0, as: UTF8.self).split(separator: "\n")) } == ["A=1 2", "नेपाल=x"], "so do settings, and there are no others")
     check(Program.run("/bin/pwd", []) == Data("/\n".utf8), "it works in no folder of anybody")
-    check(Program.run("/bin/cat", [], input: numbers) == numbers, "5 MB go in and come out at the same time")
+    check(Program.run("/bin/cat", [], input: numbers) == numbers, "5 MB go in and come out again")
+    check(run("dd bs=1 count=20000 >/dev/null 2>&1; head -c 300000 /dev/zero; cat", input: numbers)?.utf8.count == numbers.count + 280_000, "even if it only reads on when what it says is taken")
     check(Program.run("/bin/cat", [], input: Data()) == Data() && Program.run("/bin/cat", []) == Data(), "without input there is nothing to wait for")
     check(run("exec 0<&-; echo done", input: numbers) == "done\n" && run("head -c 5", input: numbers) == "0\n1\n2", "one that stops reading early is no trouble")
 
@@ -24,8 +25,8 @@ func checkPrograms() {
     check(run("echo x; exit 3") == nil && run("echo x; kill -9 $$") == nil, "one that fails or crashes has no answer")
     check(Program.run(folder + "/none", []) == nil && Program.run(folder, []) == nil && Program.run("/etc/hosts", []) == nil, "nor has one that isn't there, or is no program")
     check(run("echo x; exec 1>&-; sleep 0.3") == "x\n" && run("echo x; exec 1>&-; sleep 0.3; exit 3") == nil, "after its last word it may go on, and it still counts how it ends")
-    let quickest = (0..<20).map { _ in seconds { _ = Program.run("/usr/bin/true", []) } }.min()!
-    check(quickest < 0.03, "the main thread gets its answer at once (\(Int(quickest * 1e6)) µs)")
+    let usually = (0..<21).map { _ in seconds { _ = run("exec 1>&-; i=0; while [ $i -lt 99 ]; do i=$((i+1)); done") } }.sorted()[10]
+    check(usually < 0.03, "the main thread gets its answer at once (\(Int(usually * 1e6)) µs)")
 
     // When it is stopped
     var answer: String? = "", took = seconds { answer = run("sleep 60", limit: 0.3) }
