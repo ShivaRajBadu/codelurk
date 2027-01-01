@@ -144,8 +144,8 @@ private func checkDocuments() {
     check(d.newLine(of: 0) == 1 && d.newLine(of: 19) == 20 && d.newLine(of: 22) == 21 && d.newLine(of: 59) == 55, "it is known where each line has gone")
 
     // Large files
-    d = Document.load(request("wide.txt", String(repeating: "x", count: 20_010) + "\n" + String(repeating: "😀", count: 10_001)))
-    check(shown(d.text)[0].hasSuffix("x  … 10 more characters") && shown(d.text)[1] == String(repeating: "😀", count: 10_000) + "  … 2 more characters", "very long lines are cut, but no character is")
+    d = Document.load(request("wide.txt", String(repeating: "x", count: 20_010) + "\nx" + String(repeating: "😀", count: 10_001)))
+    check(shown(d.text)[0].hasSuffix("x  … 10 more characters") && shown(d.text)[1] == "x" + String(repeating: "😀", count: 9_999) + "  … 4 more characters", "very long lines are cut, but no character is")
     for count in [1_000, 60_000, 490_000] {
         let lines = (0..<count).map { "\($0 * 7919 % 1_000_003)\n" }
         var now = lines
@@ -197,7 +197,7 @@ private func checkLines() {
     a.partner = b; b.partner = a
     a.layOut(80); b.layOut(80)
     check(b.movesPartner && !a.isLevel, "rows of both versions wait for each other"); a.followPartner()
-    check(a.isLevel && (0...3).allSatisfy { a.line(ofRow: $0) == b.line(ofRow: $0) } && a.lineCount > 3 && a.pieces(ofRow: 0).count == 1, "and are level then")
+    check(a.isLevel && (0..<3).allSatisfy { a.lineCount(ofRow: $0) == max(a.pieces(ofRow: $0).count, b.pieces(ofRow: $0).count) } && a.lineCount > 10, "and are level then, with room for both")
 
     // Lines that show how code is indented
     var d = Document()
