@@ -69,6 +69,22 @@ func checkWatching() {
     }
     put("q", "1\n"); put("r/s", "1\n")
     open { _, changes, _ in put("q", "2\n"); put("r/s", "2\n"); until("names with a single letter work as well") { changes() == ["q": .modified, "r/s": .modified] } }
+
+    // When too much happens at once, the system only says where to look
+    try? fm.removeItem(atPath: dir); put("repo/sub/a.txt", "0\n"); sh(dir + "/repo", "git init -q")
+    for (root, git) in [(dir + "/repo", dir + "/repo/.git"), (dir + "/repo/sub", dir + "/repo/.git")] {
+        let w = Workspace(root: root, watchesFolder: false), file = root.hasSuffix("sub") ? "a.txt" : "sub/a.txt"
+        var changes: [String: Change.Kind] = [:], told = 0, isReady = false
+        w.onChange = { c, _ in changes = c.mapValues(\.kind) }; w.onGitChange = { told += 1 }; w.start { isReady = true }; while !isReady { settle(0.01) }
+        for place in [root, (dir as NSString).deletingLastPathComponent, "/"] {
+            put("repo/sub/a.txt", "\(place) \(root)\n"); let was = told; w.queue.async { w.handle([(place, .lookInside)]) }
+            until("lost events \(place == root ? "in the folder" : place == "/" ? "anywhere" : "around it"): the change is found, and git is asked again") { changes == [file: .modified] && told > was }
+            w.markAllRead(); until("read") { changes.isEmpty }
+        }
+        for place in [git, git + "/refs"] { let was = told; w.queue.async { w.handle([(place, [.lookInside, .isFolder])]) }; until("lost events in git’s own folder: git is asked again") { told > was } }
+        let was = told; w.queue.async { w.handle([(dir + "/other", .lookInside), (root + "/none", .lookInside)]) }; settle(0.2); check(told == was && changes.isEmpty, "lost events elsewhere change nothing")
+        w.stop(wait: true)
+    }
     check("x".parentFolder == "" && "x/y".parentFolder == "x" && "é/日/z.txt".parentFolder == "é/日" && "".parentFolder == "", "the folder of a path")
     try? fm.removeItem(atPath: dir)
 

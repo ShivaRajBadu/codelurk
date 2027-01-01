@@ -34,7 +34,7 @@ public final class Workspace {
     public var onGitChange: (() -> Void)?
 
     /// Not a background priority: edits must show up promptly while an agent keeps the machine busy.
-    private let queue = DispatchQueue(label: "codelurk.workspace", qos: .userInitiated)
+    let queue = DispatchQueue(label: "codelurk.workspace", qos: .userInitiated)
     /// Where the copies are: in the folder's memory, or for this session only.
     private var store: String
     private let remembers: Bool
@@ -616,7 +616,8 @@ public final class Workspace {
         }
     }
 
-    private func handle(_ events: [(path: String, what: FileEvent)]) {
+    /// Checks make up events here that the system only sends when it is very busy.
+    func handle(_ events: [(path: String, what: FileEvent)]) {
         let before = changes
         knownByLower = nil
         var gitChanged = false
@@ -631,13 +632,15 @@ public final class Workspace {
             } else if worktrees.remove(folder) != nil { toRescan.insert(folder) }
         }
         for (path, what) in events {
+            // When too much happens at once, the system only names a folder that has all of it inside. It can be above this one.
+            func mayBeIn(_ place: String) -> Bool { what.contains(.lookInside) && (place + "/").hasPrefix(path == "/" ? path : path + "/") }
             // The opened folder itself was moved, deleted, or needs a full check.
-            if path == root || what.contains(.rootChanged) {
+            if path == root || what.contains(.rootChanged) || mayBeIn(root) {
                 let couldNotLook = trouble != nil
                 if canLook(), couldNotLook || !what.isDisjoint(with: [.rootChanged, .lookInside]) { toRescan.insert(""); gitChanged = true }
                 continue
             }
-            if let gitFolder, path.hasPrefix(gitFolder), Self.isGitState(path.dropFirst(gitFolder.count)) { gitChanged = true }
+            if let gitFolder, path.hasPrefix(gitFolder) ? what.contains(.lookInside) || Self.isGitState(path.dropFirst(gitFolder.count)) : mayBeIn(gitFolder) { gitChanged = true }
             guard path.hasPrefix(root + "/") else { continue }
             let rel = String(path.dropFirst(root.count + 1)), name = (rel as NSString).lastPathComponent
             if rel.hasPrefix(".git/"), Self.isGitState(rel.dropFirst(4)) { gitChanged = true }
