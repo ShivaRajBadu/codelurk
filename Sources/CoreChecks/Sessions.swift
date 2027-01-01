@@ -180,6 +180,13 @@ func checkMessages() {
     until { d.notice == "three" }; check(d.notice == "three", "then the other one comes"); until { d.notice == nil }; check(d.notice == nil && w.said == ["one", "two", "three"], "each is read out once \(w.said)")
     d.notify("stays", stays: true); settle(0.3); check(d.notice == "stays", "some stay"); d.endNotice("another"); check(d.notice == "stays", "until they are over"); d.endNotice("stays"); check(d.notice == nil, "and no longer")
     d.notify("odd \u{202E}name"); check(d.notice == HiddenCharacters.safe("odd \u{202E}name") && d.notice != "odd \u{202E}name", "signs that turn text around can be seen in messages"); d.typed(); check(d.notice?.isEmpty == false, "who types is told")
+
+    // Git is asked one thing at a time.
+    let q = GitQuestion(); var answers: [Int] = []
+    func ask(_ n: Int, slowly: Bool = false) { q.ask(after: 0.01) { _ in if slowly { usleep(100_000) }; return { answers.append(n) } } }
+    ask(1); ask(2); until { !answers.isEmpty }; settle(0.1); check(answers == [2], "of two questions to git at once, the newer one counts \(answers)")
+    ask(3, slowly: true); settle(0.05); ask(4); ask(5); until { answers.count == 3 }; settle(0.3); check(answers == [2, 3, 5], "what is asked in the middle leads to one more afterwards \(answers)")
+    ask(6, slowly: true); settle(0.05); q.cancel(); settle(0.2); check(answers.count == 3 && !q.isWaiting, "and nothing comes once it isn’t wanted")
 }
 
 /// Comparing with commits, the history, who changed a line, links and worktrees.
