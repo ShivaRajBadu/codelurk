@@ -45,7 +45,7 @@ func checkSession() {
         check(w.about == "Modified  +1 −1" && d.topLine == 30 && w.text.contains("// new 40"), "an edit shows at once, and the text stays where it was (\(w.about), \(d.topLine))")
         put(dir + "/src/one.js", edited([30: "// new 30", 58: "// new 58"])); until { d.changes.count == 2 }
         put(dir + "/src/fresh.js", "let fresh = 1\n"); until { d.changes.count == 3 }
-        check(d.list.files.count == 3 && d.list.folders == ["src"] && Set(d.list.files) == Set(d.changes.keys), "all changed files are listed")
+        check(d.list.files == ["src/fresh.js", "src/one.js", "src/two.js"] && d.list.folders == ["src"], "all changed files are listed, the newest first \(d.list.files)")
         d.open("src/one.js"); check(w.about.hasPrefix("Modified  1 of") || w.about.hasPrefix("Modified  2 of") || w.about.hasPrefix("Modified  3 of"), "nothing is said about lines that aren’t here yet (\(w.about))"); w.loaded()
         w.open("notes.md"); let first = d.list.files
         w.perform(.nextChange); check(d.current == first[0], "the next change is in the first file of the list")
