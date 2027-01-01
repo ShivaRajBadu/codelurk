@@ -57,9 +57,13 @@ func checkTexts() {
     let english = Locale(identifier: "en_US")
     agree("a number for people", { Int.random(in: 0...[9, 999, 9_999, 123_456_789].randomElement()!) * (Bool.random() ? 1 : -1) }, { $0.plainNumber }, { $0.formatted(.number.locale(english)) })
     let sizes = [0, 1, 999, 1000, 999_499, 999_500, 1_050_000, 999_949_999, 999_950_000, 1_005_000_000, 999_994_999_999]
+    #if canImport(Darwin) // Elsewhere Foundation rounds differently, and ours has to be like the Mac's.
     agree("a size for people", { max(0, sizes.randomElement()! + Int.random(in: -2...2) * Int.random(in: 0...[1, 999, 99_999_999].randomElement()!)) }, { $0.plainSize }, {
         ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file).replacingOccurrences(of: "\u{A0}", with: " ").replacingOccurrences(of: Locale.current.decimalSeparator ?? ".", with: ".")
     })
+    #endif
+    let some = [(0, "Zero KB"), (1, "1 byte"), (999, "999 bytes"), (1000, "1 KB"), (1_499, "1 KB"), (999_500, "1 MB"), (1_050_000, "1.1 MB"), (1_250_000, "1.3 MB"), (999_950_000, "1 GB"), (1_005_000_000, "1.01 GB"), (1_234_567_890_123, "1.23 TB")]
+    check(some.allSatisfy { $0.plainSize == $1 }, "some sizes as the Mac writes them")
 
     // Finding in a file. What macOS does more is to find letters that only match two others, such as ß in SS. What it doesn't do is to find vowel signs alone. It also passes over characters that can't be seen, and takes one kind of space for another.
     func inFile(_ words: String, _ text: String) -> [NSRange] {
@@ -77,9 +81,10 @@ func checkTexts() {
     for c in single { forms[Sheet.small(UInt16(c.value)), default: []].append(c) }
     let missed = single.filter { c in
         let others = forms[Sheet.small(UInt16(c.value))]! + [c.properties.lowercaseMapping, c.properties.uppercaseMapping].filter { $0.utf16.count == 1 }.flatMap { Array($0.unicodeScalars) }
-        return others.contains { o in let text = "x\(o)x"; return Sheet.matches(of: String(c), in: Array(text.utf16)).map { NSRange($0) } != inFile(String(c), text) }
+        // Not the newest forms, as above.
+        return others.contains { o in (o.properties.age?.major ?? 99) < 16 && { let text = "x\(o)x"; return Sheet.matches(of: String(c), in: Array(text.utf16)).map { NSRange($0) } != inFile(String(c), text) }() }
     }
-    check(missed.isEmpty, "every letter is found in all its forms \(missed.count) \(missed.prefix(30))")
+    check(missed.isEmpty, "every letter is found in all its forms\(missed.isEmpty ? "" : ", but not \(Array(missed.prefix(30)).map { String($0.value, radix: 16) })")")
     let letters = pieces.filter { !["ß", "ẞ", "ﬁ", "ŉ", "İ", "ᾷ", "\0"].contains($0) && $0.unicodeScalars.allSatisfy { $0.properties.generalCategory != .nonspacingMark && $0.properties.generalCategory != .spacingMark && !$0.properties.isDefaultIgnorableCodePoint && ($0 == " " || $0.properties.generalCategory != .spaceSeparator) } }
     agree("and so are words", { (random(of: letters), random(1...2, of: letters)) }, { text, words in Sheet.matches(of: words, in: Array(text.utf16)).map { NSRange($0) } }, { inFile($1, $0) })
 
