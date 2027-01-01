@@ -32,15 +32,17 @@ final class NotePopover: NSViewController, NSTextFieldDelegate {
         add.toolTip = "Collect several comments, then copy them together with ⇧⌘E"
         let copy = NSButton(title: "Copy", target: self, action: #selector(copyNote))
         copy.keyEquivalent = "\r"
-        let buttons = NSStackView(views: [add, copy])
+        let space = NSView()
+        space.setContentHuggingPriority(.init(1), for: .horizontal)
+        let buttons = NSStackView(views: [space, add, copy])
         let stack = NSStackView(views: [title, field, buttons])
         stack.orientation = .vertical
-        stack.alignment = .trailing
+        stack.alignment = .leading
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
         NSLayoutConstraint.activate([
             stack.widthAnchor.constraint(equalToConstant: 380), field.widthAnchor.constraint(equalToConstant: 356), field.heightAnchor.constraint(equalToConstant: 64),
-            title.leadingAnchor.constraint(equalTo: field.leadingAnchor),
+            buttons.widthAnchor.constraint(equalTo: field.widthAnchor), title.widthAnchor.constraint(lessThanOrEqualTo: field.widthAnchor),
         ])
         view = stack
     }

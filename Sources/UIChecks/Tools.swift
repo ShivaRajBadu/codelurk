@@ -54,6 +54,10 @@ func checkTools() {
     let sel = code.selectedLines()!
     check(sel.first == 82 && sel.last == 83 && !sel.removed, "selected lines numbered")
     reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = "Handle empty items"
+    do {
+        let box = reader.note!.view as! NSStackView; box.layoutSubtreeIfNeeded()
+        check(box.frame.width == 380 && box.arrangedSubviews.dropFirst().allSatisfy { $0.frame.minX == 12 && $0.frame.maxX == 368 }, "the comment box has the same margin on both sides (\(box.arrangedSubviews.map(\.frame)))")
+    }
     if let shots { spin(0.4); let v = reader.note!.view, rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: rep); try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/10-note.png")) }
     reader.note!.copyNote()
     check(copied() == "src/store.ts:82-83\n```\n  save(item: string) {\n    return format(item)\n```\nHandle empty items\n", "comment copied with file and lines")

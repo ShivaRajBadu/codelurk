@@ -35,7 +35,9 @@ extension Desk {
         let doc = sheet.document, hasCode = hasCode
         let language = current == nil ? "" : doc.languageName ?? (hasCode ? "Plain text" : "")
         guard hasCode else { return ("", "", "", language) }
-        var line = "\(Int(doc.rows.last { $0.isCurrent }?.line ?? 0) + 1) lines"
+        // The last ones may not be shown.
+        let count = Int(max(doc.rows.last { $0.isCurrent }?.line ?? 0, doc.gaps.last?.upperBound ?? 0)) + 1
+        var line = count.forPeople + (count == 1 ? " line" : " lines")
         if sheet.showsCursorLine { line = lineOfReader.map { "Ln \($0 + 1), Col \(sheet.head - sheet.characters(ofRow: sheet.row(at: sheet.head)).lowerBound + 1)" } ?? "Removed line" }
         return (line, doc.indentation.map { $0.usesTabs ? "Tabs" : "Spaces: \($0.width)" } ?? "", doc.lineEnding ?? "", language)
     }
