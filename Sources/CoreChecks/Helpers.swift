@@ -6,7 +6,14 @@ func sh(_ d: String, _ command: String) { let p = Process(); p.executableURL = U
 /// Seconds that stand still while the computer sleeps, so that a nap isn't taken for a check that hangs.
 var awake: Double { ProcessInfo.processInfo.systemUptime }
 func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-@discardableResult func until(_ c: () -> Bool) -> Bool { let end = awake + 20; while !c(), awake < end { settle(0.005) }; return c() }
+/// Waits up to 20 seconds, and says where if that wasn't enough. What fails after that is mostly only a consequence.
+@discardableResult func until(file: String = #fileID, line: Int = #line, column: Int = #column, _ c: () -> Bool) -> Bool {
+    let end = awake + 20
+    while !c(), awake < end { settle(0.005) }
+    if c() { return true }
+    print("      waited in vain at \(file.split(separator: "/").last ?? ""):\(line):\(column)")
+    return false
+}
 /// Where the copies of open folders are.
 let sessions = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/sessions").path
 

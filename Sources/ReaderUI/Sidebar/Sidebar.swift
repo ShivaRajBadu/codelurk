@@ -12,9 +12,10 @@ final class Node: NSObject {
     /// Reads the folder, reusing nodes that still exist so expanded folders stay open. Returns whether anything changed.
     @discardableResult
     func reload(root: String) -> Bool {
-        let old = Dictionary(uniqueKeysWithValues: (children ?? []).map { ($0.name, $0) })
+        // Disks from other systems can hold two names that are the same here.
+        let old = Dictionary((children ?? []).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         let entries = Workspace.list(rel.isEmpty ? root : root + "/" + rel).filter { $0.name != ".git" && $0.name != ".DS_Store" }
-        if children != nil, entries.count == old.count, entries.allSatisfy({ old[$0.name]?.isDirectory == $0.isDirectory }) { return false }
+        if let children, entries.count == children.count, entries.allSatisfy({ old[$0.name]?.isDirectory == $0.isDirectory }) { return false }
         children = entries.map { e in
             if let n = old[e.name], n.isDirectory == e.isDirectory { return n }
             return Node(name: e.name, rel: rel.isEmpty ? e.name : rel + "/" + e.name, isDirectory: e.isDirectory)

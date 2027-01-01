@@ -51,6 +51,8 @@ func checkHabits() {
     openAndWait("folder/in.txt"); check(isOpen(), "the open file is shown in the tree")
     outline.collapseItem(outline.item(atRow: 0)); write("folder/in.txt", "in\nedited\n"); wait(nil) { reader.changes["folder/in.txt"] != nil && !reader.isLoading }; spin(0.2)
     check(!isOpen(), "an edit doesn’t open a folder you closed")
+    let twins = Node(name: "folder", rel: "folder", isDirectory: true); twins.children = ["in.txt", "in.txt"].map { Node(name: $0, rel: "folder/" + $0, isDirectory: false) }
+    check(twins.reload(root: dir) && twins.children!.map(\.name) == ["in.txt"], "two names that look the same don’t stop the tree")
     while !reader.tabs.isEmpty { reader.closeTab() }
     check(outline.selectedRow == -1 && reader.sidebar.table.selectedRow == -1, "with no file open, no file is selected, so any can be clicked")
     reader.sidebar.search.focus(with: "line 42 of"); wait(nil) { !reader.sidebar.search.isSearching && !reader.sidebar.search.matches.isEmpty }
