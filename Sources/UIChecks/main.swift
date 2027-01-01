@@ -38,6 +38,7 @@ setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed be
 // A crash in here is ours to see. Otherwise macOS could open a window about it, in the middle of someone's work.
 for s in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGSYS] { signal(s) { _ in kill(getpid(), SIGKILL) } }
 if arguments.contains("--numbers") { takeNumbers(); finish() }
+if arguments.contains("--film") { _ = window; takeFilm(dark: arguments.contains("--dark")); finish() } // For the README too.
 if arguments.contains("--pictures") { _ = window; takePictures(); finish() } // For the README. Not a check, so it isn’t in the list.
 if arguments.contains("--list") { for p in parts where timed.contains(p.name) || !arguments.contains("--timed") { print(p.name) } } else {
     _ = window // Made first, so no part counts the time it takes.

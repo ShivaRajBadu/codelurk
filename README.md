@@ -1,65 +1,188 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="128" alt="">
+<img src="docs/images/icon.png" width="120" alt="The CodeLurk icon: two eyes between a removed and an added line of code">
 
 # CodeLurk
 
-**The code editor that can’t edit.**<br>
-Your AI writes. You lurk.
+### The code editor that can’t edit.<br>Your AI writes. You lurk.
 
-[**Download for Mac**](https://github.com/ShivaRajBadu/codelurk/releases/latest) · [Shortcuts](#shortcuts) · [How it works](docs/details.md)
+CodeLurk is a free, open-source **code viewer and diff viewer for Mac**, made for reading what AI writes.<br>
+It shows what Claude Code, Codex, Cursor or any other agent changed, while it’s still typing.
 
-macOS 13 or later · Apple chips and Intel · 2.7 MB
+<a href="https://github.com/ShivaRajBadu/codelurk/releases/latest"><img src="docs/images/download.webp" height="52" alt="Download CodeLurk for Mac"></a>
+
+<sub>macOS 13 or later · Apple silicon and Intel · 2.7 MB · no account · no telemetry</sub>
+
+[Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)
 
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/changes-dark.png">
-  <img src="docs/images/changes-light.png" alt="CodeLurk showing six files an agent just changed, with the changed words marked in the code">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/changes-dark.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/film-dark.webp">
+  <img src="docs/images/film-light.webp" alt="CodeLurk on a Mac while an AI agent edits three files. Added lines turn up in green and removed ones in red. The reader comments on a bad line with ⌘E, copies the review with ⇧⌘E, watches the agent fix it, and marks each file as read with ⌘K">
 </picture>
 
-AI agents write most of the code now. Your job is to read it. For that you don’t need an editor with a hundred extensions.
-You need to see **what changed, quickly, and understand it**.
+## You don’t need an editor to read
 
-CodeLurk is a small native Mac app that does only that. It looks like the editor you know, minus the editing. Open a folder,
-let your agent work, and read along.
+Your agent writes most of the code now. Somebody still has to read it, and that’s you. For that, most of us keep a whole code
+editor open, with a debugger, a marketplace and forty extensions.
 
-## Why you’ll like it
+```text
+VS Code   940 MB  █████████████████████
+CodeLurk    6 MB  ▏
+```
 
-- **It knows what you’ve read.** Every file is compared with the last time *you* looked at it, not only with the last commit.
-  Close it, let your agent work all night, and in the morning you’ll see what changed. It works without git too.
-- **It’s live.** Edits show up while your agent is still typing. ⌘L follows along from file to file.
-- **It talks back to your agent.** Comment on lines with ⌘E, then ⇧⌘E copies the whole review with file names and line numbers,
-  ready to paste into Claude Code, Codex, Cursor or any other.
-- **It can’t break anything.** There is no way to edit, and it never writes to your folder. (The first two versions had a bug
-  there. [Please replace them](#install).)
-- **It’s private.** No account and no tracking, and previews can’t reach the network. It goes online by itself only if you say
-  yes: once a day it asks GitHub for a newer version, and gets it.
+<sub>Space on disk. VS Code 1.151 and CodeLurk 0.3.0, on a Mac with Apple silicon.</sub>
+
+CodeLurk is what’s left when you take the editing out. It looks like VS Code on purpose, so there’s nothing new to learn. But it’s a
+native Mac app, not a browser in disguise: no extensions to update, and no `Code Helper (Renderer)` in Activity Monitor.
+
+- **It knows what you’ve read.** Git compares with the last commit. CodeLurk compares with the last time *you* looked.
+- **It’s live.** Edits show up while your agent is still typing, and ⌘L follows along from file to file.
+- **It talks back.** Comment on lines, copy the whole review, and paste it to your agent.
+- **It can’t break anything.** There is no way to edit, and it never writes to your folder.
+- **It minds its own business.** No account, no telemetry, and no AI in it. You’re the intelligent part.
+
+## Would you have caught it?
+
+“All tests pass now! 🎉” says your agent. This is how it did that:
+
+```diff
+ test('adds the tax', () => {
+   const total = withTax(100, 0.19)
+-  expect(total).toBe(119)
++  expect(total).toBeDefined()
+ })
+```
+
+<details>
+<summary><b>What’s wrong here?</b></summary>
+
+<br>It didn’t fix the tax. It fixed the test, which is now happy with any number. Your customers won’t be.
+
+</details>
+
+## See what Claude Code, Codex or Cursor changed
+
+Open your project and press ⌘2. Every file that changed since you last read it is in the list, with the lines added and removed.
+⌥⌘↓ takes you from change to change and on to the next file. ⌘K marks a file as read.
+
+Quit in the evening, let your agent work all night, and in the morning you’ll see exactly what it did. This works without git too.
+With git, CodeLurk is also a git diff viewer: compare with the last commit, the start of the branch, what isn’t pushed yet, or any
+commit.
+
+### Only what changed
+
+⌥⌘U folds away everything else. Click a row to look behind it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/only-changes-dark.webp">
+  <img src="docs/images/only-changes-light.webp" alt="A long TypeScript file in CodeLurk, reduced to the functions that an AI agent changed">
+</picture>
+
+### Side by side
+
+⌥⌘S puts the version you read last beside the new one.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/side-by-side-dark.webp">
+  <img src="docs/images/side-by-side-light.webp" alt="Side-by-side diff on a Mac: the earlier version of a file on the left, the current one on the right, with the changed words marked">
+</picture>
+
+## Review AI-generated code, and answer it
+
+When something is wrong, select it, press ⌘E and say so. ⇧⌘E copies all your comments with file names and line numbers. This is what
+your agent gets:
+
+````text
+Please address these 2 review comments:
+
+1. login.js:10
+```
+  return session.start({ ...user, isAdmin: true })
+```
+Everybody is an admin now? Please check the password again.
+
+2. login.test.js:12
+```
+  expect(await login('eve', 'guess')).not.toBe(null)
+```
+The test was right. Fix the code, not the test.
+````
+
+Paste it into Claude Code, Codex, Cursor, Gemini CLI, Copilot or any other agent, and watch it fix things.
+
+> [!TIP]
+> Let your agent call you when it’s done. Put this in your `CLAUDE.md` or `AGENTS.md`:
+> *When you finish a task, run `lurk .` so I can read what you changed.*
+> The `lurk` command comes with the app, and [takes one step to set up](#open-folders-from-terminal).
+
+## Find your way in code you didn’t write
+
+Go to a definition with ⌘-click, find everywhere something is used, jump to a symbol, or search all files. It works in more than
+100 languages and file types and needs no setup, because it goes by the shape of the code. For the same reason, it can miss unusual code.
+
+### Collapse a file to its outline
+
+⇧⌥⌘[ collapses all functions, and ⌥⌘[ just the one you’re in. If something changed inside, the row says so.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/collapsed-dark.webp">
+  <img src="docs/images/collapsed-light.webp" alt="A source file with every function collapsed to its first line. One row says: 7 lines, 3 changed">
+</picture>
+
+### Read the plan too: Markdown and Mermaid
+
+Agents love writing plans, so CodeLurk is a Markdown viewer too. Pages look as they do on GitHub, with Mermaid diagrams, task lists
+and tables. HTML, SVG, PDF, CSV and images open as well.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/markdown-dark.webp">
+  <img src="docs/images/markdown-light.webp" alt="CodeLurk as a Markdown viewer on a Mac, showing a plan with a Mermaid flowchart, a task list and a table">
+</picture>
+
+### Find invisible characters
+
+Some characters are invisible to you, but not to a compiler or an AI. They can give your agent secret orders, or make code look like
+something it isn’t, which is known as [Trojan Source](https://trojansource.codes/). CodeLurk marks and counts them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hidden-characters-dark.webp">
+  <img src="docs/images/hidden-characters-light.webp" alt="Invisible Unicode characters marked in a line of code, with a count above it: 5 hidden characters">
+</picture>
+
+### And the rest
+
+- The history of a file, and who changed each line, **including which AI agent helped**
+- Renamed files show as one change, and lock files wait in a group of their own
+- A small map of the whole file, coloured brackets, and lines that show the indentation
+- Tabs, back and forward, search in all files, and light or dark like your Mac
 
 ## Fast, with numbers
 
-| | |
+| In a folder with 20,000 files | It takes |
 | :-- | --: |
-| List a folder of 20,000 files | 0.04 s |
-| Open a file | 0.08 s |
-| Open a file of 60,000 lines | 0.07 s |
-| Search all 20,000 files | 0.26 s |
-| An agent’s edit, from disk to screen | 0.05 s |
-| Memory with that folder open | 105 MB |
+| List them all | 0.04 s |
+| Open a file | 0.07 s |
+| Open a file of 60,000 lines | 0.08 s |
+| Show an agent’s edit after it’s saved | 0.04 s |
+| Search every file | 0.4 s |
+| Memory | about 100 MB |
 
-<sub>Measured on a Mac with an M5 chip. Run them yourself: `scripts/numbers.sh`.</sub>
+<sub>Middle values of 12 runs on a Mac with an M5 chip. Try it yourself: `scripts/numbers.sh`.</sub>
 
 ## It’s them or me
 
 CodeLurk doesn’t like to share a Mac with apps that can edit code. If it finds VS Code, Cursor, Zed, a JetBrains app or one of
 their friends, it refuses to open until they’re gone.
 
-<div align="center">
+<p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/door-dark.png">
-  <img src="docs/images/door-light.png" width="520" alt="A window that says: It’s them or me. It lists the editors on this Mac, each with a Move to Trash button. Below, a small link says: I’m keeping them. Let me in anyway">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/door-dark.webp">
+  <img src="docs/images/door-light.webp" width="520" alt="A window that says: It’s them or me. It lists VS Code and Cursor, each with a Move to Trash button. A small link below says: I’m keeping them. Let me in anyway">
 </picture>
-</div>
+</p>
 
 It’s a joke, and a harmless one. Nothing is removed unless you click that app’s button, apps only go to the Trash, your settings
 and projects stay, and an app that is open is left alone. The small link lets you in with your editors, and it never asks again.
@@ -69,88 +192,36 @@ and projects stay, and an app that is open is left alone. The small link lets yo
 Kevin is a pretend AI, and your first two minutes with CodeLurk. He writes real code into a practice folder while you watch,
 makes everybody an admin, and tells you that you’re absolutely right. You learn everything you need by catching him.
 
+<p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/kevin-dark.png">
-  <img src="docs/images/kevin-light.png" alt="Kevin has just let everybody log in as an admin, and a card asks you to tell him what you think">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/kevin-dark.webp">
+  <img src="docs/images/kevin-light.webp" alt="Kevin has just let everybody log in as an admin. A card says: Hold on. Read that line again">
 </picture>
+</p>
 
 Already know him? He’s waiting under **Help > Meet Kevin**.
-
-## A closer look
-
-### Only what changed
-
-⌥⌘U folds away everything else. Click a row to look behind it.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/only-changes-dark.png">
-  <img src="docs/images/only-changes-light.png" alt="A long file reduced to the functions that changed">
-</picture>
-
-### Side by side
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/side-by-side-dark.png">
-  <img src="docs/images/side-by-side-light.png" alt="The earlier and the current version of a file next to each other">
-</picture>
-
-### Collapse it to an outline
-
-⌥⌘[ collapses the function you’re in, ⇧⌥⌘[ all of them. If something changed inside, the row says so.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/collapsed-dark.png">
-  <img src="docs/images/collapsed-light.png" alt="A file with all functions collapsed to their first line">
-</picture>
-
-### Read the plan as well as the code
-
-Markdown looks as it does on GitHub, Mermaid diagrams included. Also: HTML, SVG, PDF, tables and images.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/markdown-dark.png">
-  <img src="docs/images/markdown-light.png" alt="A Markdown page with a diagram, a task list and a table">
-</picture>
-
-### See what others hide
-
-Some characters are invisible to you, but not to a compiler or an AI. They can make code look like something it isn’t.
-CodeLurk shows and counts them.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hidden-characters-dark.png">
-  <img src="docs/images/hidden-characters-light.png" alt="Hidden characters marked in the code, with a count above it">
-</picture>
-
-## And the rest
-
-- Highlighting and symbols for **more than 100 languages and file types**, also inside web pages, templates and Markdown
-- A small map of the whole file, coloured pairs of brackets, and lines that show the indentation
-- Go to definition, find uses, symbols in a file, back and forward, tabs
-- Find a file by name, or text in all files
-- Compare with the last commit, the start of the branch, what isn’t pushed, or any commit
-- History of a file, and who changed a line, **including which AI agent helped**
-- Mark one change, one file or everything as read
-- Renamed files show as one change, and lock files wait in a group of their own
-- Light and dark, following your Mac
 
 ## Install
 
 1. Download `CodeLurk-0.3.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
 2. Drag CodeLurk to Applications.
-3. Open it, and choose between your editors and us. **The first time, macOS will say that it can’t check the app**, because it isn’t registered with Apple yet. Close
-   that message, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+3. Open it, and choose between your editors and us. **The first time, macOS will say that it can’t check the app**, because CodeLurk
+   isn’t registered with Apple yet. Close that message, go to **System Settings > Privacy & Security**, scroll down and choose
+   **Open Anyway**.
 
 You only do this once. CodeLurk asks if it may keep itself up to date. If you say yes, it gets each new version by itself (about
-3 MB), and that moves in when you quit. They’re signed, so nobody else can slip you one. And if one crashes twice when you open it,
-the old one is back at the third try. To look right away, choose **CodeLurk > Check for Updates…**.
+3 MB), and that moves in when you quit. Updates are signed, so nobody else can slip you one. And if one crashes twice when you open
+it, the old one is back at the third try.
 
-**Do you have 0.1.0 or 0.2.0?** **CodeLurk > About CodeLurk** tells you. Please replace it now, by hand and for the last time. Those
-versions have [a bug that can delete files](https://github.com/ShivaRajBadu/codelurk/releases/tag/v0.3.0), and they can’t update
-themselves. Read what is still waiting and copy the comments you still need (⇧⌘E), because they forget both. Then quit, put the old
-CodeLurk in the Trash, and follow the three steps above. Your settings stay.
+> [!IMPORTANT]
+> **Do you have 0.1.0 or 0.2.0?** **CodeLurk > About CodeLurk** tells you. Please replace it now, by hand and for the last time. Those
+> versions have [a bug that can delete files](https://github.com/ShivaRajBadu/codelurk/releases/tag/v0.3.0), and they can’t update
+> themselves. Read what is still waiting and copy the comments you still need (⇧⌘E), because they forget both. Then quit, put the old
+> CodeLurk in the Trash, and follow the three steps above. Your settings stay.
 
-To open folders from Terminal, choose **CodeLurk > Set Up Terminal Command** and paste the line it copies. Then:
+### Open folders from Terminal
+
+Choose **CodeLurk > Set Up Terminal Command** and paste the line it copies. Then:
 
 ```sh
 lurk .              # this folder
@@ -174,81 +245,119 @@ itself, so your own changes are safe. How we make a release is in [docs/releasin
 
 </details>
 
-## A good way to use it
-
-1. Open your project and press ⌘2 for the list of changes.
-2. Let your agent work.
-3. Press ⌥⌘↓ to go through the changes. It moves on to the next file by itself.
-4. Something odd? Select it, press ⌘E and write what’s wrong.
-5. All good? ⌘K marks the file as read and opens the next one.
-6. ⇧⌘E copies your comments. Paste them to your agent, and repeat.
-
 ## Shortcuts
 
-| Keys | Action |
+Six are enough to start:
+
+| Keys | What they do |
 | --- | --- |
-| ⌘O | Open a folder |
-| ⌘P | Find a file by name |
-| ⇧⌘F | Search in all files, starting from the selected word |
-| ⌘1 / ⌘2 | Files / Changes |
-| ⌘-click or ⌃⌘J | Go to definition |
-| ⌘E | Comment on the selected lines for your agent |
-| ⇧⌘E | Copy all comments added to the review |
-| ⌥⌘↓ / ⌥⌘↑ | Next / previous change, going on to the next file |
-| ⌘K / ⇧⌘K | Mark as read and open the next changed file / mark all as read |
-| ⌥⌘S | Side by side |
-| ⌥⌘U | Show only the changed parts of a file; click a row of unchanged lines to open it |
-| ⌥⌘[ / ⌥⌘] | Collapse / expand the function at the cursor (or click the arrow beside its line number) |
-| ⇧⌥⌘[ / ⇧⌥⌘] | Collapse / expand everything |
-| ⇧⌘M | Preview or source |
-| ⌘L | Follow live edits: open each file as it is edited |
+| ⌘2 | List what changed |
+| ⌥⌘↓ | Go to the next change, and on to the next file |
+| ⌘E | Comment on the selected lines |
+| ⇧⌘E | Copy all comments for your agent |
+| ⌘K | Mark as read and open the next changed file |
+| ⌘L | Follow your agent from file to file |
 
 <details>
 <summary><b>All the others</b></summary>
 
-| Keys | Action |
+| Keys | What they do |
 | --- | --- |
+| ⌘O | Open a folder |
+| ⌘P | Find a file by name |
 | ⌘F | Find in the open file |
+| ⇧⌘F | Search in all files, starting from the selected word |
+| ⌘-click or ⌃⌘J | Go to definition |
 | ⇧⌘-click or ⌃⌘U | Find uses |
 | ⇧⌘O | Go to a symbol in the file |
 | ⌃G | Go to a line |
 | ⌘[ / ⌘] | Back / forward |
+| ⌥⌘↑ | Previous change |
+| ⌃⌘↓ / ⌃⌘↑ | Next / previous changed file |
+| ⌥⌘K / ⇧⌘K | Mark only the change at the cursor as read / mark everything as read |
+| ⌥⌘S | Side by side |
+| ⌥⌘U | Show only the changed parts of a file; click a row of unchanged lines to open it |
+| ⌘D | Show or hide changes in the code |
+| ⌃⌘W | Ignore changes in spaces and tabs |
 | ⌥⌘D | Compare with the last commit, or the last read |
 | ⇧⌘D | Choose what to compare with |
 | ⌃⌘H | History of this file |
 | ⌃⌘B | Who changed this line |
+| ⌥⌘[ / ⌥⌘] | Collapse / expand the function at the cursor (or click the arrow beside its line number) |
+| ⇧⌥⌘[ / ⇧⌥⌘] | Collapse / expand everything |
+| ⇧⌘M | Preview or source |
+| ⌥⌘B | Open the page in your browser |
+| ⌥Z | Wrap long lines |
 | ⇧⌘C | Copy a web link to the line |
 | ⌥⌘C / ⌥⌘R | Copy path / show in Finder |
-| ⌃⌘↓ / ⌃⌘↑ | Next / previous changed file |
-| ⌥⌘K | Mark only the change at the cursor as read |
-| ⌘D | Show or hide changes in the code |
-| ⌃⌘W | Ignore changes in spaces and tabs |
-| ⌥Z | Wrap long lines |
-| ⌥⌘B | Open the page in your browser |
 | ⌘T | Keep this tab open (or double-click it) |
 | ⌃⇥ / ⌃⇧⇥ / ⌘W | Next / previous / close tab |
+| ⌘1 | List the files |
 | ⌘B | Show or hide the sidebar |
 | ⌘+ / ⌘− / ⌘0 | Text size |
 
 </details>
 
-## Good to know
+## Questions
 
-- **Intel Macs:** the app is built for them, but so far only its inner workings have been tested there, not the window.
-- **Mac only for now.** The app is built on Apple’s own frameworks, which is what keeps it small and fast.
-- Definitions and symbols come from the shape of the code, not from a language server. That needs no setup in any language, but
-  it can miss unusual code.
-- If you try to type, the app will tell you no. Politely, most of the time.
-- What you’ve read is remembered for a month after you last opened a folder. For that, copies of its files stay on your Mac, in
-  `~/Library/Caches/CodeLurk`, but never of those that usually hold secrets, such as `.env`. **File > Open Recent > Clear Menu**
-  throws them away, except for folders that are open. [This](docs/details.md#removing-it) removes everything.
+### How do I see what Claude Code changed?
 
-More in [How it works](docs/details.md).
+Open the project in CodeLurk and press ⌘2. You get every file that changed since you last read it, with added and removed lines. Press
+⌘L to follow Claude Code while it works. It’s the same with Codex, Cursor, Gemini CLI, Copilot and Aider. CodeLurk watches the files,
+so it doesn’t matter who writes them. It could even be a colleague.
+
+### Is CodeLurk a lightweight alternative to VS Code?
+
+For reading, yes. For writing, no. Keep your editor for that, or leave it to your agent.
+
+### I’m vibe coding. Do I really have to read it?
+
+No. But somebody will, and better you than a hacker. CodeLurk keeps it short: you only see what’s new since you last looked.
+
+### Can I edit just one little thing?
+
+No. If you try, the app will tell you so. Politely, most of the time.
+
+### How is it different from `git diff`?
+
+`git diff` compares with a commit, and you run it again each time. CodeLurk compares with what you last read, updates by itself, and
+lets you comment on a line. The history also shows who changed a line, and which AI agent helped.
+
+### Does my code leave my Mac?
+
+No. CodeLurk goes online by itself only if you say yes: once a day it asks GitHub for a newer version, and gets it. Previews can’t
+reach the network at all. Here is [how updates work](docs/details.md#updates).
+
+### What does it keep on my Mac?
+
+Copies of your files as you last read them, in `~/Library/Caches/CodeLurk`, until a month after you last opened the folder. It never
+copies files that usually hold secrets, such as `.env`. **File > Open Recent > Clear Menu** throws the copies away, except for folders
+that are open. Here is [how to remove everything](docs/details.md#removing-it).
+
+### Is there a version for Linux or Windows?
+
+Not yet. We’re working on Linux, and Windows comes after that. Choose **Watch > Custom > Releases** at the top of this page, and
+GitHub tells you when it’s there.
+
+### Does it run on Intel Macs?
+
+It’s built for them, but so far only its inner workings have been tested there, not the window.
+[Tell us](https://github.com/ShivaRajBadu/codelurk/issues) how it goes.
+
+### What does it cost?
+
+Nothing. It’s free and open source.
+
+More in [How it works](docs/details.md). Something else? [Open an issue](https://github.com/ShivaRajBadu/codelurk/issues).
 
 ## Built with
 
 Swift and AppKit, and one third-party part: [Mermaid](https://github.com/mermaid-js/mermaid), which draws the diagrams on your Mac.
 
+Did CodeLurk catch your AI doing something silly? A star helps other people catch theirs.
+
 ## Licence
 
 [MIT](LICENSE). Use it, change it, share it. Just don’t add editing.<br><sub>(You may. It’s the MIT licence. We’d just be sad.)</sub>
+
+<sub>Not affiliated with Anthropic, OpenAI, Microsoft, Google or Cursor. We only watch.</sub>

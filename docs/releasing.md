@@ -7,7 +7,8 @@
    **If it repairs something that does harm,** such as files that get lost, add its number as a third line, and leave that line there
    from then on. Copies that are older than this number show a card every day until they are up to date, instead of one line once.
    Nobody should see that card for anything less.
-2. Write the notes for the release into a file outside this repository, commit everything else, and push it to `main`.
+2. If the window looks different now, make the pictures in the README again with `scripts/pictures.sh`. Write the notes for the
+   release into a file outside this repository, commit everything else, and push it to `main`.
 3. Run `scripts/release.sh "<title>" <file with the notes>`, and leave this folder alone until it is done. It stops as soon as
    something isn't right.
 
