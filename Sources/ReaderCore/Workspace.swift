@@ -21,7 +21,8 @@ public final class Workspace {
         ".turbo", ".cache", ".venv", "venv", "__pycache__", ".pytest_cache", "Pods", "DerivedData",
         "coverage", ".gradle", ".idea", ".terraform", ".svelte-kit", ".vercel",
     ]
-    public static let maxFiles = 100_000
+    /// Checks set it lower.
+    public internal(set) static var maxFiles = 100_000
     /// Above this size, compare size and date instead of reading both versions.
     static let maxCompareSize: off_t = 20_000_000
     static let maxCopyBudget = 200_000_000
@@ -113,6 +114,7 @@ public final class Workspace {
     public static func keepMemory() { FolderMemory.place = FolderMemory.usualPlace }
     /// Forgets what was read, except in folders that are open.
     public static func forgetFolders() { FolderMemory.clean(all: true) }
+    public static var remembersFolders: Bool { FolderMemory.place.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0) }?.isEmpty == false }
 
     /// Removes copies left behind by a session that crashed, and what nobody needs any more.
     public static func removeStaleSessions() {
@@ -296,7 +298,8 @@ public final class Workspace {
 
     /// Runs on `queue` so it can never race an event callback. Pass wait when quitting.
     public func stop(wait: Bool = false) {
-        stopLock.lock(); stopRequested = true; stopLock.unlock()
+        stopLock.lock(); let isFirst = !stopRequested; stopRequested = true; stopLock.unlock()
+        if isFirst { FolderMemory.isClosing(root, true) }
         let work = { [self] in
             // A window that closes stops it, and so does the app when it quits.
             if isStopped { return }
@@ -309,6 +312,7 @@ public final class Workspace {
             if let memory { if isComplete { remember(memory) } else { memory.clear() } } else { Self.discard(store) }
             copies.close()
             memory = nil
+            FolderMemory.isClosing(root, false)
         }
         if wait { queue.sync(execute: work) } else { queue.async(execute: work) }
     }
@@ -448,11 +452,16 @@ public final class Workspace {
 
     private func isSecret(_ rel: String) -> Bool { Self.isSecret(rel) }
 
-    /// Files that usually hold passwords or keys.
-    public static func isSecret(_ rel: String) -> Bool {
-        let name = (rel as NSString).lastPathComponent.lowercased()
-        return name.hasPrefix(".env") || [".pem", ".key", ".p12", ".pfx"].contains { name.hasSuffix($0) }
+    /// Files that usually hold passwords or keys. Their text is never kept anywhere.
+    public static func isSecret(_ path: String) -> Bool {
+        let name = path.lastPart.lowercased()
+        return name.hasPrefix(".env") || secretNames.contains(name) || secretEndings.contains { name.hasSuffix($0) } || strstr(path, ".envs/") != nil
     }
+    private static let secretEndings = [".env", ".pem", ".key", ".p12", ".pfx", ".p8", ".ppk", ".jks", ".keystore", ".kdbx"]
+    private static let secretNames: Set<String> = [
+        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", ".npmrc", ".pypirc", ".netrc", "_netrc", ".pgpass", ".git-credentials", ".htpasswd",
+        "credentials", "credentials.json", "secrets.yml", "secrets.yaml", "secrets.json", "secrets.toml",
+    ]
 
     private func keepCopy(_ rel: String) {
         let file = root + "/" + rel
@@ -738,6 +747,8 @@ public final class Workspace {
     /// Looks for changes in what a scan found, and for files in these folders that are gone, since those don't show up in a scan.
     private func compare(_ scan: Scan, in folders: Set<String>) {
         for f in scan.files where !unchangedOnDisk(f) { if isStopping { return }; evaluate(f) }
+        // The list ends before some that are known.
+        if scan.truncated { for f in known.subtracting(scan.files) where !isInsideIgnored(f) && !unchangedOnDisk(f) { if isStopping { return }; evaluate(f) } }
         if folders.isEmpty { return }
         var st = stat(), real = ["": true]
         func isReal(_ folder: String) -> Bool {
@@ -753,8 +764,6 @@ public final class Workspace {
         }
         let gone = known.filter(vanished) + changes.keys.filter { !known.contains($0) && vanished($0) }
         for f in gone { if isStopping { return }; evaluate(f) }
-        // The list ends before some that are known.
-        if scan.truncated { for f in known.subtracting(scan.files) where !isInsideIgnored(f) && !unchangedOnDisk(f) { if isStopping { return }; evaluate(f) } }
     }
 
     /// Cheap check: a copy has the size and date of its file.

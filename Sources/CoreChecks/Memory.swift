@@ -10,11 +10,13 @@ final class Session {
     let w: Workspace
     private(set) var changes: [String: Change] = [:], returned: Int?, ready = false
     var troubles: [Workspace.Trouble?] = []
-    init(_ root: String, remembers: Bool = true) {
+    /// - Parameter starts: Otherwise the check does that itself, for example while it does something else.
+    init(_ root: String, remembers: Bool = true, starts: Bool = true) {
         w = Workspace(root: root, remembers: remembers)
         w.onChange = { [weak self] c, _ in self?.changes = c }
         w.onReturn = { [weak self] in self?.returned = $0 }
         w.onTrouble = { [weak self] in self?.troubles.append($0) }
+        if !starts { return }
         w.start { [weak self] in self?.ready = true }
         until { ready }
     }
@@ -84,7 +86,7 @@ func checkMemory(random: Bool) {
     // Stopped in the middle
     let mine = place + "/" + FolderMemory.name(p), aside = home + "/aside"
     /// Puts back what was on disk at some moment, as if the app had died then.
-    func crash(_ s: Session, _ during: () -> Void = {}) { try? files.removeItem(atPath: aside); try! files.copyItem(atPath: mine, toPath: aside); s.close(); during(); try! files.removeItem(atPath: mine); try! files.moveItem(atPath: aside, toPath: mine) }
+    func crash(_ s: Session, _ during: () -> Void = {}) { try? files.removeItem(atPath: aside); until { !files.fileExists(atPath: mine + "/heavy") }; try! files.copyItem(atPath: mine, toPath: aside); s.close(); during(); try! files.removeItem(atPath: mine); try! files.moveItem(atPath: aside, toPath: mine) }
     s = Session(p); put("a.txt", "after\n"); until { s.changes["a.txt"] != nil }; crash(s); s = Session(p); check(s.list == ["a.txt modified"] && s.before("a.txt") == "a3\n", "a crash loses nothing \(s.list)"); s.w.markAllRead(); until { s.changes.isEmpty }; crash(s)
     s = Session(p); check(s.list.isEmpty, "nor does one after reading \(s.list)"); s.close(); unlink(mine + "/state.json"); put("a.txt", "x\n"); s = Session(p); check(s.returned == nil && s.list.isEmpty, "copies that were never finished count for nothing"); s.close()
     for junk in ["", "{", "[]", #"{"format":2,"root":"\#(p)","isPartial":false,"since":1,"stamps":{}}"#, #"{"format":1,"root":"/another","isPartial":false,"since":1,"stamps":{}}"#] { try! junk.write(toFile: mine + "/state.json", atomically: true, encoding: .utf8); s = Session(p); check(s.returned == nil && s.list.isEmpty && s.all.contains("a.txt"), "nor does a damaged note (\(junk.prefix(12)))"); s.close() }

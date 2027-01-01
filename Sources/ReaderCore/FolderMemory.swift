@@ -6,8 +6,9 @@ import Foundation
 /// nobody should wonder where their space went: large files aren't kept, there is a limit for each folder, and what wasn't
 /// opened for a month goes.
 final class FolderMemory {
-    /// Larger files are only remembered by their size and date.
-    static let maxFile: off_t = 2_000_000, maxFolder: off_t = 200_000_000, maxFolders = 20, maxAge = 30 * 86_400.0
+    /// Larger files are only remembered by their size and date. Checks set lower limits.
+    static var maxFile: off_t = 2_000_000, maxFolder: off_t = 200_000_000
+    static let maxFolders = 20, maxAge = 30 * 86_400.0
     /// Nil keeps nothing, as in tests.
     static var place: String?
     static let usualPlace = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/folders").path
@@ -25,9 +26,13 @@ final class FolderMemory {
 
     let root: String, path: String
     private let lock: Int32
-    /// Those that this app has open, or is just closing.
-    private static var inUse: Set<String> = []
+    /// Those that this app is just closing. Who opens one of them again waits for that.
+    private static var closing: Set<String> = []
     private static let guarding = NSLock()
+    static func isClosing(_ root: String, _ now: Bool) {
+        guarding.lock(); defer { guarding.unlock() }
+        if now { closing.insert(root) } else { closing.remove(root) }
+    }
 
     /// Nil if another copy of the app has this folder open.
     init?(_ root: String) {
@@ -42,19 +47,15 @@ final class FolderMemory {
             if let l = Self.lock(path) {
                 lock = l
                 unlink(path + "/heavy")
-                Self.guarding.lock(); Self.inUse.insert(path); Self.guarding.unlock()
                 return
             }
-            Self.guarding.lock(); if Self.inUse.contains(path) { isClosing = true }; Self.guarding.unlock()
+            Self.guarding.lock(); if Self.closing.contains(root) { isClosing = true }; Self.guarding.unlock()
             if i >= 25, !isClosing { break }
             usleep(20_000)
         }
         return nil
     }
-    deinit {
-        Self.guarding.lock(); Self.inUse.remove(path); Self.guarding.unlock()
-        close(lock)
-    }
+    deinit { close(lock) }
 
     private static func makeFolder(_ path: String) { try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
     /// Ends with the app, whatever happens to it.

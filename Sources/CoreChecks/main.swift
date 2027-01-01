@@ -6,7 +6,7 @@ import ReaderCore
 let timed: [(name: String, run: () -> Void)] = [("languages-speed", checkLanguageSpeed), ("memory-speed", checkMemorySpeed)]
 let parts: [(name: String, run: () -> Void)] = [
     ("core", checkCore), ("changes", checkChanges), ("markdown-text", checkMarkdownText), ("watching", checkWatching), ("saving", checkSaving), ("folds", checkFolds),
-    ("languages", checkLanguages), ("partial", checkPartialRead), ("outside", checkOutside), ("releases", checkReleases), ("memory", { checkMemory(random: CommandLine.arguments.contains("--random")) }),
+    ("languages", checkLanguages), ("partial", checkPartialRead), ("outside", checkOutside), ("kept", checkKept), ("releases", checkReleases), ("memory", { checkMemory(random: CommandLine.arguments.contains("--random")) }),
 ] + gitParts + timed
 
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
