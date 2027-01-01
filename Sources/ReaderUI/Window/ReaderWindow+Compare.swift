@@ -4,7 +4,7 @@ import ReaderCore
 /// What the code is compared with, and showing both versions side by side.
 extension ReaderWindow {
     /// Starts comparing with something else. The list and the code change together, once git has answered.
-    func compare(with new: Comparison, thenOpen file: (path: String, position: CodeView.Position)? = nil) {
+    func compare(with new: Comparison, thenOpen file: (path: String, position: Sheet.Position)? = nil) {
         guard workspace != nil else { return }
         wanted = new
         fileToOpen = file
@@ -239,7 +239,7 @@ extension ReaderWindow {
             if let outer = closed.intersection(inside).min(by: { $0.line < $1.line }) { folds[current]!.remove(outer) }
         }
         // The lines appear where the row was, not above the screen.
-        code.nextAnchor = (lines.lowerBound, code.textView.y(ofRow: row) - code.textView.visibleRect.minY)
+        code.nextAnchor = (lines.lowerBound, Double(code.sheet.line(ofRow: row)) - code.textView.screen.top)
         reload()
     }
     @objc func toggleSpaces() { Settings.ignoreSpaces.value.toggle() }

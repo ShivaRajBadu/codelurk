@@ -18,7 +18,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     var current: String?
     var isLoading = false
     var generation = 0
-    var loadingPosition: CodeView.Position?
+    var loadingPosition: Sheet.Position?
     var tabs: [Tab] = []
     struct Place { let path: String; let line: Int32 }
     var back: [Place] = [], forward: [Place] = []
@@ -43,7 +43,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     var gitProblem: Git.Problem?
     var compareRemark = ""
     /// Opened as soon as the comparison is ready.
-    var fileToOpen: (path: String, position: CodeView.Position)?
+    var fileToOpen: (path: String, position: Sheet.Position)?
     let gitChanges = GitQuestion(), gitPlace = GitQuestion()
     let lineCounter = LineCounter()
     var isCheckingGit: Bool { gitChanges.isWaiting }
@@ -380,12 +380,12 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     // MARK: File
 
-    func open(_ rel: String, position requested: CodeView.Position? = nil, remember: Bool = true) {
+    func open(_ rel: String, position requested: Sheet.Position? = nil, remember: Bool = true) {
         guard let workspace else { return }
         let change = changes[rel]
         let tab = tabs.first { $0.path == rel && $0.wasLeft }, isSame = rel == current
         // Back where you were, unless it has changed since.
-        let usual: CodeView.Position = change?.kind == .modified && tab?.seen != change ? .firstChange : tab.map { .restore(line: $0.line) } ?? .top
+        let usual: Sheet.Position = change?.kind == .modified && tab?.seen != change ? .firstChange : tab.map { .restore(line: $0.line) } ?? .top
         var position = requested ?? (isSame ? .keep : usual)
         // A line number only means something in the source.
         if case .match = position { previewChoice[rel] = false }

@@ -118,8 +118,12 @@ final class CodeTextView: NSView {
         if rect.minY >= y(ofRow: rows.count) { return rows.count..<rows.count }
         return row(atY: rect.minY)..<row(atY: rect.maxY - 0.01) + 1
     }
-    /// The rows that the window shows now.
-    var rowsOnScreen: Range<Int> { rowRange(in: enclosingScrollView?.contentView.bounds ?? visibleRect) }
+    /// What the window shows now.
+    var screen: Sheet.Screen {
+        let r = enclosingScrollView?.contentView.bounds ?? visibleRect
+        return Sheet.Screen(top: Double((r.minY - Self.margin.height) / lineHeight), height: Double(r.height / lineHeight))
+    }
+    var rowsOnScreen: Range<Int> { sheet.rows(on: screen) }
 
     func row(at index: Int) -> Int { sheet.row(at: index) }
     func row(ofLine line: Int32) -> Int? { sheet.row(ofLine: line) }

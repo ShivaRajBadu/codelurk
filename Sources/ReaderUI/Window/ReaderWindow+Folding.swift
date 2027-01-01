@@ -46,8 +46,8 @@ extension ReaderWindow {
         code.endFinding() // It must not miss lines that go away now.
         folds[current] = new
         if let line, let row = code.textView.row(ofLine: line) {
-            let text = code.textView, top = text.visibleRect.minY
-            if top > 0 || text.y(ofRow: row) < top { code.nextAnchor = (line, max(0, text.y(ofRow: row) - top)) }
+            let top = code.textView.screen.top
+            if top >= 0 { code.nextAnchor = (line, max(0, Double(code.sheet.line(ofRow: row)) - top)) }
         }
         reload()
     }

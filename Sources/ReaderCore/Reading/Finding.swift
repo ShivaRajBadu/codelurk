@@ -2,7 +2,7 @@ extension Sheet {
     /// Where some words are, in order and never overlapping. Ignores case unless they have a capital letter.
     public static func matches(of words: String, in units: [UInt16], inside: Range<Int>? = nil, most: Int = Finding.most) -> [Range<Int>] {
         let matchCase = words.contains { $0.isUppercase }, wanted = matchCase ? Array(words.utf16) : words.utf16.map(small)
-        guard let first = wanted.first else { return [] }
+        if wanted.isEmpty { return [] }
         return units.withUnsafeBufferPointer { units in
             var out: [Range<Int>] = [], i = inside?.lowerBound ?? 0
             let end = (inside?.upperBound ?? units.count) - wanted.count

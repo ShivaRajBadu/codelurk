@@ -137,28 +137,17 @@ final class CodeView: NSView {
     }
 
     /// Where a line should be after the next reload, instead of what is at the top now.
-    var nextAnchor: (line: Int32, offset: CGFloat)?
+    var nextAnchor: Sheet.Anchor?
 
-    enum Position {
-        case top, firstChange, lastChange, keep, match(line: Int32, text: String), restore(line: Int32)
-        /// A heading that a link leads to, by its name.
-        case part(String)
-    }
-
-    func show(_ doc: Document, position: Position) {
+    func show(_ doc: Document, position: Sheet.Position) {
         defer { nextAnchor = nil }
         if let m = doc.message { show(message: m, image: doc.image, document: doc); return }
         show(image: nil)
         let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true && !isFinding
-        var anchor: (line: Int32, offset: CGFloat)?, isSameFile = false
-        var selection: Sheet.Kept?
-        if case .keep = position {
-            isSameFile = true
-            anchor = (nextAnchor ?? preview?.topLine.map { (Int32($0), 0) } ?? topAnchorLine()).map { (doc.newLine(of: $0.line), $0.offset) }
-            selection = sheet.kept(for: doc)
-        }
+        var held: Sheet.Held?
+        if case .keep = position { held = sheet.held(for: doc, on: textView.screen, anchor: nextAnchor ?? preview?.topLine.map { (Int32($0), 0) }) }
         let before = preview
-        show(preview: doc.preview, isSameFile: isSameFile)
+        show(preview: doc.preview, isSameFile: held != nil)
         let x = scroll.contentView.bounds.minX
         message.isHidden = !doc.rows.isEmpty || preview != nil
         message.stringValue = message.isHidden ? "" : "This file is empty."
@@ -177,30 +166,13 @@ final class CodeView: NSView {
         let digits = CGFloat(max(3, String(max(doc.rows.count, last + 1)).count))
         gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + 24
         layoutSubtreeIfNeeded()
-        switch position {
-        case .top, .part: scroll(toRow: 0, offset: 0)
-        case .firstChange, .lastChange:
-            var row = hunks.first
-            if case .lastChange = position { row = hunks.last }
-            scroll(toRow: row ?? 0, offset: row == nil ? 0 : scroll.contentView.bounds.height / 4)
-            sheet.jumped = row
-        case .match(let line, let query):
-            // The file may have been edited since the search, so the line can be gone.
-            guard let row = textView.row(ofLine: line) ?? doc.rows.indices.last else { break }
-            scroll(toRow: row, offset: scroll.contentView.bounds.height / 4)
-            selectRow(row, text: query)
-        case .restore(let line):
-            if let row = textView.row(ofLine: line) { scroll(toRow: row, offset: 0) }
-        case .keep:
-            if let anchor, let row = textView.row(ofLine: anchor.line) { scroll(toRow: row, offset: anchor.offset, x: x) }
-        }
-        if let selection { sheet.restore(selection); textView.selectionChanged() }
+        if let place = sheet.arrival(at: position, height: textView.screen.height, held: held) { go(to: place, x: x) }
         if let preview {
             switch position {
             case .restore(let line), .match(let line, _): _ = preview.show(line: Int(line), isJump: false)
             case .part(let name): _ = preview.show(part: name)
             // From the source to the page. A page that was there already keeps its own place.
-            case .keep: if let anchor, preview !== before { _ = preview.show(line: Int(anchor.line), isJump: false) }
+            case .keep: if let line = held?.line, preview !== before { _ = preview.show(line: Int(line), isJump: false) }
             case .top, .firstChange, .lastChange: break
             }
         }
@@ -218,24 +190,17 @@ final class CodeView: NSView {
         return nil
     }
 
-    /// The first current line on screen, so lines added above it don't move what you are reading.
-    private func topAnchorLine() -> (line: Int32, offset: CGFloat)? {
-        let visible = scroll.contentView.bounds
-        guard visible.minY > 0 else { return nil }
-        for i in textView.rowRange(in: visible) where textView.rows[i].isCurrent {
-            return (textView.rows[i].line, textView.y(ofRow: i) - visible.minY)
-        }
-        return nil
-    }
-
-    private func scroll(toRow row: Int, offset: CGFloat, x: CGFloat = 0) {
-        let clip = scroll.contentView
-        let y = row == 0 && offset == 0 ? 0 : textView.y(ofRow: row) - offset
-        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: x, y: max(0, y)), size: clip.bounds.size)).origin)
+    private func go(to a: Sheet.Arrival, x: CGFloat = 0) {
+        let clip = scroll.contentView, y = a.row == 0 && a.offset == 0 ? 0 : textView.y(ofRow: a.row) - CGFloat(a.offset) * textView.lineHeight
+        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: a.keepsSide ? x : 0, y: max(0, y)), size: clip.bounds.size)).origin)
         scroll.reflectScrolledClipView(clip)
+        textView.selectionChanged()
+        guard let place = a.place.map({ NSRange($0) }) else { return }
+        if a.isWords { textView.scrollRangeToVisible(place) } // They may be far to the right.
+        textView.flash(place)
     }
 
-    var topLine: Int32 { preview?.topLine.map(Int32.init) ?? topAnchorLine()?.line ?? 0 }
+    var topLine: Int32 { preview?.topLine.map(Int32.init) ?? sheet.anchor(on: textView.screen)?.line ?? 0 }
 
     /// The selected lines, or the line with the cursor, as they are numbered in the current file.
     /// The earlier version, beside the current one, gives the rows of that one.
@@ -257,15 +222,13 @@ final class CodeView: NSView {
     var hunks: [Int] { sheet.hunks }
     /// Goes to the next or previous change. Returns false if there are no more in this file.
     func jumpToChange(forward: Bool) -> Bool {
-        let quarter = scroll.contentView.bounds.height / 4, place = textView.row(atY: scroll.contentView.bounds.minY + quarter)
-        guard !scroll.isHidden, let target = sheet.nextChange(forward, visible: textView.rowsOnScreen, place: place) else { return false }
-        scroll(toRow: target, offset: quarter)
-        selectRow(target)
+        guard !scroll.isHidden, let place = sheet.jumpToChange(forward, from: textView.screen) else { return false }
+        go(to: place)
         return true
     }
 
     private func go(toMark row: Int?, y: CGFloat) {
-        if let row { scroll(toRow: row, offset: scroll.contentView.bounds.height / 4); selectRow(row); return }
+        if let row { go(to: sheet.jump(to: row, height: textView.screen.height)); return }
         let clip = scroll.contentView
         clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: clip.bounds.minX, y: y - clip.bounds.height / 2), size: clip.bounds.size)).origin)
         scroll.reflectScrolledClipView(clip)
@@ -325,12 +288,5 @@ final class CodeView: NSView {
         preview?.close()
         preview?.removeFromSuperview()
         preview = nil
-    }
-
-    private func selectRow(_ row: Int, text: String = "") {
-        let found = sheet.jump(to: row, words: text), place = NSRange(found.place)
-        textView.selectionChanged()
-        if found.isWords { textView.scrollRangeToVisible(place) } // They may be far to the right.
-        textView.flash(place)
     }
 }
