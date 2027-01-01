@@ -14,7 +14,7 @@ func checkReturn() {
     }
     func show(_ r: ReaderWindow, _ p: String) { r.open(p); wait(nil) { !r.isLoading } }
     func removed(_ r: ReaderWindow) -> [String] { let t = r.code.textView; return t.rows.indices.filter { t.rows[$0].kind == .removed }.map { (t.string as NSString).substring(with: t.characters(ofRow: $0)).trimmingCharacters(in: .newlines) } }
-    app { _, r in check(r.changes.isEmpty && r.status.stringValue.isEmpty, "the first time, everything counts as read"); show(r, "a.ts"); r.code.textView.setSelectedRange(NSRange(location: 0, length: 5)); r.writeNote(); _ = r.note!.view; r.note!.field.stringValue = "why?"; r.note!.addNote() }
+    app { _, r in check(r.changes.isEmpty && r.status.stringValue.isEmpty, "the first time, everything counts as read"); show(r, "a.ts"); r.code.textView.setSelectedRange(NSRange(location: 0, length: 5)); comment("why?", in: r) }
     write("project/a.ts", "const a = 2\n"); write("project/b.ts", "const b = 2\n"); write("project/new.ts", "const n = 1\n")
     app { _, r in
         check(Set(r.changes.keys) == ["a.ts", "b.ts", "new.ts"] && r.activity.buttons[1].count == 3, "what an agent did overnight is there in the morning \(r.changes.keys.sorted())"); check(r.status.stringValue == "Welcome back. 3 changed files and 1 comment are waiting for you", "and it says so (\(r.status.stringValue))")

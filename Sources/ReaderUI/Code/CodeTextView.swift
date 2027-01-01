@@ -25,8 +25,12 @@ final class CodeTextView: NSView {
 
     // Used in CodeTextView+Selecting
     var head: Int { sheet.head }
-    /// Someone tried to type.
-    var onType: (() -> Void)?
+    /// For saying something about what is selected.
+    weak var asking: Asking?
+    /// The pointer is over a row, or has left.
+    var onPoint: ((Int?) -> Void)?
+    /// Something is being selected with the mouse.
+    var isPicking = false
     /// The cursor is somewhere else.
     var onMove: (() -> Void)? { didSet { sheet.onMove = onMove } }
     var showsCursorLine: Bool { get { sheet.showsCursorLine } set { sheet.showsCursorLine = newValue } }
@@ -340,8 +344,13 @@ final class CodeTextView: NSView {
         link = found
     }
     func showLink(_ event: NSEvent?) { showLink(at: event?.modifierFlags.contains(.command) == true ? window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) } : nil) }
-    override func mouseMoved(with event: NSEvent) { if link != nil || event.modifierFlags.contains(.command) { showLink(event) } }
-    override func mouseExited(with event: NSEvent) { link = nil }
+    override func mouseMoved(with event: NSEvent) {
+        if link != nil || event.modifierFlags.contains(.command) { showLink(event) }
+        onPoint?(rowUnder(convert(event.locationInWindow, from: nil).y))
+    }
+    override func mouseExited(with event: NSEvent) { link = nil; onPoint?(nil) }
+    /// The row at a height, if there is one.
+    func rowUnder(_ y: CGFloat) -> Int? { y < Self.margin.height || y >= self.y(ofRow: rows.count) ? nil : row(atY: y) }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)

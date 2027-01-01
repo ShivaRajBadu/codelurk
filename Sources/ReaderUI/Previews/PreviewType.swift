@@ -63,6 +63,8 @@ final class PreviewHost {
     var root = ""
     /// Opens a web link in the browser, or a file of this folder here.
     var onLink: ((URL) -> Void)?
+    /// For saying something about what is selected.
+    weak var asking: Asking?
 }
 
 protocol PreviewView: NSView, OpenPage {
@@ -70,8 +72,8 @@ protocol PreviewView: NSView, OpenPage {
     var textView: NSTextView? { get }
     /// Scrolls to a heading or another place that links lead to, by its name.
     func show(part: String) -> Bool
-    /// The lines of the file that a comment would be about, and where they are on screen.
-    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)?
+    /// The lines of the file that a comment would be about, and where they are if they can be seen.
+    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect?)?
     /// Files in the folder changed, and the preview may be using them.
     func filesChanged()
     /// The view left the screen for good.
@@ -83,7 +85,7 @@ extension PreviewView {
     func show(line: Int, isJump: Bool) -> Bool { false }
     func show(part: String) -> Bool { false }
     var headings: [Heading]? { nil }
-    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)? { nil }
+    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect?)? { nil }
     func filesChanged(_ names: Set<String>) { if names.contains(where: PreviewFiles.isPagePart) { filesChanged() } }
     func filesChanged() {}
     func close() {}

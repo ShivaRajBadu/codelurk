@@ -59,6 +59,7 @@ let reader: ReaderWindow = {
     Settings.store = TestSettings()
     Settings.keepReviews()
     WayBack.place = dir + "/before"
+    Handed.begin()
     Starts.file = dir + "/starts"
     let r = ReaderWindow()
     r.window!.orderBack(nil)
@@ -110,6 +111,41 @@ extension CodeView {
 extension SearchPane {
     var matches: [SearchMatch] { found.matches }
     var isSearching: Bool { found.isSearching }
+}
+/// What was handed to agents. None of it may ever reach those that the person is really working with, or open an app.
+enum Handed {
+    static var posts: [(text: String, inbox: String)] = [], links: [URL] = [], isAnswered = true
+    static var agents = [Agent.clipboard]
+    static func begin() {
+        // Some of the system’s own views copy without asking us, so there is no other clipboard at all in here.
+        let ours: @convention(block) (AnyObject) -> NSPasteboard = { _ in board }
+        method_setImplementation(class_getClassMethod(NSPasteboard.self, #selector(getter: NSPasteboard.general))!, imp_implementationWithBlock(ours))
+        ClaudeSession.folder = dir + "/no-sessions"
+        Asking.everybody = { _ in agents }
+        Asking.post = { posts.append(($0, $1)); return isAnswered }
+        Asking.openLink = { links.append($0); return isAnswered }
+        Asking.bring = { _ in }
+    }
+}
+/// Something done with the mouse at a place in a view.
+func event(_ type: NSEvent.EventType, at p: NSPoint, in v: NSView, _ flags: NSEvent.ModifierFlags = [], clicks: Int = 1) -> NSEvent {
+    NSEvent.mouseEvent(with: type, location: v.convert(p, to: nil), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: v.window!.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+}
+/// Presses a key, which goes the same way as a real one.
+func press(_ key: String, _ flags: NSEvent.ModifierFlags = [], in r: ReaderWindow = reader) {
+    let w = r.window!, e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key.lowercased(), isARepeat: false, keyCode: 0)!
+    if r.asking.sees(e) || flags.contains(.command) && w.performKeyEquivalent(with: e) { return }
+    guard flags.contains(.command) else { w.firstResponder?.keyDown(with: e); return }
+    // A menu would ask the window in use, and that is the one somebody is working in.
+    let item = app.mainMenu!.items.compactMap(\.submenu).flatMap(\.items).first { $0.keyEquivalent == key && $0.keyEquivalentModifierMask == flags }!
+    w.firstResponder?.tryToPerform(item.action!, with: item)
+}
+func press(_ c: Character) { press(String(c)) }
+/// Says something about what is selected, as a person would: ⌘E, the words, and then ⌘↩ or Return.
+func comment(_ words: String, sends: Bool = false, in r: ReaderWindow = reader) {
+    r.writeNote()
+    r.asking.box.words = words
+    sends ? r.asking.box.sends() : r.asking.box.adds()
 }
 /// A clipboard of our own, so tests never touch the real one.
 let board = NSPasteboard(name: .init("codelurk-tests-\(getpid())"))

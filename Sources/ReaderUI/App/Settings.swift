@@ -34,6 +34,10 @@ enum Settings {
     static let keepsEditors = Setting(key: "keepsEditors", initial: false)
     /// The small picture of the file beside the code.
     static let codeMap = Setting(key: "codeMap", initial: true)
+    /// The box for a comment shows up when something is selected with the mouse.
+    static let asksWhenSelecting = Setting(key: "asksWhenSelecting", initial: true)
+    /// Who was told something last. See `Agent.id`.
+    static let agent = Setting(key: "agent", initial: "")
     /// "light", "dark", or like the Mac.
     static let look = Setting(key: "look", initial: "")
     static func applyLook() { NSApp.appearance = ["light": .aqua, "dark": .darkAqua][look.value].flatMap { NSAppearance(named: $0) } }

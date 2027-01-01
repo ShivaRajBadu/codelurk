@@ -15,9 +15,6 @@ private func missing(in root: NSView) -> [String] {
     all(in: root).compactMap { $0 as? NSControl }.filter { $0 is NSButton && !($0.superview is NSTableRowView) && $0.visibleRect.width > 1 && $0.isEnabled }
         .filter { b in !hands(b).contains { $0.insetBy(dx: -0.5, dy: -0.5).contains(b.visibleRect) } }.map { "\(type(of: $0)) \(($0 as? NSButton)?.title ?? "") \($0.toolTip ?? "")" }
 }
-private func event(_ type: NSEvent.EventType, at p: NSPoint, in v: NSView, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
-    NSEvent.mouseEvent(with: type, location: v.convert(p, to: nil), modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
-}
 
 /// Everything that can be clicked shows a hand, and nothing else does.
 func checkHands() {
@@ -69,7 +66,9 @@ func checkHands() {
     // Arrows beside functions
     openAndWait("src/util.ts"); window.layoutIfNeeded()
     let gutter = code.gutter, arrows = hands(gutter)
-    check(arrows.count == 1 && arrows[0].width == gutter.bounds.width && abs(arrows[0].midY - gutter.convert(NSPoint(x: 0, y: text.y(ofRow: 0) + text.lineHeight / 2), from: text).y) < 1, "the number of a function shows a hand: \(arrows)")
+    let level = gutter.convert(NSPoint(x: 0, y: text.y(ofRow: 0) + text.lineHeight / 2), from: text).y, left = arrows.filter { $0.minX == 0 }, right = arrows.filter { $0.maxX == gutter.bounds.maxX }
+    check(left.count == 1 && left[0].width < 20 && abs(left[0].midY - level) < 1, "the arrow of a function shows a hand: \(left)")
+    check(right.count == text.rows.count && right.allSatisfy { $0.minX > left[0].maxX } && left.count + right.count == arrows.count, "so does the plus sign beside each line, and nothing else: \(right)")
 
     // The cross of a tab
     let close = tabButtons()

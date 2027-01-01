@@ -80,8 +80,9 @@ extension Desk {
     /// Takes this message away, if it is still there.
     public func endNotice(_ text: String) { if notice == text || notice == nil { nextNotice() } }
 
-    /// Somebody tries to edit.
-    public func typed() { notify(["Nope. Your AI writes, you lurk.", "Nice try. This is a reading app.", "Not a single key does anything here. Press \(Keys.writeNote) to comment."].randomElement()!) }
+    /// What somebody hears who tries to edit.
+    public static let refusals = ["Nope. Your AI writes, you lurk.", "Nice try. This is a reading app.", "You can’t type here. Your agent can."]
+    public func typed() { notify(Self.refusals.randomElement()!) }
 }
 
 extension Change {

@@ -59,7 +59,7 @@ func checkSession() {
         // A comment
         let at = d.sheet.text.units.count - 5; d.sheet.select(from: at, to: at); w.perform(.writeNote)
         check(w.note.map { $0.place == "src/deep/three.js:2" && $0.code == "  return 33" && $0.comment.isEmpty } ?? false, "a comment is about the line with the cursor (\(w.note?.place ?? "none"))")
-        d.add(w.note!.saying("Why 33?")); check(w.about == "1 in review. Press \(copyKey) to copy" && d.can(.copyReview) && kept.count == 1, "it is collected, and kept in case the app ends")
+        d.add(w.note!.saying("Why 33?")); check(w.about == "1 in review. Press \(copyKey) to hand over" && d.can(.copyReview) && kept.count == 1, "it is collected, and kept in case the app ends")
         d.add(w.note!.saying("Really?")); w.perform(.copyReview)
         check(w.copied.last?.hasPrefix("Please address these 2 review comments:\n\n1. src/deep/three.js:2\n```\n  return 33\n```\nWhy 33?") == true && d.review.isEmpty && kept.isEmpty, "all of them are copied together, and then they are gone")
 

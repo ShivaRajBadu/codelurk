@@ -15,14 +15,13 @@ class PanelView: NSView {
 }
 
 /// A button without a frame, which lights up under the pointer.
-final class BarButton: HandButton {
+final class BarButton: HoverButton {
     var isChosen = false { didSet { needsDisplay = true; setAccessibilityValue(isChosen ? 1 : 0) } }
     var tint: NSColor = Theme.quietText { didSet { needsDisplay = true } }
     /// The picture isn’t a plain sign.
     var keepsColors = false
     /// A small number in the corner.
     var count = 0 { didSet { needsDisplay = true } }
-    private var isInside = false { didSet { if isInside != oldValue { needsDisplay = true } } }
     private let symbolSize: CGFloat
 
     init(_ symbol: String?, size: CGFloat = 13, title: String = "", help: String, _ target: AnyObject?, _ action: Selector?) {
@@ -48,16 +47,6 @@ final class BarButton: HandButton {
         let i = image?.size.width ?? 0, w = title.isEmpty ? 0 : words.size().width.rounded(.up)
         return NSSize(width: i + w + (i > 0 && w > 0 ? 4 : 0) + 12, height: 22)
     }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-    override func mouseEntered(with event: NSEvent) { isInside = true }
-    override func mouseExited(with event: NSEvent) { isInside = false }
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill() }
 
     override func draw(_ dirty: NSRect) {
         if isChosen || isInside && isEnabled { (isChosen ? Theme.chosen : Theme.hover).setFill(); NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill() }
@@ -188,16 +177,17 @@ final class ActivityBar: PanelView {
 /// The line at the bottom of the window.
 final class StatusBar: PanelView {
     static let height: CGFloat = 24
-    let branch: BarButton, changes: BarButton, live: BarButton, place: BarButton, indent = StatusBar.words(), ending = StatusBar.words(), language = StatusBar.words()
+    let branch: BarButton, changes: BarButton, live: BarButton, review: BarButton, place: BarButton, indent = StatusBar.words(), ending = StatusBar.words(), language = StatusBar.words()
     private static func words() -> NSTextField { let l = NSTextField(labelWithString: ""); l.font = .systemFont(ofSize: 11.5); l.textColor = Theme.quietText; return l }
 
     init(_ target: ReaderWindow) {
         branch = BarButton("arrow.triangle.branch", size: 11, help: "Compare with another version", target, #selector(ReaderWindow.showComparisons))
         changes = BarButton("circle.lefthalf.filled", size: 11, help: "Show the changes", target, #selector(ReaderWindow.showChanged))
         live = BarButton("dot.radiowaves.left.and.right", size: 11, title: "Follow", help: "Follow live edits (⌘L)", target, #selector(ReaderWindow.toggleFollow))
+        review = BarButton("text.bubble", size: 11, help: "The comments you collected for your agent", target, #selector(ReaderWindow.showReview(_:)))
         place = BarButton(nil, help: "Go to a line", target, #selector(ReaderWindow.showGoToLine))
         super.init(edges: [.maxYEdge])
-        let left = NSStackView(views: [branch, changes, live]), right = NSStackView(views: [place, indent, ending, language])
+        let left = NSStackView(views: [branch, changes, live, review]), right = NSStackView(views: [place, indent, ending, language])
         left.spacing = 4
         right.spacing = 14
         for s in [left, right] { s.translatesAutoresizingMaskIntoConstraints = false; addSubview(s); s.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true }

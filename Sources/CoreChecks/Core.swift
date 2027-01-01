@@ -142,13 +142,26 @@ func checkCore() {
 
     // Notes for an agent
     let note = AgentNote(path: "src/a b.ts", first: 3, last: 4, code: "x\n```", comment: " fix this \n", removed: false)
-    check(note.text == "src/a b.ts:3-4\n````\nx\n```\n````\nfix this", "note text")
+    check(note.text == "fix this\nsrc/a b.ts:3-4\n````\nx\n```\n````", "a note begins with what was said (\(note.text))")
     check(AgentNote(path: "a", first: 1, last: 1, code: "x", comment: "", removed: false, commit: "1a2b3c4").place == "a:1 in commit 1a2b3c4", "a note on an earlier version says which")
-    check(AgentNote.text([note, note]).hasPrefix("Please address these 2 review comments:\n\n1. src/a b.ts:3-4") , "several notes")
+    check(AgentNote.text([note, note]).hasPrefix("Please address these 2 review comments:\n\n1. fix this\nsrc/a b.ts:3-4") , "several notes")
     check(!AgentNote(path: "a", first: 1, last: 90, code: String(repeating: "x\n", count: 89), comment: "c", removed: false).text.contains("```"), "long selection sends only the place")
     let wide = String(repeating: "x", count: 1_000_000), gone = AgentNote(path: "a", first: 1, last: 1, code: wide, comment: "c", removed: true)
-    check(AgentNote(path: "a", first: 1, last: 1, code: wide, comment: "c", removed: false).text == "a:1\nc" && gone.text.count < 21_000 && gone.text.hasPrefix("a (deleted lines near 1)\n```\nxxx"), "and so does one endless line, but some of what was deleted is shown")
+    check(AgentNote(path: "a", first: 1, last: 1, code: wide, comment: "c", removed: false).text == "c\na:1" && gone.text.count < 21_000 && gone.text.hasPrefix("c\na (deleted lines near 1)\n```\nxxx"), "and so does one endless line, but some of what was deleted is shown")
     check((try? JSONDecoder().decode([AgentNote].self, from: JSONEncoder().encode([note, gone]))) == [note, gone], "notes can be saved")
+
+    check(AgentNote(path: "a", first: 1, last: 1, code: "x", comment: " \n", removed: false).text == "a:1\n```\nx\n```", "a note may also say nothing")
+
+    // Links that bring notes to another app
+    let link = PromptLink("app://new?in={folder}&q={text}", mostText: 120)
+    func said(_ u: URL?) -> String? { u.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value } }
+    let odd = AgentNote(path: "ü+&#.ts", first: 1, last: 1, code: "\ta = \"1+1\" & 2 // 100% \u{1B}[201~\u{202E}é", comment: "Is {folder} {text} right?", removed: false), there = PromptLink("app://new?in={folder}&q={text}").url(folder: "/a b/ü&q=x", [odd])
+    check(said(there) == "Is {folder} {text} right?\nü+&#.ts:1\n```\n    a = \"1+1\" & 2 // 100% ␛[201~⇄é\n```", "every sign arrives in another app, and what nobody sees can be seen (\(said(there) ?? "none"))")
+    check(there.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first?.value } == "/a b/ü&q=x" && there?.absoluteString.contains("+") == false && there?.absoluteString.allSatisfy(\.isASCII) == true, "the folder too (\(there?.absoluteString ?? "none"))")
+    let long = AgentNote(path: "a.ts", first: 1, last: 9, code: String(repeating: "x\n", count: 30), comment: "Shorter", removed: false), lost = AgentNote(path: "a.ts", first: 1, last: 9, code: String(repeating: "x\n", count: 20), comment: "Why", removed: true)
+    check(said(link.url(folder: "/", [long])) == "Shorter\na.ts:1-9", "long code stays out, for the agent can look it up")
+    check(said(PromptLink("app://new?q={text}", mostText: 190).url(folder: "/", [long, lost])).map { $0.contains("1. Shorter\na.ts:1-9\n\n2. Why") && !$0.contains("x") } == true && said(PromptLink("app://new?q={text}", mostText: 330).url(folder: "/", [long, lost])).map { $0.contains("1. Shorter\na.ts:1-9\n\n2. Why") && $0.contains("x\nx") } == true, "deleted lines stay in if there is room, for nobody can look them up")
+    check(link.url(folder: "/", [long.saying(String(repeating: "long ", count: 40))]) == nil && PromptLink("app://new?in={folder}&q={text}", mostInAll: 60).url(folder: "/", [long]) != nil && PromptLink("app://new?in={folder}&q={text}", mostInAll: 60).url(folder: "/a/very/long/name/of/a/folder/", [long]) == nil, "what doesn’t fit isn’t cut off in the middle")
 
     // Git, in a throwaway repository
     let gdir = NSTemporaryDirectory() + "codelurk-git-\(getpid())"

@@ -50,7 +50,7 @@ func checkCommits() {
     openAndWait("app.ts")
     check(text.string == "one\ntwo\n2\nthree\nfour" && reader.status.stringValue.hasSuffix("in \(hash("HEAD~1").prefix(7)) Fix login"), "its version is shown, not the one on disk: \(reader.status.stringValue)")
     shot("g4-commit"); shot("g4-commit-dark", dark: true)
-    reader.writeNote(); _ = reader.note!.view; reader.note!.copyNote(); check(copied().hasPrefix("app.ts:1 in commit \(hash("HEAD~1").prefix(7))"), "a comment says which version it is about")
+    comment("Why?", sends: true); check(copied().hasPrefix("Why?\napp.ts:1 in commit \(hash("HEAD~1").prefix(7))"), "a comment says which version it is about")
     write("app.ts", "zero\none\n2\nthree\nsix\n"); wait(nil) { reader.unread["app.ts"]?.date != unread["app.ts"]?.date }; spin(0.3)
     check(text.string == "one\ntwo\n2\nthree\nfour" && settled(), "edits on disk don’t touch it")
     openAndWait("fresh.ts"); check(reader.status.stringValue.hasPrefix("Not changed in") && text.string == "new", "a file that isn’t in the commit is shown as it is now")

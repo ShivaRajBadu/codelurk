@@ -36,10 +36,11 @@ func checkHabits() {
     check(same?.removed == false && same.map { (SourceText(data: fm.contents(atPath: dir + "/long.txt")!)!).lineRange($0.first - 1) }.map { r in String(decoding: SourceText(data: fm.contents(atPath: dir + "/long.txt")!)!.units[r], as: UTF16.self) } == "line 300 of the file", "and has the line number of the current version where the line still exists")
     Settings.sideBySide.value = false; wait(nil) { !reader.isLoading && reader.oldCode?.isHidden == true }
     window.makeFirstResponder(text); select("line 700 of"); reader.writeNote()
-    if let note = reader.note, note.popover.isShown {
-        note.field.stringValue = "half a thought"; reader.writeNote()
-        check(reader.note === note && note.field.stringValue == "half a thought", "⌘E again keeps what was written"); note.popover.close()
-    } else { check(false, "the comment box opens") }
+    let box = reader.asking.box; check(reader.asking.isOpen, "the comment box opens")
+    box.words = "half a thought"; reader.writeNote(); check(reader.asking.isOpen && box.words == "half a thought", "⌘E again keeps what was written")
+    write("long.txt", "one more\n" + more + lines(1...50) + lines(100...1000) + "a new end\n"); wait(nil) { !reader.isLoading && code.document.added == 102 }
+    check(reader.asking.isOpen && box.words == "half a thought", "so does an edit by the agent"); let number = reader.asking.note!.first; box.sends()
+    check(copied() == "half a thought\nlong.txt:\(number + 1)\n```\nline 700 of the file\n```\n", "and the comment has the line number of now (\(copied()), not \(number))"); reader.asking.close()
 
     // Text size
     scrollTo("line 500 of"); for _ in 0..<4 { reader.biggerText() }; wait(nil) { !reader.isLoading }

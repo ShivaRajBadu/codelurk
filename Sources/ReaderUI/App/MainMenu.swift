@@ -90,7 +90,7 @@ enum MainMenu {
         let menu = NSMenu(title: "Settings")
         [updates, item("Update Automatically", #selector(AppDelegate.toggleUpdates)), item("What’s New", #selector(AppDelegate.showWhatsNew)), line,
          looks, item("Bigger Text", #selector(ReaderWindow.biggerText), "+"), item("Smaller Text", #selector(ReaderWindow.smallerText), "-"), line,
-         item("Code Map", #selector(ReaderWindow.toggleCodeMap)), item("Wrap Lines", #selector(ReaderWindow.toggleWrapping), "z", .option), item("Ignore Whitespace", #selector(ReaderWindow.toggleSpaces), "w", [.command, .control]), line,
+         item("Code Map", #selector(ReaderWindow.toggleCodeMap)), item("Offer to Comment When Selecting", #selector(ReaderWindow.toggleAsking)), item("Wrap Lines", #selector(ReaderWindow.toggleWrapping), "z", .option), item("Ignore Whitespace", #selector(ReaderWindow.toggleSpaces), "w", [.command, .control]), line,
          item("Meet Kevin (Tour)", #selector(AppDelegate.startTour))].forEach(menu.addItem)
         return menu
     }
@@ -106,6 +106,7 @@ enum MainMenu {
         item("Changes", #selector(ReaderWindow.showChanged), "2"),
         item("Show or Hide Sidebar", #selector(ReaderWindow.toggleSidebar(_:)), "b"),
         item("Code Map", #selector(ReaderWindow.toggleCodeMap)),
+        item("Offer to Comment When Selecting", #selector(ReaderWindow.toggleAsking)),
         looks,
         line,
         item("Preview", #selector(ReaderWindow.togglePreview), "m", [.command, .shift]),

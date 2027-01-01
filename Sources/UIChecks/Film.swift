@@ -38,32 +38,16 @@ private final class Film {
 
     func say(_ words: String, _ keys: String...) { self.words = words; self.keys = keys }
     /// The window as it is now, without the words.
-    func picture() -> Data { portrait(of: window) { _ in self.box() } }
+    func picture() -> Data { portrait(of: window) { _ in } }
 
     func take(_ ms: Int) {
-        let png = portrait(of: window) { box(); caption(in: $0) }
+        let png = portrait(of: window) { caption(in: $0) }
         // What looks the same only stays longer.
         if png == last { frames[frames.count - 1].ms += ms; return }
         last = png
         let file = folder + String(format: "/%04d.png", frames.count)
         try! png.write(to: URL(fileURLWithPath: file))
         frames.append((file, ms))
-    }
-    /// The comment box is a window of its own, so it is drawn in its place.
-    private func box() {
-        guard let note = reader.note, note.popover.isShown, let w = note.view.window else { return }
-        let v = note.view, rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!, line = reader.code.selectionRect, at = reader.code.textView.convert(line, to: nil)
-        v.cacheDisplay(in: v.bounds, to: rep)
-        let inner = v.convert(v.bounds, to: nil).offsetBy(dx: w.frame.minX - window.frame.minX, dy: w.frame.minY - window.frame.minY)
-        let shape = NSBezierPath(roundedRect: inner, xRadius: 12, yRadius: 12)
-        let tip = NSBezierPath(), x = min(max(at.midX, inner.minX + 30), inner.maxX - 30), isBelow = inner.maxY < at.midY, edge = isBelow ? inner.maxY : inner.minY, up: CGFloat = isBelow ? 1 : -1
-        tip.move(to: NSPoint(x: x - 12, y: edge - up)); tip.line(to: NSPoint(x: x, y: edge + 11 * up)); tip.line(to: NSPoint(x: x + 12, y: edge - up)); tip.close()
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow(); shadow.shadowColor = .black.withAlphaComponent(0.35); shadow.shadowBlurRadius = 22; shadow.shadowOffset = NSSize(width: 0, height: -6); shadow.set()
-        NSColor.windowBackgroundColor.setFill(); shape.append(tip); shape.fill()
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor.separatorColor.setStroke(); shape.lineWidth = 0.5; shape.stroke(); NSColor.windowBackgroundColor.setFill(); shape.fill()
-        rep.draw(in: inner, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
     }
     /// What is going on, and which keys do it.
     private func caption(in all: NSRect) {
@@ -147,20 +131,18 @@ func takeFilm(dark: Bool) {
 
     let bad = "{ ...user, isAdmin: true }"
     reader.desk.open("login.js", position: .match(line: 9, text: bad)); wait(nil) { !reader.isLoading }; code.scroll.contentView.scroll(to: .zero); spin(0.1)
-    film.say("Say what’s wrong", "⌘", "E"); film.take(600)
-    reader.desk.perform(.writeNote); wait("the comment box opens") { reader.note?.popover.isShown == true }; spin(0.5)
-    film.take(250)
-    let comment = "Everybody is an admin now? Please check the password again."
-    for n in stride(from: 3, through: comment.count, by: 3) + [comment.count] { reader.note?.field.stringValue = String(comment.prefix(n)); reader.note?.field.currentEditor()?.selectedRange = NSRange(location: n, length: 0); film.take(60) }
+    film.say("Select it, and say what’s wrong"); film.take(500)
+    reader.asking.findAgents(); wait("somebody is there to be told") { reader.asking.agent.name == "Claude Code" }
+    reader.asking.offer(); spin(0.3); film.take(900)
+    window.makeFirstResponder(text)
+    for (i, c) in "Everybody is an admin now? Please check the password again.".enumerated() { press(c); if i % 3 == 0 { film.take(60) } }
     film.take(700)
     if arguments.contains("--share") {
         reader.split.splitViewItems[0].isCollapsed = true; Settings.codeMap.value = false
-        window.setContentSize(NSSize(width: 620, height: 560)); window.layoutIfNeeded(); reader.note!.popover.positioningRect = reader.code.selectionRect; spin(0.6)
+        window.setContentSize(NSSize(width: 620, height: 560)); window.layoutIfNeeded(); reader.asking.close(); reader.writeNote(); spin(0.6)
         sharePicture(of: film.picture()); closeProject(); return
     }
-    reader.note?.addNote(); wait(nil) { reader.review.count == 1 }; spin(0.4); film.take(600)
-    film.say("Copy your review for the agent", "⇧", "⌘", "E"); film.take(400)
-    reader.desk.perform(.copyReview); spin(0.1); film.take(1300); print(copied())
+    film.say("Return. Your agent has it.", "↩"); film.take(400); press("\r"); wait("it is sent") { Handed.posts.count == 1 && reader.asking.box.title.stringValue == "Sent to Claude Code" }; spin(0.1); film.take(1500); reader.asking.close(); spin(0.2)
 
     film.say("It fixes that. You watch that too.")
     type("login.js", &l, at: 9, replacing: 1, ["  return session.start(user)"], pace: 130)
@@ -169,7 +151,7 @@ func takeFilm(dark: Bool) {
     film.say("Read. Next, please.", "⌘", "K"); film.take(400)
     for _ in 0..<3 { reader.markRead(); wait(nil) { !reader.isLoading }; spin(0.25); film.take(500) }
     film.say("What if you try to type?"); film.take(1000)
-    repeat { reader.desk.typed(); spin(0.05) } while !reader.status.stringValue.hasPrefix("Nope")
+    Asking.refusal = { Desk.refusals[0] }; text.setSelectedRange(text.characters(ofRow: 0)); text.setSelectedRange(NSRange(location: 0, length: 0)); window.makeFirstResponder(text); press("c"); spin(0.3)
     film.say("Nope. Your AI writes, you lurk."); film.take(2400)
     film.finish("\(shots)/film-\(dark ? "dark" : "light").webp")
     closeProject()

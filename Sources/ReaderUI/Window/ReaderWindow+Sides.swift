@@ -13,6 +13,7 @@ extension ReaderWindow {
             v.textView.onNameClick = code.textView.onNameClick
             v.textView.onCopy = code.textView.onCopy
             v.textView.onGap = code.textView.onGap
+            v.textView.asking = asking
             v.translatesAutoresizingMaskIntoConstraints = false
             parent.addSubview(v, positioned: .below, relativeTo: code) // Under what lies on the code.
             splitConstraints = [v.leadingAnchor.constraint(equalTo: parent.leadingAnchor), v.topAnchor.constraint(equalTo: code.topAnchor), v.bottomAnchor.constraint(equalTo: code.bottomAnchor),
@@ -44,9 +45,9 @@ extension ReaderWindow {
         isSyncing = false
     }
 
-    /// The side with the keyboard, or the current version.
+    /// The side with the keyboard, or the current version. While somebody writes, it is the side that is about.
     var sideInUse: CodeView {
-        guard let oldCode, !oldCode.isHidden, window?.firstResponder === oldCode.textView else { return code }
+        guard let oldCode, !oldCode.isHidden, window?.firstResponder === oldCode.textView || asking.hasKeyboard && asking.side === oldCode else { return code }
         return oldCode
     }
 }

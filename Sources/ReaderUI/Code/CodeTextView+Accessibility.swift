@@ -14,6 +14,7 @@ extension CodeTextView {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+    override func accessibilityPerformShowMenu() -> Bool { guard let asking, !rows.isEmpty else { return false }; asking.openMenu(nil); return true }
     override func accessibilityValue() -> Any? { string }
     override func accessibilityNumberOfCharacters() -> Int { text.units.count }
     override func accessibilitySelectedText() -> String? { substring(selectedRange()) }

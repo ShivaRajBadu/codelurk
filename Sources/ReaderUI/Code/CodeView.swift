@@ -74,13 +74,14 @@ final class CodeView: NSView {
             NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: name, object: scroll.contentView)
         }
         textView.onMove = { [weak self] in self?.onPlace?() }
+        textView.onPoint = { [weak self] in self?.gutter.pointed = $0 }
         applyMetrics()
         show(message: "")
     }
     required init?(coder: NSCoder) { fatalError() }
 
     var onScroll: (() -> Void)?
-    @objc private func scrolled() { textView.fit(); gutter.needsDisplay = true; window?.invalidateCursorRects(for: gutter); map.needsDisplay = true; marks.update(); onScroll?(); onPlace?() }
+    @objc private func scrolled() { textView.fit(); gutter.pointed = nil; gutter.needsDisplay = true; window?.invalidateCursorRects(for: gutter); map.needsDisplay = true; marks.update(); onScroll?(); onPlace?() }
     /// The cursor or the part on screen has moved.
     var onPlace: (() -> Void)?
 
@@ -162,7 +163,7 @@ final class CodeView: NSView {
         // Numbers only go up, so the last ones are the widest. With hidden lines they are far above the number of rows.
         let last = Int(max(doc.rows.last { $0.isCurrent }?.line ?? 0, doc.rows.last { $0.kind != .filler }?.line ?? 0))
         let digits = CGFloat(max(3, String(max(doc.rows.count, last + 1)).count))
-        gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + 24
+        gutterWidth.constant = ("8" as NSString).size(withAttributes: [.font: gutter.font]).width * digits + GutterView.room
         layoutSubtreeIfNeeded()
         if let place = sheet.arrival(at: position, height: textView.screen.height, held: held) { go(to: place, x: x) }
         if let preview {
@@ -205,14 +206,39 @@ final class CodeView: NSView {
         return sheet.selectedLines(visible: textView.rowsOnScreen, beside: right)
     }
 
-    /// Where the selection is on screen, for placing a popover.
-    var selectionPlace: (view: NSView, rect: NSRect) { preview?.selectedLines().map { ($0.view, $0.place) } ?? (textView, selectionRect) }
-    var selectionRect: NSRect {
-        let s = textView.selectedRange()
+    /// Where the selection or the cursor is, as far as that can be seen.
+    var selectionOnScreen: (view: NSView, rect: NSRect)? {
+        if let preview { return preview.selectedLines().flatMap { l in l.place.map { (l.view, $0) } } }
+        let s = textView.selectedRange(), seen = textView.visibleRect
         let cursor = NSRect(origin: textView.place(of: s.location), size: NSSize(width: 1, height: textView.lineHeight))
-        let r = textView.rects(for: s, within: textView.rowRange(in: textView.visibleRect)).reduce(s.length == 0 ? cursor : .null) { $0.union($1) }
-        let visible = r.isNull ? r : r.intersection(textView.visibleRect)
-        return visible.isEmpty ? NSRect(x: textView.visibleRect.minX + 40, y: textView.visibleRect.midY, width: 1, height: 1) : visible
+        let r = textView.rects(for: s, within: textView.rowRange(in: seen)).reduce(s.length == 0 ? cursor : .null) { $0.union($1) }
+        return !r.isNull && r.intersects(seen) ? (textView, r.intersection(seen)) : nil
+    }
+    /// The same for a popover, which has to be somewhere.
+    var selectionRect: NSRect { selectionOnScreen?.rect ?? NSRect(x: textView.visibleRect.minX + 40, y: textView.visibleRect.midY, width: 1, height: 1) }
+
+    /// Whether more than spaces is selected.
+    var selectsSomething: Bool {
+        if isPreviewing { return selectedWords?.contains { !$0.isWhitespace } ?? false }
+        return sheet.text.units[sheet.selection].contains { $0 > 32 && $0 != 160 }
+    }
+    /// The selected text. Nil if there is none.
+    var selectedWords: String? {
+        guard isPreviewing else { let s = textView.selectedRange(); return s.length > 0 ? textView.substring(s) : nil }
+        return preview?.textView.flatMap { t in let s = t.selectedRange(); return s.length > 0 ? (t.string as NSString).substring(with: s) : nil }
+    }
+    /// Whether the mouse or the keys went up from where the selection began.
+    var selectsUpward: Bool { !isPreviewing && sheet.head < sheet.anchor && textView.row(at: sheet.head) != textView.row(at: sheet.anchor) }
+    /// Whether lines that changed are among those a comment would be about.
+    var choosesChanges: Bool {
+        guard !isPreviewing, !textView.rows.isEmpty else { return false }
+        let s = sheet.selection, rows = textView.row(at: s.lowerBound)...textView.row(at: max(s.lowerBound, s.upperBound - 1))
+        return textView.rows[rows].contains { $0.kind == .added || $0.kind == .removed }
+    }
+    /// Without a cursor, a comment is about the first line on screen. Then that should be seen.
+    func showWhatIsChosen() {
+        guard !isPreviewing, !textView.showsCursorLine, let first = textView.rowsOnScreen.first(where: { textView.rows[$0].isCurrent }) else { return }
+        textView.setSelectedRange(textView.characters(ofRow: first))
     }
 
     private func go(toMark row: Int?, y: CGFloat) {
@@ -261,6 +287,7 @@ final class CodeView: NSView {
 
     /// The source stays loaded underneath, so switching back is quick and keeps its place.
     private func show(preview new: LoadedPreview?, isSameFile: Bool) {
+        host.asking = textView.asking
         guard let new else { removePreview(); return }
         let (view, fill) = new.prepare(preview, host, isSameFile)
         if view !== preview {

@@ -69,8 +69,10 @@ final class Tour {
         case .comment:
             card.eyes.mood = .wide
             let line = Self.after[1].text.components(separatedBy: "\n").firstIndex(of: Self.oops) ?? 0
+            reader.asking.offerNext()
             reader.desk.open("login.js", position: .match(line: Int32(line), text: Self.oops.trimmingCharacters(in: .whitespaces)))
-            card.say("Hold on. Read that line again.", "Kevin just made everybody an admin. The line is selected: press ⌘E, tell him what you think, and choose Add to Review.", nil, "Do it for me")
+            card.say("Hold on. Read that line again.", "Kevin just made everybody an admin. The line is selected, so just type what you think of that, and press Return.", nil, "Do it for me")
+            takeKeyboard()
         case .read:
             card.eyes.mood = .happy
             card.say("“Great catch! You’re absolutely right!”", "He says that too. But look, he’s fixing it. When you’re happy with the file, press ⌘K to mark it as read.", nil, "Do it for me")
@@ -79,13 +81,15 @@ final class Tour {
         case .type:
             card.say("Now fix something yourself.", "Click in the code and type a few letters. Go on. We’ll wait.", nil, "I’d rather not")
             reader.desk.open("login.js", position: .top)
-            if reader.window?.isKeyWindow == true { reader.window?.makeFirstResponder(reader.code.textView) }
+            takeKeyboard()
         case .done:
             card.eyes.mood = .happy
-            card.say("You’re a Certified Lurker. 🎓", "No, you can’t type here. It’s the code editor that can’t edit, and that’s the whole point. When you have several comments, ⇧⌘E copies them all for your agent. Now go and watch your own Kevin.", "Open My Project…", "Stay with Kevin")
+            card.say("You’re a Certified Lurker. 🎓", "No, you can’t edit here. It’s the code editor that can’t edit, and that’s the whole point. What you type goes to your agent instead. Now go and watch your own Kevin.", "Open My Project…", "Stay with Kevin")
             if let view = card.superview { Confetti.burst(over: view) }
         }
     }
+
+    private func takeKeyboard() { if let reader, reader.window?.isKeyWindow == true { reader.window?.makeFirstResponder(reader.code.textView) } }
 
     /// Something was done in the window. Only what a step asks for moves the tour on.
     func used(_ what: Desk.Use) {
@@ -140,6 +144,7 @@ final class Tour {
         isOver = true
         typing?.invalidate()
         card.removeFromSuperview()
+        reader?.asking.folderChanged() // Kevin is nobody to talk to any more.
         onEnd?()
     }
     /// Only ever removes the folder made above.

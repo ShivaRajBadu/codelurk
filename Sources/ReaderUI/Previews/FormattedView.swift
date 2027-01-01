@@ -29,8 +29,22 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
         override func cursorUpdate(with e: NSEvent) { if !showsHand(e) { super.cursorUpdate(with: e) } }
         override func mouseDown(with e: NSEvent) {
             pressed = picture(under: e)
-            if pressed == nil { super.mouseDown(with: e) }
+            if pressed != nil { return }
+            if e.modifierFlags.contains(.control) { rightMouseDown(with: e); return }
+            super.mouseDown(with: e) // Comes back after the button is up again.
+            if window != nil, selectedRange().length > 0 { asking?.selected(NSApp.currentEvent ?? e) }
         }
+        weak var asking: Asking?
+        /// Inside the selection it is about that, and elsewhere about the word under the pointer.
+        override func rightMouseDown(with e: NSEvent) {
+            guard let asking, textStorage!.length > 0 else { super.rightMouseDown(with: e); return }
+            window?.makeFirstResponder(self)
+            let at = characterIndexForInsertion(at: convert(e.locationInWindow, from: nil)), now = selectedRange()
+            if !NSLocationInRange(at, now) { setSelectedRange(selectionRange(forProposedRange: NSRange(location: min(at, textStorage!.length - 1), length: 0), granularity: .selectByWord)) }
+            asking.openMenu(e)
+        }
+        @objc override func paste(_ sender: Any?) { asking?.paste() }
+        override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(paste(_:)) ? asking?.canPaste == true : super.validateUserInterfaceItem(item) }
         override func mouseUp(with e: NSEvent) {
             guard let s = pressed else { super.mouseUp(with: e); return }
             pressed = nil
@@ -38,7 +52,7 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
         }
         override func keyDown(with e: NSEvent) {
             if e.charactersIgnoringModifiers == "\r" || e.charactersIgnoringModifiers == " ", e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, onOpen?() == true { return }
-            super.keyDown(with: e)
+            if let asking, e.isText { asking.typed(e) } else { super.keyDown(with: e) }
         }
     }
     /// Lets the drawing of diagrams stop when the page is gone.
@@ -105,6 +119,7 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
         text.backgroundColor = Theme.background
         text.delegate = self
         text.onOpen = { [weak self] in self?.openPicture() ?? false }
+        text.asking = host.asking
         text.setAccessibilityLabel("Formatted document")
         scroll.documentView = text
         fit()
@@ -207,7 +222,7 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
     var headings: [Heading]? { page.headings }
 
     /// The selection, or else the paragraph that was clicked. If that isn't on screen, the first one that is.
-    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)? {
+    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect?)? {
         guard page.text.length > 0 else { return nil }
         if let zoom, let zoomed, let lines = lines(at: zoomed) { return (lines, zoom, NSRect(x: zoom.bounds.midX, y: zoom.bounds.midY, width: 1, height: 1)) }
         let visible = text.visibleRect
@@ -226,7 +241,7 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
             lines = lines.map { min($0.lowerBound, l.lowerBound)...max($0.upperBound, l.upperBound) } ?? l
         }
         let shown = place(range).intersection(visible)
-        return lines.map { ($0, text, shown.isEmpty ? NSRect(x: visible.midX, y: visible.midY, width: 1, height: 1) : shown) }
+        return lines.map { ($0, text, shown.isEmpty ? nil : shown) }
     }
 
     // MARK: Diagrams and pictures

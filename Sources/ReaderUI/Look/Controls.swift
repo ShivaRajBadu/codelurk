@@ -11,13 +11,31 @@ class HandButton: NSButton {
     override var isEnabled: Bool { didSet { if isEnabled != oldValue { window?.invalidateCursorRects(for: self) } } }
 }
 
+/// A button that draws itself, and looks different under the pointer.
+class HoverButton: HandButton {
+    private(set) var isInside = false { didSet { if isInside != oldValue { needsDisplay = true } } }
+    /// How round its corners are, also those of the frame that shows where the keyboard is.
+    var radius: CGFloat { 5 }
+    var shape: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius) }
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { shape.fill() }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { isInside = true }
+    override func mouseExited(with event: NSEvent) { isInside = false }
+}
+
 /// A flat button. The main one of a group is filled with the accent colour.
-final class FlatButton: HandButton {
+final class FlatButton: HoverButton {
     var isMain: Bool { didSet { needsDisplay = true } }
     /// The keys that do the same, shown beside the title.
     var keys = "" { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     private let isLarge: Bool
-    private var isInside = false { didSet { if isInside != oldValue { needsDisplay = true } } }
+    override var radius: CGFloat { isLarge ? 7 : 5 }
 
     init(_ title: String, isMain: Bool = false, isLarge: Bool = false, target: AnyObject? = nil, action: Selector? = nil) {
         self.isMain = isMain
@@ -31,7 +49,6 @@ final class FlatButton: HandButton {
         setButtonType(.momentaryChange)
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
     override var title: String { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     private var words: NSAttributedString {
         let color = isMain ? NSColor.white : Theme.panelText
@@ -40,16 +57,6 @@ final class FlatButton: HandButton {
         return s
     }
     override var intrinsicContentSize: NSSize { NSSize(width: words.size().width.rounded(.up) + (isLarge ? 32 : 20), height: isLarge ? 32 : 21) }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-    override func mouseEntered(with event: NSEvent) { isInside = true }
-    override func mouseExited(with event: NSEvent) { isInside = false }
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { shape.fill() }
-    private var shape: NSBezierPath { NSBezierPath(roundedRect: bounds, xRadius: isLarge ? 7 : 5, yRadius: isLarge ? 7 : 5) }
     override func draw(_ dirty: NSRect) {
         let on = isEnabled ? 1 : 0.4
         (isMain ? Theme.mainButton : Theme.chosen).withAlphaComponent(on).setFill()
@@ -68,14 +75,27 @@ final class FlatPopUp: NSPopUpButton {
     override var focusRingMaskBounds: NSRect { bounds }
     override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill() }
     override func resetCursorRects() { if isEnabled { addHand() } }
+    private var words: NSAttributedString {
+        let p = NSMutableParagraphStyle()
+        p.lineBreakMode = .byTruncatingTail
+        return NSAttributedString(string: titleOfSelectedItem ?? "", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.panelText, .paragraphStyle: p])
+    }
+    private var left: CGFloat { selectedItem?.image == nil ? 9 : 27 }
+    /// As wide as what is chosen, not as the widest of all.
+    var tight: CGFloat { (words.size().width + left + 27).rounded(.up) }
     override func draw(_ dirty: NSRect) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
         Theme.background.setFill(); box.fill()
         Theme.border.setStroke(); box.stroke()
-        let p = NSMutableParagraphStyle()
-        p.lineBreakMode = .byTruncatingTail
-        let s = NSAttributedString(string: titleOfSelectedItem ?? "", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.panelText, .paragraphStyle: p]), h = s.size().height
-        s.draw(in: NSRect(x: 9, y: ((bounds.height - h) / 2).rounded(), width: bounds.width - 32, height: h))
+        let s = words, h = s.size().height
+        if let image = selectedItem?.image {
+            let r = NSRect(x: 8, y: (bounds.height - 14) / 2, width: 14, height: 14), i = image.size, k = min(1, 14 / max(i.width, i.height))
+            let place = NSRect(x: r.midX - i.width * k / 2, y: r.midY - i.height * k / 2, width: i.width * k, height: i.height * k)
+            // A plain sign takes the colour of the words.
+            let c = image.isTemplate ? NSImage(size: place.size, flipped: false) { image.draw(in: $0); Theme.panelText.set(); $0.fill(using: .sourceAtop); return true } : image
+            c.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+        }
+        s.draw(in: NSRect(x: left, y: ((bounds.height - h) / 2).rounded(), width: bounds.width - left - 23, height: h))
         let x = bounds.maxX - 17, y = bounds.midY, arrow = NSBezierPath(), d: CGFloat = isFlipped ? 2 : -2
         arrow.move(to: NSPoint(x: x, y: y - d)); arrow.line(to: NSPoint(x: x + 4, y: y + d)); arrow.line(to: NSPoint(x: x + 8, y: y - d))
         arrow.lineWidth = 1.4

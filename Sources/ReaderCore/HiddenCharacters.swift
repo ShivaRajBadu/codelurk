@@ -63,6 +63,9 @@ public enum HiddenCharacters {
         return String(decoding: units, as: UTF16.self)
     }
 
+    /// The same for several lines of text.
+    public static func readable(_ text: String) -> String { let units = Array(text.utf16); return String(decoding: replaced(units, ranges(units)), as: UTF16.self) }
+
     /// What a hidden stretch consists of, for people.
     public static func describe(_ units: ArraySlice<UInt16>) -> String {
         let text = String(decoding: units, as: UTF16.self).unicodeScalars

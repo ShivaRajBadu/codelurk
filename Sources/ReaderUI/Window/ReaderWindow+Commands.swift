@@ -53,9 +53,11 @@ extension ReaderWindow: NSMenuItemValidation {
     @objc func smallerText() { desk.perform(.smallerText) }
     @objc func defaultText() { desk.perform(.defaultText) }
 
-    @objc func copyReview() { desk.perform(.copyReview) }
+    @objc func copyReview() { asking.sendReview() }
+    /// What was collected, to look through it once more.
+    @objc func showReview(_ button: NSView) { asking.reviewMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 6), in: button) }
     @objc func writeNote() {
-        if let note, note.popover.isShown { note.view.window?.makeFirstResponder(note.field); return } // Keep what is written there.
+        if asking.isOpen { window?.makeFirstResponder(asking.box.text); return } // Keep what is written there.
         let side = sideInUse
         desk.writeNote(on: side.selectedLines(beside: side === code ? nil : code.textView.rows))
     }
@@ -67,6 +69,7 @@ extension ReaderWindow: NSMenuItemValidation {
         updateBars()
     }
     @objc func toggleCodeMap() { Settings.codeMap.value.toggle() }
+    @objc func toggleAsking() { Settings.asksWhenSelecting.value.toggle() }
 
     /// For pages that need the internet, which the preview doesn't allow.
     @objc func openInBrowser() {
@@ -87,12 +90,13 @@ extension ReaderWindow: NSMenuItemValidation {
     /// Whether a menu command applies now.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if let command = item.action.flatMap({ Command(rawValue: NSStringFromSelector($0)) }) {
-            if command == .copyReview { item.title = desk.review.isEmpty ? "Copy Review" : "Copy Review (\(desk.review.count))" }
+            if command == .copyReview { item.title = asking.reviewTitle }
             item.state = desk.isOn(command) ? .on : .off
             return desk.can(command)
         }
         switch item.action {
         case #selector(toggleCodeMap): item.state = Settings.codeMap.value ? .on : .off; return true
+        case #selector(toggleAsking): item.state = Settings.asksWhenSelecting.value ? .on : .off; return true
         case #selector(openInBrowser): return desk.current.flatMap(pageKind)?.opensInBrowser ?? false
         case #selector(revealInFinder): return desk.workspace != nil
         case #selector(findInFile(_:)): return !code.textView.rows.isEmpty || code.isPreviewing

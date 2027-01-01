@@ -30,12 +30,30 @@ extension CodeTextView: NSMenuItemValidation {
 
     override func mouseDown(with event: NSEvent) {
         let i = index(at: convert(event.locationInWindow, from: nil)), flags = event.modifierFlags
+        onPoint?(nil)
+        if flags.contains(.control) { rightMouseDown(with: event); return }
         if flags.contains(.command), let name = sheet.name(at: i) { link = nil; onNameClick?(name, flags.contains(.shift)); return }
         if event.clickCount == 1, rows.indices.contains(row(at: i)), rows[row(at: i)].kind == .gap { onGap?(row(at: i)); return }
+        press(at: i, by: event.clickCount == 1 ? .character : event.clickCount == 2 ? .word : .row, extends: flags.contains(.shift))
+    }
+    func press(at i: Int, by step: Sheet.Step, extends: Bool) {
         goalX = nil
-        sheet.press(at: i, by: event.clickCount == 1 ? .character : event.clickCount == 2 ? .word : .row, extends: flags.contains(.shift))
+        isPicking = true
+        sheet.press(at: i, by: step, extends: extends)
         selectionChanged()
     }
+
+    /// Inside the selection it is about that, and elsewhere about the word under the pointer.
+    override func rightMouseDown(with event: NSEvent) {
+        guard !rows.isEmpty, let asking else { super.rightMouseDown(with: event); return }
+        window?.makeFirstResponder(self)
+        let i = index(at: convert(event.locationInWindow, from: nil)), word = sheet.word(at: i)
+        if !sheet.selection.contains(i) { setSelectedRange(text.units[word].contains { $0 > 32 } ? NSRange(word) : NSRange(location: i, length: 0)) }
+        asking.openMenu(event)
+    }
+    /// The same from the keyboard.
+    @available(macOS 15, *)
+    override func showContextMenuForSelection(_ sender: Any?) { if let asking, !rows.isEmpty { asking.openMenu(nil) } else { super.showContextMenuForSelection(sender) } }
 
     override func mouseDragged(with event: NSEvent) {
         lastDrag = event
@@ -49,10 +67,14 @@ extension CodeTextView: NSMenuItemValidation {
         }
     }
 
-    override func mouseUp(with event: NSEvent) {
+    override func mouseUp(with event: NSEvent) { if endPicking() { asking?.selected(event) } }
+    /// Whether anything is selected now that the button is up again.
+    func endPicking() -> Bool {
         dragTimer?.invalidate()
         dragTimer = nil
         lastDrag = nil
+        defer { isPicking = false }
+        return isPicking && !sheet.selection.isEmpty
     }
 
     private func drag(to event: NSEvent) {
@@ -65,10 +87,9 @@ extension CodeTextView: NSMenuItemValidation {
     override func keyDown(with event: NSEvent) {
         if ["\r", "\u{3}"].contains(event.charactersIgnoringModifiers), showsCursorLine, !rows.isEmpty, rows[row(at: head)].kind == .gap { onGap?(row(at: head)) }
         else if event.charactersIgnoringModifiers == " ", event.modifierFlags.isDisjoint(with: [.command, .control, .option]) { page(forward: !event.modifierFlags.contains(.shift)) }
+        else if let asking, event.isText { asking.typed(event) }
         else { interpretKeyEvents([event]) }
     }
-    /// Nothing can be typed here. Whoever tries is told.
-    override func insertText(_ string: Any) { if let onType { onType() } else { NSSound.beep() } }
 
     private static let moves: [Selector: (step: Sheet.Step, isForward: Bool, extends: Bool)] = {
         var out: [Selector: (Sheet.Step, Bool, Bool)] = [:]
@@ -89,6 +110,7 @@ extension CodeTextView: NSMenuItemValidation {
         case #selector(scrollPageDown(_:)), #selector(pageDown(_:)): page(forward: true)
         case #selector(scrollToBeginningOfDocument(_:)): scroll(NSPoint(x: visibleRect.minX, y: 0))
         case #selector(scrollToEndOfDocument(_:)): scroll(NSPoint(x: visibleRect.minX, y: bounds.maxY - visibleRect.height))
+        case #selector(deleteBackward(_:)) where asking != nil, #selector(deleteForward(_:)) where asking != nil: asking!.delete()
         default: super.doCommand(by: selector)
         }
     }
@@ -119,12 +141,14 @@ extension CodeTextView: NSMenuItemValidation {
     // MARK: Commands
 
     @objc func copy(_ sender: Any?) { if selectedRange().length > 0 { onCopy?(substring(selectedRange())) } }
+    @objc func paste(_ sender: Any?) { asking?.paste() }
     override func selectAll(_ sender: Any?) { setSelectedRange(NSRange(location: 0, length: text.units.count)) }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(copy(_:)): return selectedRange().length > 0
         case #selector(selectAll(_:)): return !rows.isEmpty
+        case #selector(paste(_:)): return !rows.isEmpty && asking?.canPaste == true
         default: return true
         }
     }

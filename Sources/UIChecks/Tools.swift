@@ -53,23 +53,17 @@ func checkTools() {
     text.setSelectedRange((text.string as NSString).range(of: "  save(item: string) {\n    return format(item)\n"))
     let sel = code.selectedLines()!
     check(sel.first == 82 && sel.last == 83 && !sel.removed, "selected lines numbered")
-    reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = "Handle empty items"
-    do {
-        let box = reader.note!.view as! NSStackView; box.layoutSubtreeIfNeeded()
-        check(box.frame.width == 380 && box.arrangedSubviews.dropFirst().allSatisfy { $0.frame.minX == 12 && $0.frame.maxX == 368 }, "the comment box has the same margin on both sides (\(box.arrangedSubviews.map(\.frame)))")
-    }
-    if let shots { spin(0.4); let v = reader.note!.view, rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: rep); try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots + "/10-note.png")) }
-    reader.note!.copyNote()
-    check(copied() == "src/store.ts:82-83\n```\n  save(item: string) {\n    return format(item)\n```\nHandle empty items\n", "comment copied with file and lines")
-    for c in ["one", "two"] { reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = c; reader.note!.addNote() }
+    comment("Handle empty items", sends: true)
+    check(copied() == "Handle empty items\nsrc/store.ts:82-83\n```\n  save(item: string) {\n    return format(item)\n```\n", "comment copied with file and lines")
+    for c in ["one", "two"] { comment(c) }
     check(reader.review.count == 2, "comments collected"); reader.copyReview()
     check(copied().hasPrefix("Please address these 2 review comments") && copied().contains("two") && reader.review.isEmpty, "review copied together")
     reader.copyPath(); check(copied() == "src/store.ts", "path copied")
 
     // Comments outlive the window, until they are copied
     let root = reader.workspace!.root; write(".env", "KEY=1\n")
-    for c in ["three", "four"] { reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = c; reader.note!.addNote() }
-    openAndWait(".env"); text.setSelectedRange(NSRange(location: 0, length: 5)); reader.writeNote(); _ = reader.note!.view; reader.note!.field.stringValue = "secret"; reader.note!.addNote(); check(reader.review.count == 3 && reader.review.last?.path == ".env", "also on a file with secrets (\(reader.review.map(\.path)), \(reader.current ?? "none"))")
+    for c in ["three", "four"] { comment(c) }
+    openAndWait(".env"); text.setSelectedRange(NSRange(location: 0, length: 5)); comment("secret"); check(reader.review.count == 3 && reader.review.last?.path == ".env", "also on a file with secrets (\(reader.review.map(\.path)), \(reader.current ?? "none"))")
     reader.openFolder(dir); check(reader.review.map(\.comment) == ["three", "four"] && reader.status.stringValue.contains("2 comments"), "comments that weren't copied are still there later, but nothing from a file with secrets (\(reader.review.map(\.comment)))")
     check(!Settings.reviews.value.values.contains { String(decoding: $0, as: UTF8.self).contains("KEY=1") }, "and that was never written down")
     reader.copyReview(); reader.openFolder(dir); check(reader.review.isEmpty && Settings.reviews.value.isEmpty, "once they are copied, they are gone")

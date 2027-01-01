@@ -67,7 +67,7 @@ final class DiagramPreview: NSView, PreviewView {
     }
 
     /// A comment is about the whole diagram.
-    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)? {
+    func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect?)? {
         problem?.selectedLines() ?? content.map { (0...max(0, $0.lineCount - 1), self, NSRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1)) }
     }
 }

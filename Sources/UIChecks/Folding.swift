@@ -36,9 +36,11 @@ func checkFolding() {
 
     // The arrows
     let gutter = code.gutter, y = gutter.convert(NSPoint(x: 0, y: text.y(ofRow: text.row(ofLine: 3)!) + 5), from: text).y
-    gutter.click(at: NSPoint(x: 6, y: y)); loaded("a click beside the first line collapses it") { gaps().count == 1 }
-    gutter.click(at: NSPoint(x: 6, y: y)); loaded("and expands it") { gaps().isEmpty }
-    gutter.click(at: NSPoint(x: 6, y: y + text.lineHeight * 2)); spin(0.1); check(!reader.isLoading && gaps().isEmpty, "a click beside another line does nothing")
+    func click(_ x: CGFloat, _ y: CGFloat) { gutter.mouseDown(with: event(.leftMouseDown, at: NSPoint(x: x, y: y), in: gutter)); gutter.mouseUp(with: event(.leftMouseUp, at: NSPoint(x: x, y: y), in: gutter)) }
+    click(6, y); loaded("a click on the arrow collapses it") { gaps().count == 1 }
+    click(6, y); loaded("and expands it") { gaps().isEmpty }
+    click(22, y); spin(0.1); check(!reader.isLoading && gaps().isEmpty && code.selectedLines()?.first == 4, "a click on the number chooses the line instead")
+    click(6, y + text.lineHeight * 2); spin(0.1); check(!reader.isLoading && gaps().isEmpty && code.selectedLines()?.first == 6, "so does one where there is no arrow"); reader.asking.close()
 
     // All of them
     put(0); key("[", 33, shift: true); loaded("⇧⌥⌘[ collapses every function") { gaps().count == 31 }

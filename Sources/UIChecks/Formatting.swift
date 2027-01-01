@@ -174,8 +174,8 @@ func checkFormatting() {
     check(code.selectedLines()?.first == number("quiet quote"), "without a selection, the paragraph with the cursor")
     check(page.textView!.selectedRange() == words.range(of: "quiet quote"), "which is then marked")
     select("Mind"); reader.writeNote()
-    check(reader.note?.view != nil && !reader.status.stringValue.contains("Show Source"), "⌘E opens the comment on a formatted page")
-    reader.note?.popover.close()
+    check(reader.asking.isOpen && reader.asking.box.place.stringValue == "\(reader.current!):\(number("Mind the"))" && !reader.status.stringValue.contains("Show Source"), "⌘E opens the comment on a formatted page (\(reader.asking.box.place.stringValue))")
+    reader.asking.close()
 
     // One place in both
     let line = { (s: String) in Int32(number(s) - 1) }

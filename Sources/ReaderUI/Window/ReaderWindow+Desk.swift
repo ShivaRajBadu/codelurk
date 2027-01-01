@@ -19,11 +19,12 @@ extension ReaderWindow: DeskView {
         showOld(document)
         code.show(document, position: position, anchor: anchor)
         sync(from: code)
+        asking.codeChanged()
     }
     func show(message: String) {
-        note?.popover.close()
         showOld(Document())
         code.show(message: message)
+        asking.codeChanged()
     }
     func go(to place: Sheet.Arrival) { code.go(to: place) }
     func bring(_ place: Range<Int>) {
@@ -43,6 +44,7 @@ extension ReaderWindow: DeskView {
         window?.representedURL = URL(fileURLWithPath: root)
         sidebar.setRoot(root)
         code.host.root = root
+        asking.folderChanged()
     }
     func updateChanges(_ folders: Set<String>) { sidebar.updateChanges(folders) }
     func counted(_ rel: String?) { sidebar.showCount(of: rel) }
@@ -68,14 +70,7 @@ extension ReaderWindow: DeskView {
         if window?.isVisible == true { box.popover.show(relativeTo: code.selectionRect, of: code.textView, preferredEdge: .maxY) }
     }
 
-    func write(_ empty: AgentNote) {
-        // The box takes a moment to close. By then the next comment may be for other lines, so it gets a box of its own.
-        let box = NotePopover(place: empty.place, onCopy: { [weak self] in self?.note = nil; self?.desk.copy(empty.saying($0)) },
-                              onAdd: { [weak self] in self?.note = nil; self?.desk.add(empty.saying($0)) })
-        note = box
-        let place = sideInUse.selectionPlace
-        if window?.isVisible == true { box.popover.show(relativeTo: place.rect, of: place.view, preferredEdge: .maxY); box.view.window?.makeFirstResponder(box.field) }
-    }
+    func write(_ empty: AgentNote) { asking.open() }
 
     // MARK: The system
 

@@ -15,7 +15,8 @@ extension Sheet {
     /// Begins to select at a place, by characters, words or rows.
     /// - Parameter extends: Keep the end of the selection that is further away.
     public func press(at index: Int, by step: Step, extends: Bool = false) {
-        pressed = (extends ? anchor..<anchor : unit(step, around: index), step)
+        // The row where it began stays a part of it. After selecting upwards, that is the one before the anchor.
+        pressed = (!extends ? unit(step, around: index) : step == .row ? unit(.row, around: anchor > head ? anchor - 1 : anchor) : anchor..<anchor, step)
         if extends { drag(to: index) } else { select(pressed.at) }
     }
     /// Grows the selection by whole words or rows after a double or triple click.

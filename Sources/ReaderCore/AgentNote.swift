@@ -22,22 +22,33 @@ public struct AgentNote: Equatable, Codable {
     /// The same lines with something to say about them.
     public func saying(_ comment: String) -> AgentNote { AgentNote(path: path, first: first, last: last, code: code, comment: comment, removed: removed, commit: commit) }
 
+    /// Only says where.
+    public var withoutCode: AgentNote { AgentNote(path: path, first: first, last: last, code: "", comment: comment, removed: removed, commit: commit) }
+    /// The same lines further up or down.
+    func moved(to line: Int) -> AgentNote { AgentNote(path: path, first: line, last: line + last - first, code: code, comment: comment, removed: removed, commit: commit) }
+
     public var place: String { (removed ? "\(path) (deleted lines near \(first))" : first == last ? "\(path):\(first)" : "\(path):\(first)-\(last)") + (commit.map { " in commit \($0)" } ?? "") }
 
-    public var text: String {
-        var parts = [place]
-        if !code.isEmpty {
+    /// What was said comes first, since agents show only the first line of something long.
+    private func text(quotes: Bool) -> String {
+        var parts = [comment.trimmed(lineEnds: true), place].filter { !$0.isEmpty }
+        if quotes, !code.isEmpty {
             var fence = "```"
             while code.contains(fence) { fence += "`" }
             parts.append(fence + "\n" + code + "\n" + fence)
         }
-        let c = comment.trimmed(lineEnds: true)
-        if !c.isEmpty { parts.append(c) }
         return parts.joined(separator: "\n")
     }
+    public var text: String { text(quotes: true) }
 
-    public static func text(_ notes: [AgentNote]) -> String {
-        if notes.count == 1 { return notes[0].text + "\n" }
-        return "Please address these \(notes.count) review comments:\n\n" + notes.enumerated().map { "\($0 + 1). \($1.text)" }.joined(separator: "\n\n") + "\n"
+    public static func text(_ notes: [AgentNote]) -> String { text(notes) { _ in true }! }
+    /// As much as fits: if need be without the code, which the agent can look up, and at last also without the deleted lines.
+    public static func text(_ notes: [AgentNote], fits: (String) -> Bool) -> String? {
+        for quotes in [{ _ in true }, { $0.removed || $0.commit != nil }, { _ in false }] as [(AgentNote) -> Bool] {
+            let all = notes.map { $0.text(quotes: quotes($0)) }
+            let text = all.count == 1 ? all[0] + "\n" : "Please address these \(all.count) review comments:\n\n" + all.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "\n\n") + "\n"
+            if fits(text) { return text }
+        }
+        return nil
     }
 }

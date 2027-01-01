@@ -22,6 +22,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("previews", checkPreviews),
     ("changes", checkChanges),
     ("habits", checkHabits),
+    ("asking", checkAsking),
     ("steps", checkSteps),
     ("languages", checkLanguages),
     ("counts", checkChangeList),

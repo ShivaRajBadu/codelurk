@@ -23,7 +23,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
     var isSyncing = false
 
     // Boxes beside the code
-    var note: NotePopover?
+    private(set) lazy var asking = Asking(self)
     /// Who changed a line.
     var blame: BlamePopover?
 
@@ -143,11 +143,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
         welcome.tourButton.action = #selector(startTour)
         welcome.onOpen = { [weak self] in self?.onOpenFolder?($0) }
         desk.onUse = { [weak self] in self?.tour?.used($0) }
-        code.textView.onType = { [weak self] in
-            guard let self else { return }
-            if tour?.isOver != false { desk.typed() }
-            tour?.used(.typing)
-        }
+        code.textView.asking = asking
         for (button, action) in [(markButton, #selector(markRead)), (formatButton, #selector(togglePreview)), (hiddenButton, #selector(goToHidden))] { button.target = self; button.action = action }
         activity.onChoose = { [weak self] tab in
             guard let self else { return }
@@ -175,11 +171,11 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
     // In full screen the empty bar would cover ours.
     func windowWillEnterFullScreen(_ n: Notification) { window?.toolbar?.isVisible = false }
     func windowDidExitFullScreen(_ n: Notification) { window?.toolbar?.isVisible = true }
-    func windowDidBecomeKey(_ n: Notification) { desk.gitChanged() }
+    func windowDidBecomeKey(_ n: Notification) { desk.gitChanged(); asking.findAgents() }
 
     func windowWillClose(_ n: Notification) {
         desk.close()
-        note?.popover.close()
+        asking.close()
         endTour()
         onClose?(self)
     }
@@ -288,6 +284,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
         statusBar.changes.title = changes == 0 ? "No changes" : "\(changes.formatted()) changed \(changes == 1 ? "file" : "files")"
         for v in [statusBar.changes, statusBar.live] { v.isHidden = !hasFolder }
         statusBar.live.isChosen = desk.isOn(.toggleFollow)
+        statusBar.review.title = desk.review.count == 1 ? "1 comment" : "\(desk.review.count) comments"
+        statusBar.review.isHidden = desk.review.isEmpty
     }
 
     /// Where the reader is in the file: above the code and at the bottom of the window.
