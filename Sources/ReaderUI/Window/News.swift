@@ -37,7 +37,7 @@ extension ReaderWindow {
         guard let why else { return }
         let ok: News.Answer = ("OK", {}), settings: News.Answer = ("Open Settings", { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders")!) })
         switch why {
-        case .gone: news = News("Where did it go?", "This folder was moved or deleted, or its disk isn’t connected. I still know what you’ve read, in case it comes back.", mood: .wide, ok)
+        case .gone: news = News("Where did it go?", "This folder was moved or deleted, or its disk isn’t connected. If it comes back while I’m open, I still know what you’ve read.", mood: .wide, ok)
         case .notAllowed: news = News("I’m not allowed in here.", "macOS doesn’t let me read this folder. Switch it on for CodeLurk under Files & Folders, then open me again.", mood: .wide, settings, ("Not Now", {}))
         case .locked: news = News("This folder is locked.", "Its permissions don’t let you read it, so I can’t show you anything.", mood: .wide, ok)
         }

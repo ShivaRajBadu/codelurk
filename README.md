@@ -31,9 +31,10 @@ let your agent work, and read along.
 - **It’s live.** Edits show up while your agent is still typing. ⌘L follows along from file to file.
 - **It talks back to your agent.** Comment on lines with ⌘E, then ⇧⌘E copies the whole review with file names and line numbers,
   ready to paste into Claude Code, Codex, Cursor or any other.
-- **It can’t break anything.** There is no way to edit, and it never writes to your folder.
+- **It can’t break anything.** There is no way to edit, and it never writes to your folder. (The first two versions had a bug
+  there. [Please replace them](#install).)
 - **It’s private.** No account and no tracking, and previews can’t reach the network. It goes online by itself only if you say
-  yes: once a day it asks GitHub for a newer version.
+  yes: once a day it asks GitHub for a newer version, and gets it.
 
 ## Fast, with numbers
 
@@ -140,13 +141,14 @@ CodeLurk shows and counts them.
 3. Open it, and choose between your editors and us. **The first time, macOS will say that it can’t check the app**, because it isn’t registered with Apple yet. Close
    that message, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
 
-You only do this once. CodeLurk asks if it may keep itself up to date, and then new versions move in by themselves when you quit.
-They’re signed, so nobody else can slip you one, and if one doesn’t start on your Mac, the old one comes back. To look right away,
-choose **CodeLurk > Check for Updates…**.
+You only do this once. CodeLurk asks if it may keep itself up to date. If you say yes, it gets each new version by itself (about
+3 MB), and that moves in when you quit. They’re signed, so nobody else can slip you one. And if one crashes twice when you open it,
+the old one is back at the third try. To look right away, choose **CodeLurk > Check for Updates…**.
 
-**Do you have 0.1.0 or 0.2.0?** Please replace it now, by hand and for the last time. Those versions have
-[a bug that can delete files](https://github.com/ShivaRajBadu/codelurk/releases/tag/v0.3.0), and they can’t update themselves. Copy
-the comments you still need (⇧⌘E), quit, put the old CodeLurk in the Trash, and follow the three steps above. Your settings stay.
+**Do you have 0.1.0 or 0.2.0?** **CodeLurk > About CodeLurk** tells you. Please replace it now, by hand and for the last time. Those
+versions have [a bug that can delete files](https://github.com/ShivaRajBadu/codelurk/releases/tag/v0.3.0), and they can’t update
+themselves. Read what is still waiting and copy the comments you still need (⇧⌘E), because they forget both. Then quit, put the old
+CodeLurk in the Trash, and follow the three steps above. Your settings stay.
 
 To open folders from Terminal, choose **CodeLurk > Set Up Terminal Command** and paste the line it copies. Then:
 
@@ -237,9 +239,9 @@ itself, so your own changes are safe. How we make a release is in [docs/releasin
 - Definitions and symbols come from the shape of the code, not from a language server. That needs no setup in any language, but
   it can miss unusual code.
 - If you try to type, the app will tell you no. Politely, most of the time.
-- What you’ve read is remembered for a month after you last opened a folder. **File > Open Recent > Clear Menu** forgets it, and
-  [this](docs/details.md#removing-it) removes everything.
-- Files that usually hold secrets, such as `.env`, are never copied.
+- What you’ve read is remembered for a month after you last opened a folder. For that, copies of its files stay on your Mac, in
+  `~/Library/Caches/CodeLurk`, but never of those that usually hold secrets, such as `.env`. **File > Open Recent > Clear Menu**
+  throws them away, except for folders that are open. [This](docs/details.md#removing-it) removes everything.
 
 More in [How it works](docs/details.md).
 

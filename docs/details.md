@@ -80,24 +80,38 @@ folder closes, because they contain lines from them.
 CodeLurk asks if it may look for new versions. Unless you say yes, it never goes online by itself, and it asks twice at most. You
 can change your mind in the menu of the gear, or look yourself with **Check for Updates…**.
 
-- About once a day it gets one small file from this project's releases on GitHub. It sends no cookies, no version, and nothing
-  about you, your Mac or your code. GitHub sees your IP address, as it does with every download, and counts how often a file was
-  downloaded.
+- About once a day it gets one small file from this project's releases on GitHub, and about 3 MB more when there is a new version.
+  In Low Data Mode it waits until you ask. It sends no cookies, no version, and nothing about you, your Mac or your code. GitHub
+  sees your IP address, as it does with every download, and counts how often a file was downloaded.
 - That file is signed with a key that isn't on GitHub. CodeLurk only takes a version that is newer, comes with a valid signature,
   and matches it byte for byte.
 - A new version is fetched in the background, shows that it starts on your Mac, and then waits. When you quit, it changes places
   with the old one. That is a single step, or two where the disk or macOS doesn't allow that, so there is never half an app.
 - The old version stays until the new one has run for ten seconds, or was closed as usual. If the new one ends twice before that,
-  because it crashes for example, the old one comes back by itself and tells you.
-- If something goes wrong on the way, it tries again on two other days, and whenever you ask. If GitHub doesn't answer for a month,
-  it says so.
-- If we take a version back, copies that have only fetched it drop it. So does yours when you turn updates off.
+  because it crashes for example, open CodeLurk once more. Then the old one is back, and tells you why.
+- If something goes wrong on the way, it tries again on two other days, and whenever you ask. If it gets no proper answer for a
+  month, it says so.
+- If we take a version back, copies that have only fetched it drop it. If yours already runs it, it stays until the next one comes
+  out. When you turn updates off, what was only fetched goes as well.
+- To go back to an older version, switch off **Update Automatically** in the menu of the gear first. Otherwise the new one is back a
+  day later. Then quit, put CodeLurk in the Trash, and get the old one from
+  [Releases](https://github.com/ShivaRajBadu/codelurk/releases). Just not 0.1.0 or 0.2.0, because those can delete files.
 - It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. In Downloads, Documents
   and on the Desktop it doesn't try, because macOS would ask you for permission each time. In all these cases it tells you.
 - After an update, macOS may ask again whether CodeLurk may open folders like Documents or Desktop. To macOS each version is a
   different app, as long as we don't have a paid Apple developer account.
 - The first time a new version starts, macOS may ask Apple about it, as it does with every program that is new to your Mac.
 - What you build yourself doesn't look for updates at all.
+
+## Checking the download
+
+Each release has a `.sha256` file for its disk image. Put it next to your download, and run this there to see whether that is whole:
+
+```sh
+shasum -a 256 -c CodeLurk-*.dmg.sha256
+```
+
+It comes from the same page, so it doesn't tell you whether you can trust us. For that, read the code and build it yourself.
 
 ## Removing it
 

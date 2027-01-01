@@ -156,7 +156,9 @@ final class Updater {
     }
     private func isNewest(_ release: Release?) {
         found = release
-        Settings.toldVersion.value = "" // What was told about may have been taken back.
+        // What was told about may have been taken back, and so may one that didn't start.
+        Settings.toldVersion.value = ""
+        FailedUpdate.forget()
         done(.newest)
     }
 
