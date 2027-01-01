@@ -43,7 +43,7 @@ func checkSession() {
         // An agent edits
         put(dir + "/src/two.js", edited([40: "// new 40"])); until { d.changes["src/two.js"] != nil && !d.isLoading }
         check(w.about == "Modified  +1 −1" && d.topLine == 30 && w.text.contains("// new 40"), "an edit shows at once, and the text stays where it was (\(w.about), \(d.topLine))")
-        put(dir + "/src/one.js", edited([5: "// new 5", 50: "// new 50"])); until { d.changes.count == 2 }
+        put(dir + "/src/one.js", edited([30: "// new 30", 58: "// new 58"])); until { d.changes.count == 2 }
         put(dir + "/src/fresh.js", "let fresh = 1\n"); until { d.changes.count == 3 }
         check(d.list.files.count == 3 && d.list.folders == ["src"] && Set(d.list.files) == Set(d.changes.keys), "all changed files are listed")
         d.open("src/one.js"); check(w.about.hasPrefix("Modified  1 of") || w.about.hasPrefix("Modified  2 of") || w.about.hasPrefix("Modified  3 of"), "nothing is said about lines that aren’t here yet (\(w.about))"); w.loaded()
@@ -111,7 +111,8 @@ func checkFindingThings() {
         check(s.summary == "2 definitions of “same”." && s.items.count == 4 && w.list == .search, "several definitions are listed (\(s.summary))"); d.sheet.select(from: 0, to: 0); w.perform(.goToDefinitionAtCursor); check(w.about == "Click a name first", "without a name it says what to do")
 
         // Words in all files
-        for q in ["f", "fi", "fil", "fill"] { s.type(q) }; until { s.words == "fill" && !s.isSearching }; check(s.matches.count == 40 && s.summary == "40 lines in 1 file.", "typing ends with the last words (\(s.summary))")
+        var starts = 0; s.onChange = { _ in if s.summary == "Searching…" { starts += 1 } }
+        for q in ["f", "fi", "fil", "fill"] { s.type(q) }; until { s.words == "fill" && !s.isSearching }; check(s.matches.count == 40 && s.summary == "40 lines in 1 file." && starts == 1, "typing searches once, for the last words (\(s.summary), \(starts) times)")
         s.search("x"); check(s.matches.isEmpty && s.summary == "Type at least 2 characters." && !s.isSearching, "one letter isn’t searched"); s.search("nowhere"); until { !s.isSearching }; check(s.summary == "No matches.", "nothing found")
         w.open("b.ts"); d.sheet.select(from: 9, to: 13); w.perform(.showSearch); check(w.typed == .some("same") && s.typed == "same", "a selected word is searched at once"); d.sheet.select(from: 0, to: 0); w.perform(.showSearch); check(w.typed == .some(nil), "otherwise the field waits")
         if case .file(let name, let n)? = s.items.first { until { !s.isSearching }; check(name == "a.ts" && n == 1, "results are listed by file") } else { until { !s.isSearching }; if case .file(let name, let n)? = s.items.first { check(name == "a.ts" && n == 1, "results are listed by file") } else { check(false, "results are listed by file") } }
@@ -190,7 +191,7 @@ func checkSessionWithGit() {
         w.open("gone.txt"); check(w.about == "Deleted  +0 −1  3 of 3  since main" || w.about.hasPrefix("Deleted  +0 −1"), "a deleted file shows what was in it (\(w.about))")
 
         // One commit
-        w.perform(.showComparisons); check(w.choices == d.comparisons, "the same choices in the box"); w.choose("one commit"); until { d.quick.shown.count == 3 }; check(w.choices == ["Work", "Change two", "Start"] && d.quick.row(0).detail.hasPrefix("Ann, "), "then the commits \(w.choices)"); d.quick.find("ann work"); check(w.choices == ["Work"], "they are found by any of their words"); d.quick.find("")
+        w.perform(.showComparisons); check(w.choices == d.comparisons && d.comparisons.indices.map { d.quick.row($0).detail } == ["", "", "In use", "", ""], "the same choices in the box, and which one is in use"); w.choose("one commit"); until { d.quick.shown.count == 3 }; check(w.choices == ["Work", "Change two", "Start"] && d.quick.row(0).detail.hasPrefix("Ann, "), "then the commits \(w.choices)"); d.quick.find("ann work"); check(w.choices == ["Work"], "they are found by any of their words"); d.quick.find("")
         w.choose("two"); until { d.isOneCommit && !d.isLoading }; expect(d.changes, ["a.txt": "modified"], "one commit"); w.open("a.txt"); check(w.text == "one\n2\nthree" && w.about.hasPrefix("Modified  +1 −1  in ") && w.about.hasSuffix(" Change two"), "the file is the one of that commit (\(w.about))")
         w.open("b.txt"); check(w.about.hasPrefix("Not changed in ") && w.text == "new", "another file is the one on disk, and that is said (\(w.about))"); w.open("a.txt")
         d.sheet.select(from: 0, to: 0); w.perform(.writeNote); check(w.note?.place.hasPrefix("a.txt:1 in commit ") == true, "a comment says from which commit its line is (\(w.note?.place ?? ""))"); d.openOnDisk("a.txt", line: 3, text: "four"); w.loaded(); check(d.comparison == .lastRead && w.selected == "four", "what was found on disk opens from there")
