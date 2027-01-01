@@ -53,7 +53,7 @@ func checkUpdates() {
     func fresh(_ change: (inout Updater.World) -> Void = { _ in }) -> Updater {
         for s in [Settings.updatesItself, Settings.failedUpdate, Settings.toldVersion] { s.value = "" }
         Settings.lastUpdateCheck.value = 0; Settings.lastAnswer.value = 0; started = []; asked = []; polite = []; isTwice = false; quits = 0; reopened = []; hold = nil
-        WayBack.leave(); make("0.3.0", at: app.path)
+        WayBack.leave(app); make("0.3.0", at: app.path)
         var w = world; change(&w); let u = Updater(w); u.isWanted = true; return u
     }
     func settled(_ u: Updater, _ s: Updater.State) -> Bool { wait(nil, timeout: 10) { u.state != .looking && u.state == s }; if u.state != s { print("      it is \(u.state)") }; return u.state == s }
@@ -182,11 +182,13 @@ func checkUpdates() {
     starts([crashed()]); check(!WayBack.isTaken(w) && version() == "0.4.0", "one crash is no reason to go back"); starts([crashed(), crashed()]); Settings.toldVersion.value = "0.4.0"
     check(WayBack.isTaken(w) && version() == "0.3.0" && words() == "0.3.0" && reopened == [app] && !fm.fileExists(atPath: WayBack.place), "after two, the old one is back, and opens"); check(failed(true, 3) && Settings.lastUpdateCheck.value == 0 && Settings.toldVersion.value.isEmpty, "and it knows why")
     u = Updater(world); web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; check(byItself(u, bad) && asked == ["latest.txt"], "so it doesn’t fetch that one again"); web = ["latest.txt": latest("0.5.0", newest), "0.5.0.zip": newest]; check(byItself(u, .ready(v("0.5.0"))), "but the next one"); u.drop(); web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]
-    w = moved(); WayBack.leave(); check(!fm.fileExists(atPath: WayBack.place) && !WayBack.isTaken(w) && version() == "0.4.0", "once it has run for a while, the old one goes")
+    w = moved(); WayBack.leave(app); check(!fm.fileExists(atPath: WayBack.place) && !WayBack.isTaken(w) && version() == "0.4.0", "once it has run for a while, the old one goes")
     w = moved(); starts([crashed(), crashed()]); try! "mine".write(toFile: kept + "/Contents/Resources/words.txt", atomically: true, encoding: .utf8); check(!WayBack.isTaken(w) && version() == "0.4.0" && !fm.fileExists(atPath: WayBack.place), "an old one that was changed doesn’t come back")
     w = moved(); starts([crashed(), crashed()]); w.version = v("0.3.5"); check(!WayBack.isTaken(w) && !fm.fileExists(atPath: WayBack.place), "nor does one that another version left there")
     w = moved(); starts([crashed(), crashed()]); chmod(home + "/Applications", 0o555); check(!WayBack.isTaken(w) && version() == "0.4.0" && reopened.isEmpty, "if it can’t be put back, the new one goes on"); chmod(home + "/Applications", 0o755)
-    w = moved(); AppDelegate.tidyUp(); check(!fm.fileExists(atPath: WayBack.place), "a start that went well ends all this"); check(FailedUpdate.last == nil, "without a trace"); WayBack.leave()
+    w = moved(); starts([crashed(), crashed()]); let elsewhere = home + "/Other/CodeLurk.app"; make("0.4.0", at: elsewhere); var w2 = w; w2.app = URL(fileURLWithPath: elsewhere); check(!WayBack.isTaken(w2) && version(w2.app) == "0.4.0", "another copy on the same Mac has nothing to do with it"); WayBack.leave(w2.app); check(WayBack.isTaken(w) && version() == "0.3.0", "and doesn’t take it away")
+    w = moved(); let d = AppDelegate(); d.updater = Updater(w); d.tidyUp(); check(!fm.fileExists(atPath: WayBack.place), "a start that went well ends all this"); check(FailedUpdate.last == nil, "without a trace")
+    w = moved(); d.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)); check(!fm.fileExists(atPath: WayBack.place) && version() == "0.4.0", "and so does quitting as usual")
 
     checkOtherDisks(world, make: { make($0, at: $1) }, twice: { place in
         web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; let u = fresh { $0.app = place }; _ = look(u, .ready(v("0.4.0"))); let first = u.waiting!.place; web = ["latest.txt": latest("0.5.0", newest), "0.5.0.zip": newest]

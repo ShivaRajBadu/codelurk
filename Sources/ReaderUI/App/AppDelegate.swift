@@ -73,12 +73,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         reader?.window?.orderFrontRegardless()
         bringIntoView(tries: 4)
         startUpdater(.real(), after: WayBack.patience)
-        DispatchQueue.main.asyncAfter(deadline: .now() + WayBack.patience) { Self.tidyUp() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + WayBack.patience) { [weak self] in self?.tidyUp() }
     }
     /// What can wait until the person has what they came for. By then this version has shown that it runs, and the folders from
     /// the last time are open, so nothing of them goes.
-    static func tidyUp() {
-        WayBack.leave()
+    func tidyUp() {
+        if let updater { WayBack.leave(updater.world.app) }
         SavedReviews.clean()
         DispatchQueue.global(qos: .utility).async { Workspace.removeStaleSessions() }
     }
@@ -119,7 +119,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     public func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
     public func applicationWillTerminate(_ n: Notification) {
         for r in readers { r.workspace?.stop(wait: true); r.endTour() }
-        WayBack.leave()
+        if let updater { WayBack.leave(updater.world.app) }
         updater?.install()
     }
 

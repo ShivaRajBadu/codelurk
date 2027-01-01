@@ -211,7 +211,7 @@ final class Updater {
         if ok, !isReal(world.app) { ok = false; _ = world.swap(waiting.app, world.app) } // Even in that very moment.
         if !ok { FailedUpdate.note(waiting.version, isBroken: false, at: world.now()); return false }
         FailedUpdate.forget()
-        if let old { WayBack.keep(waiting.app, world.version, contents: old, for: waiting.version) }
+        if let old { WayBack.keep(waiting.app, world.version, contents: old, of: world.app, for: waiting.version) }
         return true
     }
 }
