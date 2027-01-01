@@ -69,6 +69,21 @@ func checkWatching() {
     put("q", "1\n"); put("r/s", "1\n")
     open { _, changes, _ in put("q", "2\n"); put("r/s", "2\n"); until("names with a single letter work as well") { changes() == ["q": .modified, "r/s": .modified] } }
 
+    // Letting go of a folder without stopping it is a mistake. It may not end the program.
+    weak var left: Workspace?; weak var watcher: AnyObject?
+    do {
+        let w = Workspace(root: dir); var isReady = false; w.start { isReady = true }; while !isReady { settle(0.01) }
+        left = w; watcher = Mirror(reflecting: w).descendant("watcher", "some") as AnyObject?; check(watcher != nil, "an open folder is watched")
+    }
+    until("until somebody lets go of it") { left == nil && watcher == nil }
+    for i in 0..<20 { put("q", "\(i)\n"); settle(0.03) }
+    #if os(macOS)
+    let queue = DispatchQueue(label: "codelurk.checks"); var seen = 0
+    let make = { FolderWatcher([dir], on: queue) { _ in seen += 1 } }; weak var alone: FolderWatcher?; alone = make()
+    put("q", "again\n"); until("one that nobody holds goes on until it is stopped") { queue.sync { seen > 0 } }
+    queue.sync { alone?.stop() }; until("and is gone then") { alone == nil }
+    #endif
+
     // When too much happens at once, the system only says where to look
     try? fm.removeItem(atPath: dir); put("repo/sub/a.txt", "0\n"); sh(dir + "/repo", "git init -q")
     for (root, git) in [(dir + "/repo", dir + "/repo/.git"), (dir + "/repo/sub", dir + "/repo/.git")] {

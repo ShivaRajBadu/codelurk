@@ -9,7 +9,8 @@ final class FolderWatcher {
     /// Call `stop` when done: until then it keeps itself alive.
     init?(_ folders: [String], on queue: DispatchQueue, _ onEvents: @escaping ([(path: String, what: FileEvent)]) -> Void) {
         self.onEvents = onEvents
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: { UnsafeRawPointer(Unmanaged<FolderWatcher>.fromOpaque($0!).retain().toOpaque()) },
+            release: { Unmanaged<FolderWatcher>.fromOpaque($0!).release() }, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
             let me = Unmanaged<FolderWatcher>.fromOpaque(info!).takeUnretainedValue()
             let list = unsafeBitCast(paths, to: NSArray.self) as! [String]

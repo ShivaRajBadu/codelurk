@@ -106,6 +106,8 @@ public final class Workspace {
         store = Self.sessions + "/\(getpid())-\(UUID().uuidString)"
         copies = Copies(store + "/files")
     }
+    /// For those who forget to call `stop`.
+    deinit { if let watcher { queue.async { watcher.stop() } } }
 
     /// A folder for something else that is only needed while the app runs. It goes with the copies.
     public static func ownFolder(_ name: String) -> String { sessions + "/\(getpid())-" + name }
