@@ -3,6 +3,9 @@ import Foundation
 
 // What stays of the files that were read: which copies, for how long, and that nothing of it is lost or wrong, whatever happens in between.
 
+/// Copies a folder while the engine works in it, as it would be after a crash. A file may be gone before its turn comes, and cp goes on then.
+private func snapshot(_ from: String, _ to: String) { sh(from, "cp -Rp . '\(to)' 2>/dev/null") }
+
 func checkKept() {
     let files = FileManager.default, home = String(cString: realpath(NSTemporaryDirectory(), nil)) + "/codelurk-kept-\(getpid())", place = home + "/kept", isRoot = geteuid() == 0
     FolderMemory.place = place
@@ -83,9 +86,9 @@ func checkKept() {
 
     // Stopped in the first session, before and after everything was copied
     new("first"); for i in 0..<300 { put("d\(i % 9)/f\(i).txt", "\(i)\n") }; let aside = home + "/aside"
-    s = Session(p); put("d0/f0.txt", "edited\n"); until { !s.changes.isEmpty }; try! files.copyItem(atPath: mine(), toPath: aside); s.close(); try! files.removeItem(atPath: mine()); try! files.moveItem(atPath: aside, toPath: mine()); s = Session(p); check(s.w.isReturn && s.list == ["d0/f0.txt modified"] && s.before("d0/f0.txt") == "0\n", "a crash in the very first session loses nothing \(s.list)"); s.close()
+    s = Session(p); put("d0/f0.txt", "edited\n"); until { !s.changes.isEmpty }; snapshot(mine(), aside); s.close(); try! files.removeItem(atPath: mine()); try! files.moveItem(atPath: aside, toPath: mine()); s = Session(p); check(s.w.isReturn && s.list == ["d0/f0.txt modified"] && s.before("d0/f0.txt") == "0\n", "a crash in the very first session loses nothing \(s.list)"); s.close()
     new("half"); for i in 0..<4000 { put("d\(i % 400)/f\(i).txt", "\(i)\n") }; let early = Workspace(root: p, remembers: true); early.start(); until { !((try? files.contentsOfDirectory(atPath: mine() + "/files")) ?? []).isEmpty }
-    try! files.copyItem(atPath: mine(), toPath: aside); early.stop(wait: true); try? files.removeItem(atPath: mine()); try! files.moveItem(atPath: aside, toPath: mine()); s = Session(p); check(s.list.isEmpty && !s.w.isReturn, "after one in the middle of the copying, nothing counts as new (\(s.list.count))"); s.close()
+    snapshot(mine(), aside); early.stop(wait: true); try? files.removeItem(atPath: mine()); try! files.moveItem(atPath: aside, toPath: mine()); s = Session(p); check(s.list.isEmpty && !s.w.isReturn, "after one in the middle of the copying, nothing counts as new (\(s.list.count))"); s.close()
     new("first"); var lost: [String] = []
     for i in 0..<25 { let w = Workspace(root: p, remembers: true); w.start(); usleep(UInt32(i * 400)); w.stop(wait: true) }; s = Session(p); if !s.w.isReturn || s.list != ["d0/f0.txt modified"] { lost.append("\(s.w.isReturn) \(s.list.prefix(3))") }; s.close(); check(lost.isEmpty, "nor does closing at any moment while it opens \(lost)")
     for i in 0..<25 { new("new\(i)"); for k in 0..<60 { put("d\(k % 5)/f\(k).txt", "\(k)\n") }; let w = Workspace(root: p, remembers: true); w.start(); usleep(UInt32(i * 300)); w.stop(wait: true); put("d1/f1.txt", "edited\n"); s = Session(p); let ok = s.w.isReturn ? s.list == ["d1/f1.txt modified"] && s.before("d1/f1.txt") == "1\n" : s.list.isEmpty; if !ok { lost.append("\(i): \(s.w.isReturn) \(s.list.prefix(3))") }; s.close() }
