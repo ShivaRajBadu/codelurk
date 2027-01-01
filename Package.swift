@@ -10,6 +10,7 @@ let package = Package(
         .executableTarget(name: "CodeLurk", dependencies: ["ReaderUI"]),
         // Plain executables so checks run without a full Xcode install.
         .executableTarget(name: "CoreChecks", dependencies: ["ReaderCore"]),
+        .executableTarget(name: "Probe", dependencies: ["ReaderCore"]),
         .executableTarget(name: "UIChecks", dependencies: ["ReaderUI", "ReaderCore"]),
     ]
 )

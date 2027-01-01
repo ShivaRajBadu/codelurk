@@ -1,5 +1,3 @@
-import Foundation
-
 /// Pages, templates and style sheets.
 extension Lexer {
     // MARK: Pages

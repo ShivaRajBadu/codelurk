@@ -2,10 +2,20 @@ import Foundation
 @testable import ReaderCore
 
 func put(_ path: String, _ text: String, append: Bool = false) { try! (((append ? try? String(contentsOfFile: path, encoding: .utf8) : nil) ?? "") + text).write(toFile: path, atomically: true, encoding: .utf8) }
-func sh(_ d: String, _ command: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", command]; p.currentDirectoryURL = URL(fileURLWithPath: d); p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.runToEnd() }
+/// Runs a script in a folder, and gives back what it printed, even if something in it failed.
+@discardableResult func sh(_ d: String, _ command: String) -> String { String(decoding: Program.run("/bin/sh", ["-c", "cd \"$0\" || exit\n" + command + "\nexit 0", d]) ?? Data(), as: UTF8.self) }
 /// Seconds that stand still while the computer sleeps, so that a nap isn't taken for a check that hangs.
 var awake: Double { ProcessInfo.processInfo.systemUptime }
-func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+/// Lets the engine work for a while. Its answers only arrive meanwhile, on whatever queue that is. So nothing changes while it is looked at.
+func settle(_ s: Double) {
+    guard let otherQueue else { RunLoop.main.run(until: Date().addingTimeInterval(s)); return }
+    otherQueue.resume()
+    usleep(UInt32(s * 1e6))
+    otherQueue.sync { otherQueue.suspend() }
+}
+/// Makes the answers arrive away from the main queue, as for a window that doesn't live there.
+func answerElsewhere() { let q = DispatchQueue(label: "answers"); q.suspend(); Answers.queue = q; otherQueue = q }
+private var otherQueue: DispatchQueue?
 /// Waits up to 20 seconds, and says where if that wasn't enough. What fails after that is mostly only a consequence.
 @discardableResult func until(file: String = #fileID, line: Int = #line, column: Int = #column, _ c: () -> Bool) -> Bool {
     let end = awake + 20
@@ -31,16 +41,16 @@ func find(_ query: String, _ files: [String: Data]) -> [SearchMatch] {
     var result: [SearchMatch]?
     FileSearch().start(root: sdir, files: files.keys.sorted(), query: query) { m, done in if done { result = m } }
     let end = awake + 10
-    while result == nil, awake < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+    while result == nil, awake < end { settle(0.002) }
     return result ?? []
 }
-func marked(_ m: SearchMatch) -> String { (m.preview as NSString).substring(with: m.highlight) }
+func marked(_ m: SearchMatch) -> String { String(decoding: Array(m.preview.utf16)[m.highlight], as: UTF16.self) }
 
 // Repositories made to start a program when looked at. Each is first shown to work on plain git, so the check means something.
 func trap(_ name: String, folder: String = "", plain: [String], ours: (String) -> Void, _ make: (_ repo: String, _ mark: String) -> Void) {
     let repo = NSTemporaryDirectory() + "codelurk-trap-\(getpid())", mark = repo + ".mark", place = repo + folder
     try! FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
-    @discardableResult func g(_ a: [String], in d: String) -> Int32 { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["-C", d, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.runToEnd(); return p.terminationStatus }
+    func g(_ a: [String], in d: String) { _ = Program.run("/usr/bin/git", ["-C", d, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a) }
     for a in [["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "start"]] { g(a, in: repo) }
     make(repo, mark)
     g(plain, in: place)

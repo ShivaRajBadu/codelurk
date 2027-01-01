@@ -1,5 +1,3 @@
-import Foundation
-
 /// Reads a text once from start to end, and finds what to colour and which names are declared.
 ///
 /// It knows how things are written, not what they mean, so it never fails on broken code. Nothing here calls itself for
@@ -713,7 +711,7 @@ struct Lexer {
             while e < i, s[e] == 93 { e += 1 }
             i = e
             mark(a, e, .heading)
-            let title = string(a, e).trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
+            let title = string(a, e).trimmed("[] ")
             if !title.isEmpty { add(a, e, "table", title: title) }
             return true
         case 35 where traits.contains(.directives) && isFirst(a): readDirective(); return true

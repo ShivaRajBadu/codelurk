@@ -1,5 +1,3 @@
-import Foundation
-
 /// Files that a program writes and nobody reads, such as lock files.
 public struct GeneratedFiles {
     private static let names: Set<String> = [
@@ -33,15 +31,16 @@ public struct GeneratedFiles {
 
     public func contains(_ rel: String) -> Bool {
         if let rule = rules.last(where: { Self.fits($0.pattern, rel) }) { return rule.isGenerated }
-        let name = (rel as NSString).lastPathComponent.lowercased(), stem = (name as NSString).deletingPathExtension
+        let name = rel.lastPart.lowercased(), stem = name.lastIndex(of: ".").map { name[..<$0] } ?? name[...]
         return Self.names.contains(name) || Self.endings.contains(where: name.hasSuffix) || stem.hasSuffix("_generated") || stem.hasSuffix(".generated")
     }
 
     private static func fits(_ pattern: String, _ rel: String) -> Bool {
-        if !pattern.contains("/") { return fnmatch(pattern, (rel as NSString).lastPathComponent, 0) == 0 }
+        if !pattern.contains("/") { return fnmatch(pattern, rel.lastPart, 0) == 0 }
         let p = pattern.hasPrefix("/") ? String(pattern.dropFirst()) : pattern
         if !p.contains("**") { return fnmatch(p, rel, FNM_PATHNAME) == 0 }
+        func fits(_ p: String) -> Bool { fnmatch(p.components(separatedBy: "**").joined(separator: "*"), rel, 0) == 0 }
         // "**/" also stands for no folder at all.
-        return fnmatch(p.replacingOccurrences(of: "**", with: "*"), rel, 0) == 0 || (p.contains("**/") && fnmatch(p.replacingOccurrences(of: "**/", with: "").replacingOccurrences(of: "**", with: "*"), rel, 0) == 0)
+        return fits(p) || p.contains("**/") && fits(p.components(separatedBy: "**/").joined())
     }
 }

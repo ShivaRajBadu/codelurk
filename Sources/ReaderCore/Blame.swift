@@ -1,5 +1,3 @@
-import Foundation
-
 /// Who changed a line last.
 public struct Blame {
     /// Nil when the line isn't committed yet.

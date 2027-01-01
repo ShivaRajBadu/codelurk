@@ -1,5 +1,3 @@
-import Foundation
-
 /// Rows of a CSV or TSV file. Handles quoted cells, line breaks inside quotes, and ";" or tab separators.
 public struct CSVTable {
     public private(set) var rows: [[String]] = []

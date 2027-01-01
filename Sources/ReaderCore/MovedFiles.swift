@@ -1,5 +1,3 @@
-import Foundation
-
 /// Finds files that were renamed or moved: one that is gone, and a new one with the same or nearly the same text.
 enum MovedFiles {
     /// Files past these limits stay listed as deleted and new: how many, how large each, and how large together.
@@ -36,10 +34,10 @@ enum MovedFiles {
     static func read(_ path: String) -> Data? {
         let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         guard fd >= 0 else { return nil }
-        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { close(fd) }
         var st = stat()
         guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size <= maxSize else { return nil }
-        return try? file.read(upToCount: maxSize) ?? Data()
+        return System.contents(of: fd, upTo: maxSize)
     }
 
     /// Pairs files with equal keys. When several are equal, the paths with the most in common at their end go together:
@@ -69,7 +67,7 @@ enum MovedFiles {
     /// Pairs files that have at least half of their lines in common, the most alike first.
     private static func similar(_ gone: [String: Content], _ new: [String: Content]) -> [String: String] {
         typealias File = (path: String, name: String, content: Content)
-        func files(_ d: [String: Content]) -> [File] { d.filter { !$0.value.lines.isEmpty }.map { ($0.key, ($0.key as NSString).lastPathComponent, $0.value) }.sorted { $0.path < $1.path } }
+        func files(_ d: [String: Content]) -> [File] { d.filter { !$0.value.lines.isEmpty }.map { ($0.key, $0.key.lastPart, $0.value) }.sorted { $0.path < $1.path } }
         let old = files(gone), now = files(new)
         var likely: [(likeness: Double, sameName: Bool, from: String, path: String)] = [], work = maxWork
         // Files that kept their name come first, in case the work has to stop.

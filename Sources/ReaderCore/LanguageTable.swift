@@ -1,5 +1,3 @@
-import Foundation
-
 // Every language, one entry each. The parameters are explained at Language.init.
 // Where two entries claim the same file ending, `settle` in Languages.swift decides by looking into the file.
 

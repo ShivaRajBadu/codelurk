@@ -1,5 +1,3 @@
-import Foundation
-
 /// Accepting one change of a file while the rest stays unread. Line endings and encodings stay exactly as they are.
 enum PartialRead {
     enum Result: Equatable {
@@ -82,7 +80,7 @@ extension Workspace {
     /// Marks one change as read and leaves the others. Only the app's own copy of the file changes, never the file.
     public func markChangeRead(_ rel: String, line: Int, isOld: Bool, shown: Data, ignoringSpaces: Bool, _ done: @escaping (PartRead) -> Void) {
         replaceCopy(of: rel) { old in
-            func answer(_ r: PartRead) { DispatchQueue.main.async { done(r) } }
+            func answer(_ r: PartRead) { Answers.queue.async { done(r) } }
             guard let old else { answer(.notPossible); return nil }
             switch PartialRead.accept(line: line, isOld: isOld, old: old, shown: shown, ignoringSpaces: ignoringSpaces) {
             case .rest(let data): answer(.marked); return data

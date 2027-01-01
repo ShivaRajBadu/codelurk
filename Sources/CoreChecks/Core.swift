@@ -127,7 +127,7 @@ func checkCore() {
         var r: [SearchMatch]?
         FileSearch().definitions(root: sdir, files: files.keys.sorted(), name: name) { m, done in if done { r = m } }
         let end = awake + 10
-        while r == nil, awake < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+        while r == nil, awake < end { settle(0.002) }
         return r ?? []
     }
     let defs = define("load", ["a.ts": "load()\n// function load\n", "b.ts": "\nexport function load() {}\nfunction loader() {}\n", "c.txt": "function load"])
@@ -135,7 +135,7 @@ func checkCore() {
     var words: [SearchMatch]?
     FileManager.default.createFile(atPath: sdir + "/w.ts", contents: Data("width id\nwidth\nId\n_id id2\nid".utf8))
     FileSearch().start(root: sdir, files: ["w.ts"], query: "id", wholeWord: true) { m, done in if done { words = m } }
-    while words == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+    while words == nil { settle(0.002) }
     check(words!.map(\.line) == [0, 4], "whole words only")
 
     // Notes for an agent
@@ -151,7 +151,7 @@ func checkCore() {
     // Git, in a throwaway repository
     let gdir = NSTemporaryDirectory() + "codelurk-git-\(getpid())"
     try! FileManager.default.createDirectory(atPath: gdir + "/app/sub", withIntermediateDirectories: true)
-    func git(_ a: String...) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["-C", gdir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.runToEnd() }
+    func git(_ a: String...) { _ = Program.run("/usr/bin/git", ["-C", gdir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"] + a) }
     func gwrite(_ p: String, _ s: String) { try! s.write(toFile: gdir + "/" + p, atomically: true, encoding: .utf8) }
     check(compared(gdir, .lastCommit) == nil, "folder without git")
     git("init", "-q")
@@ -232,7 +232,7 @@ func checkCore() {
     let cancelledSearch = FileSearch()
     cancelledSearch.start(root: sdir, files: ["a.ts"], query: "x") { _, _ in lateUpdate = true }
     cancelledSearch.cancel()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    settle(0.1)
     check(!lateUpdate, "cancelled search stays silent")
     try? FileManager.default.removeItem(atPath: sdir)
 
@@ -257,13 +257,13 @@ func checkCore() {
     ws.onChange = { c, _ in latest = c }
     func wait(_ name: String, _ cond: () -> Bool) {
         let end = awake + 20 // Folder events come late when the Mac is busy.
-        while !cond(), awake < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        while !cond(), awake < end { settle(0.02) }
         check(cond(), name)
     }
     var ready = false
     ws.start { ready = true }
     wait("snapshot taken") { ready }
-    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    settle(0.5)
     check(latest.isEmpty, "nothing changed at start")
     let kept = copies()
     check(["a.txt", "pkg/clean/in/a.txt", "pkg/secret/ok.txt", "apps/tmp/kept.txt", "readonly/r.txt"].allSatisfy(kept.contains), "old versions kept")
@@ -275,14 +275,14 @@ func checkCore() {
     write("pkg/clean/in/a.txt", "a\n"); wait("and undone") { latest["pkg/clean/in/a.txt"] == nil }
     write("a.txt", "two\n"); wait("edit detected") { latest["a.txt"]?.kind == .modified }
     var base = ""
-    ws.baseline("a.txt") { if case .content(let d) = $0 { let s = String(decoding: d, as: UTF8.self); DispatchQueue.main.async { base = s } } }
+    ws.baseline("a.txt") { if case .content(let d) = $0 { let s = String(decoding: d, as: UTF8.self); Answers.queue.async { base = s } } }
     wait("old version kept") { base == "one\n" }
     write("new.txt", "n\n"); wait("new file detected") { latest["new.txt"]?.kind == .added }
     write("node_modules/x.js", "x"); write(".env", "SECRET=2\n")
     wait("secret file change noticed") { latest[".env"]?.kind == .modified }
     check(latest["node_modules/x.js"] == nil, "node_modules ignored")
     var secret = false
-    ws.baseline(".env") { if case .unavailable = $0 { DispatchQueue.main.async { secret = true } } }
+    ws.baseline(".env") { if case .unavailable = $0 { Answers.queue.async { secret = true } } }
     wait("secret file never copied") { secret }
     try! fm.removeItem(atPath: dir + "/b.txt"); wait("delete detected") { latest["b.txt"]?.kind == .deleted }
     try! fm.moveItem(atPath: dir + "/sub", toPath: dir + "/moved")
@@ -292,7 +292,7 @@ func checkCore() {
     unlink(dir + "/long.txt"); write("other.txt", "1\n2\n3\nfour\n"); write("unlike.txt", "x\ny\nz\n")
     wait("a file that was moved and edited is one change") { latest["other.txt"]?.movedFrom == "long.txt" && latest["long.txt"] == nil && latest["unlike.txt"]?.kind == .added && latest["unlike.txt"]?.movedFrom == nil }
     var old = ""
-    ws.baseline("other.txt") { if case .content(let d) = $0 { let s = String(decoding: d, as: UTF8.self); DispatchQueue.main.async { old = s } } }
+    ws.baseline("other.txt") { if case .content(let d) = $0 { let s = String(decoding: d, as: UTF8.self); Answers.queue.async { old = s } } }
     wait("and is compared with the old file") { old == "1\n2\n3\n4\n" }
     ws.markRead("other.txt", shown: Data("1\n2\n3\nfour\n".utf8)); wait("marking it as read accepts the old path too") { latest["other.txt"] == nil && latest["long.txt"] == nil }
     write("long.txt", "1\n"); wait("a file that comes back to the old path is new") { latest["long.txt"]?.kind == .added }
@@ -301,7 +301,7 @@ func checkCore() {
     write("a.txt", "one\n"); wait("undone edit clears itself") { latest["a.txt"] == nil }
     write("a.txt", "three\n"); wait("edited again") { latest["a.txt"] != nil }
     ws.markRead("a.txt", shown: Data("two\n".utf8))
-    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    settle(0.3)
     check(latest["a.txt"]?.kind == .modified, "edit made while reading stays unread")
     ws.markRead("a.txt", shown: Data("three\n".utf8)); wait("mark read") { latest["a.txt"] == nil }
     ws.markAllRead(); wait("mark all read") { latest.isEmpty }
@@ -316,7 +316,7 @@ func checkCore() {
     alone.start { ready = true }
     wait("second snapshot taken") { ready }
     alone.follow("a.txt")
-    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    settle(0.1)
     func overwrite(_ s: String) { let f = FileHandle(forWritingAtPath: dir + "/a.txt")!; f.truncateFile(atOffset: 0); f.write(Data(s.utf8)); f.closeFile() }
     overwrite("in place\n"); wait("open file: edit in place seen") { latest["a.txt"]?.kind == .modified }
     for i in 1...3 {
@@ -326,14 +326,14 @@ func checkCore() {
     }
     unlink(dir + "/a.txt"); wait("open file: deletion seen") { latest["a.txt"]?.kind == .deleted }
     write("a.txt", "three\n"); write("new.txt", "other\n")
-    alone.follow("new.txt"); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); write("new.txt", "again\n")
+    alone.follow("new.txt"); settle(0.1); write("new.txt", "again\n")
     wait("open file: following another file") { latest["new.txt"]?.kind == .modified }
     mkfifo(dir + "/pipe", 0o644)
-    alone.follow("pipe"); alone.follow("a.txt"); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); write("a.txt", "after the pipe\n")
+    alone.follow("pipe"); alone.follow("a.txt"); settle(0.1); write("a.txt", "after the pipe\n")
     wait("a pipe doesn’t stop the watching") { latest["a.txt"]?.kind == .modified }
-    alone.follow("new.txt"); RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-    alone.follow(nil); RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-    let quiet = latest; write("new.txt", "unseen\n"); RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    alone.follow("new.txt"); settle(0.1)
+    alone.follow(nil); settle(0.2)
+    let quiet = latest; write("new.txt", "unseen\n"); settle(0.3)
     check(latest == quiet, "closed file is no longer watched")
     alone.stop(wait: true)
     try? fm.removeItem(atPath: dir)

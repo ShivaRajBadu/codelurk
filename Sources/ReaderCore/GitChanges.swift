@@ -1,5 +1,3 @@
-import Foundation
-
 /// One version of a file, as git names it.
 struct Stored: Equatable {
     /// What kind of file it is, such as "100644" for an ordinary one.
@@ -152,7 +150,7 @@ extension Git {
     /// Whether git keeps other repositories in the opened folder. Looking into them would use settings of theirs.
     static func hasModules(_ root: String, _ job: Job?) -> Bool {
         guard let list = run(root, ["ls-files", "--stage", "-z", "--", "."], job: job) else { return false }
-        return list.starts(with: Data("160000 ".utf8)) || list.range(of: Data("\0160000 ".utf8)) != nil
+        return list.withUnsafeBytes { all in all.starts(with: "160000 ".utf8) || all.count > 8 && memmem(all.baseAddress!, all.count, "\0160000 ", 8) != nil }
     }
 
     /// Of the files that git lists, those that hold exactly what they did, such as an edit that was undone.

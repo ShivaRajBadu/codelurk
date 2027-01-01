@@ -1,5 +1,3 @@
-import Foundation
-
 /// Finds which added line each removed line became, and which words differ between the two.
 public enum WordDiff {
     public struct Marks {

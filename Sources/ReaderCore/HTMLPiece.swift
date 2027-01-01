@@ -1,5 +1,3 @@
-import Foundation
-
 /// A part of some HTML: a tag, or the text between tags. Nothing is ever run or loaded.
 public struct HTMLPiece: Equatable {
     public enum Kind: Equatable { case text(String), open(String, [String: String]), close(String) }

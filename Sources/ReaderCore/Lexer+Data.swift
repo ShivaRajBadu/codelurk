@@ -1,5 +1,3 @@
-import Foundation
-
 /// Files that hold settings and data, read line by line.
 extension Lexer {
     // MARK: JSON

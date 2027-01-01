@@ -1,5 +1,3 @@
-import Foundation
-
 public struct Row: Equatable {
     /// `filler` is an empty row that keeps two sides level. `gap` stands for unchanged lines that aren't shown.
     public enum Kind: UInt8 { case same, added, removed, filler, gap }

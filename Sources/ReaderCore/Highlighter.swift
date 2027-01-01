@@ -1,5 +1,3 @@
-import Foundation
-
 public enum TokenKind: UInt8, CaseIterable {
     case keyword, type, function, string, number, comment, tag, heading
     /// The name of something where it is declared.

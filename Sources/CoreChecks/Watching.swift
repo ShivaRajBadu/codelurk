@@ -10,7 +10,6 @@ func checkWatching() {
     }
     func move(_ a: String, _ b: String) { _ = rename(dir + "/" + a, dir + "/" + b) }
     func date(_ rel: String, _ seconds: Int) { var t = [timeval(tv_sec: seconds, tv_usec: 0), timeval(tv_sec: seconds, tv_usec: 0)]; utimes(dir + "/" + rel, &t) }
-    func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
     func open(_ body: (Workspace, _ changes: () -> [String: Change.Kind], _ files: () -> [String]) -> Void, whileOpening: () -> Void = {}) {
         let w = Workspace(root: dir)
         var changes: [String: Change.Kind] = [:], isReady = false

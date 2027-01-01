@@ -194,7 +194,7 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
             add("  \(m.line + 1)  ", mono, .secondaryLabelColor)
             let offset = s.length
             add(m.preview.replacingOccurrences(of: "\t", with: " "), mono, .labelColor)
-            let r = NSRange(location: offset + m.highlight.location, length: m.highlight.length)
+            let r = NSRange(location: offset + m.highlight.lowerBound, length: m.highlight.count)
             if NSMaxRange(r) <= s.length { s.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: Theme.modified], range: r) }
             cell.toolTip = m.preview.visible
         }

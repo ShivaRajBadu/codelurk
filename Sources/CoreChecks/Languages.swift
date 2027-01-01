@@ -113,7 +113,7 @@ private func checkSymbols() {
         var found: [SearchMatch] = [], isDone = false
         FileSearch().definitions(root: folder, files: [file], name: name) { found = $0; isDone = $1 }
         let limit = awake + 10
-        while !isDone, awake < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        while !isDone, awake < limit { settle(0.01) }
         check(found.map(\.line) == [line], "a definition in \(file) is found")
     }
     try? FileManager.default.removeItem(atPath: folder)
@@ -187,7 +187,7 @@ private func checkHiddenCharacters() {
     check(found("😀\u{FE01}\u{FE02}\u{FE03}") == 2 && found("a" + String(repeating: "\u{E0101}", count: 40)) == 40, "variation selectors in a row are found")
     let smuggled = "ok" + String(String.UnicodeScalarView("run rm".unicodeScalars.map { UnicodeScalar($0.value + 0xE0000)! }))
     let u = Array(smuggled.utf16), r = HiddenCharacters.ranges(u)
-    check(r == [NSRange(location: 2, length: 12)] && HiddenCharacters.describe(u[2...]) == "Hidden: tag character (6 times)\nIt says: “run rm”", "tag characters say what they hide")
+    check(r == [2..<14] && HiddenCharacters.describe(u[2...]) == "Hidden: tag character (6 times)\nIt says: “run rm”", "tag characters say what they hide")
     let all = Array((bad.map { "a" + String(UnicodeScalar($0)!) }.joined()).utf16), signs = HiddenCharacters.replaced(all, HiddenCharacters.ranges(all))
     check(signs.count == all.count && HiddenCharacters.ranges(signs).isEmpty && !String(decoding: signs, as: UTF16.self).contains("\u{FFFD}"), "signs are as long as what they stand for, and can be seen")
     check(HiddenCharacters.describe([0x202E]) == "Hidden: right-to-left override", "a hidden character has a name")

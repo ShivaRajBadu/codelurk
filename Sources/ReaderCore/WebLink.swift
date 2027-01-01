@@ -1,5 +1,3 @@
-import Foundation
-
 /// Web addresses for lines of code, worked out from the address a repository was copied from. Nothing is contacted.
 enum WebLink {
     private enum Service { case github, gitlab, gitea, bitbucket, bitbucketServer, azure }
@@ -13,13 +11,13 @@ enum WebLink {
     static func make(origin: String, commit: String, path: String, lines: ClosedRange<Int>?, hasFile: (String) -> Bool = { _ in false }) -> (url: String, unknown: String?)? {
         guard var (web, host, place) = address(origin) else { return nil }
         // Bitbucket on a server of its own has this in addresses that start with "https".
-        if let scm = ("/" + place).range(of: "/scm/") {
-            let all = "/" + place
+        let all = "/" + place
+        if let scm = all.find("/scm/") {
             (web, place) = (web + all[..<scm.lowerBound], String(all[scm.upperBound...]))
             host = "bitbucket"
         }
         let known = service(host, place), service = known ?? guess(hasFile)
-        let file = escaped(path), isPage = lines != nil && ["md", "markdown"].contains((path as NSString).pathExtension.lowercased())
+        let file = escaped(path), isPage = lines != nil && [".md", ".markdown"].contains(where: path.lowercased().hasSuffix)
         // Pages show Markdown formatted, without lines to go to, unless they are asked not to.
         func link(_ middle: String, _ first: String, _ to: String, plain: String = "") -> String {
             let mark = lines.map { first + "\($0.lowerBound)" + ($0.count > 1 ? to + "\($0.upperBound)" : "") } ?? ""
@@ -65,14 +63,14 @@ enum WebLink {
     /// Splits an address into the web server, its bare name, and the repository's place there.
     private static func address(_ origin: String) -> (web: String, host: String, place: String)? {
         var rest = origin, scheme = "ssh"
-        if let end = origin.range(of: "://") { (scheme, rest) = (origin[..<end.lowerBound].lowercased(), String(origin[end.upperBound...])) }
+        if let end = origin.find("://") { (scheme, rest) = (origin[..<end.lowerBound].lowercased(), String(origin[end.upperBound...])) }
         else if let colon = rest.firstIndex(of: ":"), !rest[..<colon].contains("/") { rest.replaceSubrange(colon...colon, with: "/") } // git@host:owner/name
         else { return nil }
         guard ["https", "http", "ssh", "git", "git+ssh", "ssh+git"].contains(scheme), let slash = rest.firstIndex(of: "/") else { return nil }
         // Everything up to the last "@" is who signs in. After the name there can be a port, which only matters for pages.
         let server = rest[..<slash].split(separator: "@", omittingEmptySubsequences: false).last!.split(separator: ":", omittingEmptySubsequences: false)
         guard var host = server.first?.lowercased() else { return nil }
-        var place = String(rest[slash...].prefix { !"?#".contains($0) }).trimmingCharacters(in: ["/"])
+        var place = String(rest[slash...].prefix { !"?#".contains($0) }).trimmed("/")
         if place.hasSuffix(".git") { place.removeLast(4) }
         // Anything odd that is left could be part of a password.
         let isPlain = host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || ".-_".contains($0)) }
@@ -80,13 +78,10 @@ enum WebLink {
         // Other names for the same servers: where the usual way in is blocked, and as people call them in their SSH settings.
         for known in ["github.com", "gitlab.com", "bitbucket.org", "codeberg.org"] where ["ssh." + known, "altssh." + known].contains(host) || host.hasPrefix(known + "-") { host = known }
         let port = scheme.hasPrefix("http") && server.count == 2 && Int(server[1]) != nil ? ":\(server[1])" : ""
-        return ((scheme == "http" ? "http://" : "https://") + host + port, host, escaped(place.removingPercentEncoding ?? place))
+        return ((scheme == "http" ? "http://" : "https://") + host + port, host, escaped(place.percentDecoded ?? place))
     }
 
-    private static let plain = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-    private static func escaped(_ path: String) -> String {
-        path.split(separator: "/").map { $0.addingPercentEncoding(withAllowedCharacters: plain)! }.joined(separator: "/")
-    }
+    private static func escaped(_ path: String) -> String { path.split(separator: "/").map { String($0).percentEncoded }.joined(separator: "/") }
 }
 
 extension Git {

@@ -22,8 +22,9 @@ struct CodeText {
     init() {}
     init(units: [UInt16], tokens: [Token], starts: [Int32], words: [NSRange] = [], depths: [Int16] = []) {
         self.units = units
-        hidden = HiddenCharacters.ranges(units)
-        shown = hidden.isEmpty ? units : HiddenCharacters.replaced(units, hidden)
+        let places = HiddenCharacters.ranges(units)
+        hidden = places.map { NSRange($0) }
+        shown = places.isEmpty ? units : HiddenCharacters.replaced(units, places)
         let shown = shown
         self.tokens = tokens
         self.starts = starts
@@ -32,7 +33,7 @@ struct CodeText {
         widths = starts.indices.map { Int32(LineWrap.width(of: shown[Int(starts[$0])..<($0 + 1 < starts.count ? Int(starts[$0 + 1]) - 1 : units.count)])) }
         widest = widths.max() ?? 0
     }
-    var hiddenCount: Int { HiddenCharacters.count(units, in: hidden) }
+    var hiddenCount: Int { HiddenCharacters.count(units, in: hidden.map { Range($0)! }) }
 }
 
 /// The code itself. It is made of rows: lines of the file, and lines that were removed from it.

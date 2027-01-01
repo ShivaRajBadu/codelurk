@@ -1,5 +1,3 @@
-import Foundation
-
 /// How one language is written. LanguageTable.swift has a short entry for each.
 public final class Language {
     /// Ways of writing that only some languages have.
@@ -144,7 +142,7 @@ public final class Language {
     public var isProse: Bool { traits.contains(.prose) }
 
     private var ready: Rules?
-    private static let lock = NSLock()
+    private static let lock = Lock()
     /// Worked out the first time it is needed, on any thread.
     var rules: Rules {
         Self.lock.lock()

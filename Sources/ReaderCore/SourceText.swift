@@ -1,5 +1,3 @@
-import Foundation
-
 /// File contents as UTF-16 (what AppKit uses), with "\n" as the only line separator.
 public struct SourceText {
     public let units: [UInt16]

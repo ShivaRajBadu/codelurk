@@ -1,5 +1,3 @@
-import Foundation
-
 /// What the code is compared with.
 public enum Comparison: Equatable {
     case lastRead, lastCommit

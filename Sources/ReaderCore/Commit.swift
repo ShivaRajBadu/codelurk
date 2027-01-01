@@ -1,5 +1,3 @@
-import Foundation
-
 /// One commit, as shown in lists.
 public struct Commit: Equatable {
     public let hash: String, short: String
@@ -31,26 +29,34 @@ public struct Commit: Equatable {
 
 /// AI agents that sign the commits they help with, as an author or in a line such as "Co-Authored-By: Claude <…>".
 enum Agent {
-    /// How each one signs. A first name alone isn't enough: people are called Claude, Devin and Jules too.
-    private static let signs: [(name: String, sign: NSRegularExpression)] = [
-        ("Claude", #"<(noreply|claude)@anthropic\.com>|\bclaude\[bot\]|^claude( code)?$"#),
-        ("Copilot", #"\bcopilot\b"#),
-        ("Cursor", #"cursoragent|^cursor( agent)?$"#),
-        ("Codex", #"^[^<]*\bcodex\b|<(codex|noreply)@openai\.com>"#),
-        ("Gemini", #"^[^<]*\bgemini\b|<gemini[^@>]*@google\.com>"#),
-        ("Devin", #"devin-ai|^devin ai\b"#),
-        ("Aider", #"\baider\b"#),
-        ("Jules", #"google-labs-jules"#),
-    ].map { ($0, try! NSRegularExpression(pattern: $1, options: .caseInsensitive)) }
-
     static func name(author: String, message: String) -> String? {
         let mark = "co-authored-by:"
         let helpers = message.split(whereSeparator: \.isNewline).filter { $0.count > mark.count && $0.prefix(mark.count).lowercased() == mark }
-        for person in [author] + helpers.map({ $0.dropFirst(mark.count).trimmingCharacters(in: .whitespaces) }) {
-            let all = NSRange(person.startIndex..., in: person)
-            if let found = signs.first(where: { $0.sign.firstMatch(in: person, range: all) != nil }) { return found.name }
+        return ([author] + helpers.map { $0.dropFirst(mark.count).trimmed() }).lazy.compactMap(signed).first
+    }
+
+    /// How each one signs. A first name alone isn't enough: people are called Claude, Devin and Jules too.
+    private static func signed(_ person: String) -> String? {
+        let all = person.lowercased(), name = String(all.prefix { $0 != "<" })
+        func has(_ sign: String) -> Bool { all.find(sign) != nil }
+        if has("<noreply@anthropic.com>") || has("<claude@anthropic.com>") || hasWord(all, "claude[bot]") || all == "claude" || all == "claude code" { return "Claude" }
+        if hasWord(all, "copilot") { return "Copilot" }
+        if has("cursoragent") || all == "cursor" || all == "cursor agent" { return "Cursor" }
+        if hasWord(name, "codex") || has("<codex@openai.com>") || has("<noreply@openai.com>") { return "Codex" }
+        if hasWord(name, "gemini") || has("<gemini") && has("@google.com>") { return "Gemini" }
+        if has("devin-ai") || name.hasPrefix("devin ai") && hasWord(name, "devin ai") { return "Devin" }
+        if hasWord(all, "aider") { return "Aider" }
+        return has("google-labs-jules") ? "Jules" : nil
+    }
+    /// Whether something stands in a text, but not as a part of a longer word.
+    private static func hasWord(_ text: String, _ word: String) -> Bool {
+        func isLetter(_ c: Unicode.Scalar?) -> Bool { c.map { $0.properties.isAlphabetic || $0.properties.isGraphemeExtend || $0.properties.numericType == .decimal || $0 == "_" } ?? false }
+        var from = text.startIndex
+        while let r = text.find(word, from: from) {
+            if !isLetter(text[..<r.lowerBound].unicodeScalars.last), !isLetter(text[r.upperBound...].unicodeScalars.first) { return true }
+            from = r.upperBound
         }
-        return nil
+        return false
     }
 }
 

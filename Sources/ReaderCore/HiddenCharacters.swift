@@ -1,11 +1,9 @@
-import Foundation
-
 /// Characters that nobody sees but a compiler or an AI agent reads. Some change the order in which code is shown, some make
 /// two names look the same, and some carry whole sentences. Each gets a sign of the same length, so places stay as they are.
 public enum HiddenCharacters {
     /// Where they are, in order. Neighbours are joined.
-    public static func ranges(_ units: [UInt16]) -> [NSRange] {
-        var out: [NSRange] = []
+    public static func ranges(_ units: [UInt16]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
         units.withUnsafeBufferPointer { s in
             var i = 0
             while i < s.count {
@@ -13,7 +11,7 @@ public enum HiddenCharacters {
                 if c &- 32 < 95 || c == 10 || c == 9 { i += 1; continue } // Nearly all code
                 let length = hidden(s, i)
                 if length == 0 { i += 1; continue }
-                if let last = out.last, NSMaxRange(last) == i { out[out.count - 1].length += length } else { out.append(NSRange(location: i, length: length)) }
+                if let last = out.last, last.upperBound == i { out[out.count - 1] = last.lowerBound..<(i + length) } else { out.append(i..<(i + length)) }
                 i += length
             }
         }
@@ -24,22 +22,22 @@ public enum HiddenCharacters {
     public static func lines(_ text: SourceText) -> Set<Int32> {
         var out: Set<Int32> = [], line = 0
         for r in ranges(text.units) {
-            while line + 1 < text.lineCount, text.lineStarts[line + 1] <= r.location { line += 1 }
+            while line + 1 < text.lineCount, text.lineStarts[line + 1] <= r.lowerBound { line += 1 }
             out.insert(Int32(line))
         }
         return out
     }
 
     /// How many characters a range from `ranges` has. The ones made of two halves count once.
-    public static func count(_ units: [UInt16], in ranges: [NSRange]) -> Int {
-        ranges.reduce(0) { n, r in n + units[r.location..<NSMaxRange(r)].reduce(0) { $0 + ($1 & 0xFC00 == 0xDC00 ? 0 : 1) } }
+    public static func count(_ units: [UInt16], in ranges: [Range<Int>]) -> Int {
+        ranges.reduce(0) { n, r in n + units[r].reduce(0) { $0 + ($1 & 0xFC00 == 0xDC00 ? 0 : 1) } }
     }
 
     /// The same text with a visible sign for each hidden character.
-    public static func replaced(_ units: [UInt16], _ ranges: [NSRange]) -> [UInt16] {
+    public static func replaced(_ units: [UInt16], _ ranges: [Range<Int>]) -> [UInt16] {
         var out = units // Not copied until something is written.
         for r in ranges {
-            for i in r.location..<NSMaxRange(r) {
+            for i in r {
                 let c = units[i]
                 switch c {
                 case 0..<32: out[i] = 0x2400 + c // ␀, ␛ and so on
@@ -73,7 +71,7 @@ public enum HiddenCharacters {
             let name = Self.name(c)
             if let i = names.firstIndex(where: { $0.name == name }) { names[i].count += 1 } else if names.count < 6 { names.append((name, 1)) }
         }
-        var out = names.map { $0.count == 1 ? $0.name : "\($0.name) (\($0.count.formatted()) times)" }.joined(separator: ", ")
+        var out = names.map { $0.count == 1 ? $0.name : "\($0.name) (\($0.count) times)" }.joined(separator: ", ")
         // Tag characters are copies of ordinary letters, so what they say can be read.
         let words = String(String.UnicodeScalarView(text.lazy.filter { (0xE0020...0xE007E).contains($0.value) }.prefix(300).map { UnicodeScalar($0.value - 0xE0000)! }))
         if !words.isEmpty { out += "\nIt says: “\(words)”" }
@@ -110,8 +108,8 @@ public enum HiddenCharacters {
         case 8: return "backspace"
         case 12: return "page break"
         case 27: return "escape character"
-        case 0..<32, 127..<160: return "control character " + String(format: "%02X", c.value)
-        default: return "invisible character " + String(format: "%04X", c.value)
+        case 0..<32, 127..<160: return "control character " + c.value.hex(2)
+        default: return "invisible character " + c.value.hex(4)
         }
     }
 

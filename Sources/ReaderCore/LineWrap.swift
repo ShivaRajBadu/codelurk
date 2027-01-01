@@ -1,5 +1,3 @@
-import Foundation
-
 /// Decides where a long line continues on the next one.
 ///
 /// Widths are estimates in quarters of a character, because signs outside the code font come from other fonts. They are
@@ -68,8 +66,9 @@ public enum LineWrap {
     /// Moves a cut to the front of the character it would split. Flags, families and letters with marks are made of several parts.
     private static func whole(_ units: ArraySlice<UInt16>, from start: Int, cut: Int) -> Int {
         if units[cut] < 0x300, units[cut - 1] < 0x300 { return cut }
-        let from = max(start, cut - 2_000), near = String(decoding: units[from..<min(units.endIndex, cut + 50)], as: UTF16.self) as NSString
-        let front = from + near.rangeOfComposedCharacterSequence(at: cut - from).location
+        let from = max(start, cut - 2_000), near = String(decoding: units[from..<min(units.endIndex, cut + 50)], as: UTF16.self)
+        let inside = near.utf16.index(near.startIndex, offsetBy: cut - from)
+        let front = from + near.utf16.distance(from: near.startIndex, to: near.index(before: near.index(after: inside)))
         return front > start ? front : cut
     }
     private static let isSign: [Bool] = (0..<128).map { ",;:)]}>|/\\-?&=+".utf16.contains($0) }

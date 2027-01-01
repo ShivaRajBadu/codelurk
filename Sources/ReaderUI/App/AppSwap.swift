@@ -122,20 +122,9 @@ enum AppSwap {
 
     /// Opens the app as soon as this one has quit.
     static func reopen(_ app: URL) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", #"i=0; while kill -0 "$1" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; exec /usr/bin/open "$2""#, "sh", "\(getpid())", app.path]
-        try? p.run()
+        Program.leave("/bin/sh", ["-c", #"i=0; while kill -0 "$1" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; exec /usr/bin/open "$2""#, "sh", "\(getpid())", app.path])
     }
 
     /// - Parameter limit: After so many seconds it is stopped.
-    private static func run(_ tool: String, _ arguments: [String], limit: Double = 600) -> Bool {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: tool)
-        p.arguments = arguments
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        DispatchQueue.global().asyncAfter(deadline: .now() + limit) { [weak p] in if let p, p.isRunning { p.terminate() } }
-        return (try? p.runToEnd()) != nil && p.terminationStatus == 0
-    }
+    private static func run(_ tool: String, _ arguments: [String], limit: Double = 600) -> Bool { Program.run(tool, arguments, until: .now() + limit) != nil }
 }

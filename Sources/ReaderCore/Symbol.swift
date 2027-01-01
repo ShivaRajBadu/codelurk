@@ -1,5 +1,3 @@
-import Foundation
-
 /// Something a file declares. Found from keywords and shapes rather than a full parser, so it is fast,
 /// works in every supported language, and can miss unusual code.
 public struct Symbol: Equatable {

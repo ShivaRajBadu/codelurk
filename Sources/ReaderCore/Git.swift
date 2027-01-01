@@ -1,5 +1,3 @@
-import Foundation
-
 /// Read-only questions to git. Never writes to the repository.
 ///
 /// A folder can bring its own git settings, and those can name programs to start. Looking at a folder must not run
@@ -19,7 +17,7 @@ public enum Git {
                 return found.flatMap { f in lstat(f + "/HEAD", &st) == 0 ? f : nil }
             }
             if place == "/" || place.isEmpty { return nil }
-            place = (place as NSString).deletingLastPathComponent
+            place = place.parentFolder
         }
     }
     /// Whether a folder is a second working copy of a repository, made with `git worktree`.
@@ -53,9 +51,9 @@ public enum Git {
     private static func pointer(_ path: String) -> String? {
         var st = stat()
         guard lstat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size < 10_000, let data = FileManager.default.contents(atPath: path) else { return nil }
-        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = String(decoding: data, as: UTF8.self).trimmed(lineEnds: true)
         guard text.hasPrefix("gitdir: ") else { return nil }
-        let to = String(text.dropFirst(8)), full = to.hasPrefix("/") ? to : (path as NSString).deletingLastPathComponent + "/" + to
+        let to = String(text.dropFirst(8)), full = to.hasPrefix("/") ? to : path.parentFolder + "/" + to
         guard let real = realpath(full, nil) else { return nil }
         defer { free(real) }
         return String(cString: real)
@@ -87,7 +85,7 @@ public enum Git {
 
     /// Lets go of a question when its answer is no longer needed.
     public final class Job {
-        private let lock = NSLock()
+        private let lock = Lock()
         private var cancelled = false
         public init() {}
         public func cancel() { lock.lock(); cancelled = true; lock.unlock() }
@@ -104,7 +102,7 @@ public enum Git {
     ///   - input: What git reads from its standard input.
     ///   - most: The longest answer to accept, in bytes.
     static func run(_ folder: String, _ arguments: [String], readsFiles: Bool = false, input: Data? = nil, most: Int = 200_000_000, job: Job? = nil) -> Data? {
-        let end = Date().addingTimeInterval(patience)
+        let end = DispatchTime.now() + patience
         if !readsFiles { return execute(folder, arguments, [:], input, most, end, job) }
         func withFilters(from trusted: Set<String>) -> Data? {
             var extra: [String: String] = [:]
@@ -124,37 +122,9 @@ public enum Git {
         return withFilters(from: ["global", "system"]) ?? withFilters(from: [])
     }
 
-    private static func execute(_ folder: String, _ arguments: [String], _ extra: [String: String], _ input: Data?, _ most: Int, _ end: Date, _ job: Job?) -> Data? {
+    private static func execute(_ folder: String, _ arguments: [String], _ extra: [String: String], _ input: Data?, _ most: Int, _ end: DispatchTime, _ job: Job?) -> Data? {
         guard let executable, job?.isCancelled != true else { return nil }
-        let p = Process(), out = Pipe()
-        // Left alone, this would stay open until much later. A program may only have so many files open.
-        defer { try? out.fileHandleForReading.close() }
-        p.executableURL = URL(fileURLWithPath: executable)
-        p.arguments = ["--no-optional-locks", "--no-pager"] + safeSettings.flatMap { ["-c", $0] } + ["-C", folder] + arguments
-        p.environment = environment.merging(extra) { $1 }
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        p.standardInput = FileHandle.nullDevice
-        let into = input.map { _ in Pipe() }
-        if let into { p.standardInput = into }
-        guard let waitForEnd = try? p.begin() else { return nil }
-        if let input, let into {
-            let handle = into.fileHandleForWriting
-            // Git may stop reading early. By default, writing on would then end the app.
-            System.allowBrokenPipe(handle.fileDescriptor)
-            DispatchQueue.global(qos: .userInitiated).async { try? handle.write(contentsOf: input); try? handle.close() }
-        }
-        let fd = out.fileHandleForReading.fileDescriptor
-        var data = Data(), buffer = [UInt8](repeating: 0, count: 65_536)
-        while true {
-            if job?.isCancelled == true || Date() > end || data.count > most { p.terminate(); return nil }
-            var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            if poll(&ready, 1, 50) <= 0 { continue }
-            let n = read(fd, &buffer, buffer.count)
-            if n <= 0 { break }
-            data.append(buffer, count: n)
-        }
-        waitForEnd()
-        return p.terminationStatus == 0 ? data : nil
+        return Program.run(executable, ["--no-optional-locks", "--no-pager"] + safeSettings.flatMap { ["-c", $0] } + ["-C", folder] + arguments,
+                           environment: environment.merging(extra) { $1 }, input: input, most: most, until: end) { job?.isCancelled == true }
     }
 }

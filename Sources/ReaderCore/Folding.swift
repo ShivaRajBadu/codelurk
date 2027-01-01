@@ -1,5 +1,3 @@
-import Foundation
-
 /// A function, class or section that is collapsed to its first line. Remembered by name as well as by line, because the
 /// lines above it may change.
 public struct Fold: Hashable {
@@ -38,7 +36,7 @@ public struct Folding {
     private static func closes(_ text: SourceText, _ line: Int) -> Bool {
         let words = text.units[text.lineRange(line)].drop { $0 == 32 || $0 == 9 }
         guard let c = words.first else { return false }
-        return c == 125 || c == 41 || c == 93 || String(decoding: words.prefix(4), as: UTF16.self).lowercased().trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("end")
+        return c == 125 || c == 41 || c == 93 || String(decoding: words.prefix(4), as: UTF16.self).lowercased().trimmed(lineEnds: true).hasPrefix("end")
     }
 
     /// Everything “Collapse All” collapses.

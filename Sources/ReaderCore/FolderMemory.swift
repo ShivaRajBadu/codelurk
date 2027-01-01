@@ -1,5 +1,3 @@
-import Foundation
-
 /// Where the copies of a folder's files stay when the app closes, so that it still knows next time what was read.
 ///
 /// The copies share their room with the files themselves, until those change or go. So they hold on to very little, but
@@ -28,7 +26,7 @@ final class FolderMemory {
     private let lock: Int32
     /// Those that this app is just closing. Who opens one of them again waits for that.
     private static var closing: Set<String> = []
-    private static let guarding = NSLock()
+    private static let guarding = Lock()
     static func isClosing(_ root: String, _ now: Bool) {
         guarding.lock(); defer { guarding.unlock() }
         if now { closing.insert(root) } else { closing.remove(root) }
@@ -101,12 +99,7 @@ final class FolderMemory {
     func remove(_ files: [String]) {
         let list = path + "/heavy"
         guard FileManager.default.createFile(atPath: list, contents: Data(files.map { $0 + "\0" }.joined().utf8)) else { return }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", #"xargs -0 -n 500 /bin/sh -c '[ -e "$0" ] || exit 255; exec rm -f -- "$@"' "$1" < "$1"; rm -f -- "$1""#, "sh", list]
-        p.standardInput = FileHandle(fileDescriptor: lock)
-        p.standardError = FileHandle.nullDevice
-        try? p.run()
+        Program.leave("/bin/sh", ["-c", #"xargs -0 -n 500 /bin/sh -c '[ -e "$0" ] || exit 255; exec rm -f -- "$@"' "$1" < "$1"; rm -f -- "$1""#, "sh", list], input: lock)
     }
     /// Starts from nothing.
     func clear() {
@@ -129,7 +122,7 @@ final class FolderMemory {
     /// A disk that isn't connected now may be back tomorrow. And looking into some places makes the system ask the person for
     /// permission, which must not happen just to clean up.
     private static func mayBeThere(_ root: String) -> Bool {
-        let home = NSHomeDirectory() + "/"
+        let home = FileManager.default.homeDirectoryForCurrentUser.path + "/"
         if ["/Volumes/", "/media/", "/mnt/", "/run/media/"].contains(where: root.hasPrefix) || ["Documents", "Desktop", "Downloads", "Library"].contains(where: { root.hasPrefix(home + $0) }) { return true }
         var st = stat()
         return lstat(root, &st) == 0 || ![ENOENT, ENOTDIR].contains(errno)

@@ -1,5 +1,3 @@
-import Foundation
-
 /// A comment on some lines, written so a coding agent can find and act on it.
 public struct AgentNote: Equatable, Codable {
     public let path: String
@@ -30,7 +28,7 @@ public struct AgentNote: Equatable, Codable {
             while code.contains(fence) { fence += "`" }
             parts.append(fence + "\n" + code + "\n" + fence)
         }
-        let c = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        let c = comment.trimmed(lineEnds: true)
         if !c.isEmpty { parts.append(c) }
         return parts.joined(separator: "\n")
     }

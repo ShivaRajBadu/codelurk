@@ -1,5 +1,3 @@
-import Foundation
-
 public struct Change: Equatable {
     public enum Kind { case added, modified, deleted }
     public let kind: Kind
@@ -28,10 +26,10 @@ public final class Workspace {
     static let maxCopyBudget = 200_000_000
 
     public let root: String
-    /// Called on the main queue with all unread changes and the folders whose listing may have changed.
+    /// Called with all unread changes and the folders whose listing may have changed.
     public var onChange: (([String: Change], Set<String>) -> Void)?
 
-    /// Called on the main queue after a commit, checkout, staging or push in the opened folder's repository.
+    /// Called after a commit, checkout, staging or push in the opened folder's repository.
     public var onGitChange: (() -> Void)?
     /// What is on screen was edited in another place, because a link leads there. So it isn't a change here.
     public var onEditElsewhere: (() -> Void)?
@@ -51,7 +49,7 @@ public final class Workspace {
     private var count: Copies.Count?
     /// Copies that were made or removed since then.
     private var touched: Set<String> = []
-    /// Called once on the main queue if the folder was open before, with the number of changes since it was last read.
+    /// Called once if the folder was open before, with the number of changes since it was last read.
     public var onReturn: ((Int) -> Void)?
     private var known: Set<String> = []
     /// `known` by lower case names, and the lower case names in `stamps`. Made when needed, and only good for one batch of events.
@@ -85,7 +83,7 @@ public final class Workspace {
     private var followed: FileWatcher?
     private var followedPath: String?
     private var isCheckPending = false
-    private let stopLock = NSLock()
+    private let stopLock = Lock()
     private var stopRequested = false
     private var isStopped = false
     /// The file list during the first copy, and anyone waiting for it. Guarded by `stopLock`.
@@ -144,11 +142,8 @@ public final class Workspace {
     /// Deletes in a separate process, so quitting is instant however many files there are. Files that are locked have locked
     /// copies. Links go without being followed.
     public static func discard(_ path: String) {
-        let rm = Process()
-        rm.executableURL = URL(fileURLWithPath: "/bin/sh")
-        rm.arguments = ["-c", #"rm -rf -- "$1" || { find "$1" ! -type l -exec chflags nouchg,nouappnd {} +; rm -rf -- "$1"; }"#, "sh", path]
-        rm.standardError = FileHandle.nullDevice
-        if (try? rm.run()) == nil { try? FileManager.default.removeItem(atPath: path) }
+        let isStarted = Program.leave("/bin/sh", ["-c", #"rm -rf -- "$1" || { find "$1" ! -type l -exec chflags nouchg,nouappnd {} +; rm -rf -- "$1"; }"#, "sh", path])
+        if !isStarted { try? FileManager.default.removeItem(atPath: path) }
     }
 
     public func start(ready: (() -> Void)? = nil) {
@@ -171,7 +166,7 @@ public final class Workspace {
             }
             stopLock.lock(); firstList = nil; stopLock.unlock()
             if isStopping, !isReturn { return }
-            if let ready { DispatchQueue.main.async(execute: ready) }
+            if let ready { Answers.queue.async(execute: ready) }
         }
     }
     /// The first look at the folder. If it wasn't open before, everything in it counts as read from now on.
@@ -213,7 +208,7 @@ public final class Workspace {
         /// The folder's own rights don't let this person in, or the disk has a problem.
         case locked
     }
-    /// Called on the main queue when that begins, and with nil when it is over.
+    /// Called when that begins, and with nil when it is over.
     public var onTrouble: ((Trouble?) -> Void)?
     private var trouble: Trouble?, isLookingAgain = false
     private func canLook() -> Bool {
@@ -221,7 +216,7 @@ public final class Workspace {
         if let d = opendir(root) { closedir(d) } else { now = Self.isGone(errno) ? .gone : errno == EPERM ? .notAllowed : .locked }
         if now != trouble {
             trouble = now
-            DispatchQueue.main.async { [weak self] in self?.onTrouble?(now) }
+            Answers.queue.async { [weak self] in self?.onTrouble?(now) }
             if now != nil, !isLookingAgain, watchesFolder { lookAgain() }
         }
         return now == nil
@@ -271,7 +266,7 @@ public final class Workspace {
         fresh = [:] // Whatever is new has been there for a while.
         if !changes.isEmpty { publish([]) }
         let all = changes.count - moves.count
-        DispatchQueue.main.async { [weak self] in self?.onReturn?(all) }
+        Answers.queue.async { [weak self] in self?.onReturn?(all) }
         // What wasn't worth keeping is, for as long as the app is open.
         copyAgain(stamps.filter { !isSecret($0.key) && changes[$0.key] == nil }.map(\.key)[...])
     }
@@ -346,12 +341,12 @@ public final class Workspace {
         if waiting { listWaiters.append(completion) }
         stopLock.unlock()
         if waiting { return }
-        if let early { DispatchQueue.main.async { completion(early.files, early.partial) }; return }
+        if let early { Answers.queue.async { completion(early.files, early.partial) }; return }
         queue.async { [self] in
             var all = known
             for (path, c) in changes where !isUnsettled(path) { if c.kind == .deleted { all.remove(path) } else { all.insert(path) } }
             let sorted = all.sorted(), partial = truncated
-            DispatchQueue.main.async { completion(sorted, partial) }
+            Answers.queue.async { completion(sorted, partial) }
         }
     }
 
@@ -363,7 +358,7 @@ public final class Workspace {
         let waiters = listWaiters
         listWaiters = []
         stopLock.unlock()
-        DispatchQueue.main.async { for w in waiters { w(list.files, list.partial) } }
+        Answers.queue.async { for w in waiters { w(list.files, list.partial) } }
     }
 
     public enum Baseline { case content(Data), newFile, unavailable }
@@ -599,7 +594,7 @@ public final class Workspace {
     private func isInsideIgnored(_ rel: String) -> Bool {
         var folder = rel.parentFolder
         while !folder.isEmpty {
-            if isIgnoredFolder(folder, name: (folder as NSString).lastPathComponent) { return true }
+            if isIgnoredFolder(folder, name: folder.lastPart) { return true }
             folder = folder.parentFolder
         }
         return false
@@ -714,7 +709,7 @@ public final class Workspace {
             }
             if let gitFolder, path.hasPrefix(gitFolder) ? what.contains(.lookInside) || Self.isGitState(path.dropFirst(gitFolder.count)) : mayBeIn(gitFolder) { gitChanged = true }
             guard path.hasPrefix(root + "/") else { continue }
-            let rel = String(path.dropFirst(root.count + 1)), name = (rel as NSString).lastPathComponent
+            let rel = String(path.dropFirst(root.count + 1)), name = rel.lastPart
             if rel.hasPrefix(".git/"), Self.isGitState(rel.dropFirst(4)) { gitChanged = true }
             if name == ".DS_Store" || isInsideIgnored(rel) { continue }
             let parent = rel.parentFolder
@@ -730,7 +725,7 @@ public final class Workspace {
                 if rel == followedPath, followed == nil { watchFollowed(tries: 1) } // It came back.
             }
         }
-        if gitChanged { watchGit(); DispatchQueue.main.async { [weak self] in self?.onGitChange?() } }
+        if gitChanged { watchGit(); Answers.queue.async { [weak self] in self?.onGitChange?() } }
         rescan(toRescan)
         folders.formUnion(toRescan)
         if changes != before || !folders.isEmpty { publish(folders) }
@@ -910,6 +905,6 @@ public final class Workspace {
             list[path] = Change(kind: .modified, date: changes[path]!.date, movedFrom: old)
             list[old] = nil
         }
-        DispatchQueue.main.async { [weak self] in self?.onChange?(list, folders) }
+        Answers.queue.async { [weak self] in self?.onChange?(list, folders) }
     }
 }

@@ -1,6 +1,5 @@
 #if os(macOS)
 import CoreServices
-import Foundation
 
 /// Reports what happens anywhere inside some folders.
 final class FolderWatcher {
@@ -88,6 +87,8 @@ enum System {
 
     /// Writing to a program that stopped reading would otherwise end the app.
     static func allowBrokenPipe(_ fd: Int32) { _ = fcntl(fd, F_SETNOSIGPIPE, 1) }
+    /// For starting a program without a terminal, and with no open files but those in this list.
+    static func separate(_ files: inout posix_spawn_file_actions_t?) -> Int16 { Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT) }
 }
 
 extension stat {

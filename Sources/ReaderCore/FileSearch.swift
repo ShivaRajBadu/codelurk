@@ -1,12 +1,10 @@
-import Foundation
-
 public struct SearchMatch: Equatable {
     public let path: String
     /// 0-based, counted the same way the viewer counts lines.
     public let line: Int32
     public let preview: String
     /// Where the match sits in `preview`.
-    public let highlight: NSRange
+    public let highlight: Range<Int>
 }
 
 /// Finds plain text in many files. Ignores case unless the query contains a capital letter.
@@ -15,7 +13,7 @@ public final class FileSearch {
     public static let maxMatches = 5_000
     static let maxFileSize = 20_000_000
 
-    private let lock = NSLock()
+    private let lock = Lock()
     private var cancelled = false
     public init() {}
     public func cancel() { lock.lock(); cancelled = true; lock.unlock() }
@@ -32,7 +30,7 @@ public final class FileSearch {
     public func definitions(root: String, files: [String], name: String, update: @escaping (_ matches: [SearchMatch], _ done: Bool) -> Void) {
         let needle = Array(name.utf8)
         run(files: needle.isEmpty ? [] : files, update: update) { path in
-            let file = (path as NSString).lastPathComponent
+            let file = path.lastPart
             var data: Data?
             Self.withContents(root: root, path: path, atLeast: needle.count) { text, count in
                 if memmem(text, count, needle, needle.count) != nil { data = Data(bytes: text, count: count) }
@@ -40,16 +38,17 @@ public final class FileSearch {
             guard let data, let source = SourceText(data: data), source.units.count <= 1_500_000, let language = Language.forFile(file, text: source) else { return [] }
             // Tables and resources can have the name of what they belong to in front: "public.users".
             return Symbol.list(source, language).filter { $0.isDefinition && ($0.name == name || $0.name.hasSuffix("." + name)) }.map { s in
-                let line = String(decoding: source.units[source.lineRange(Int(s.line))].prefix(200), as: UTF16.self).trimmingCharacters(in: .whitespaces)
-                return SearchMatch(path: path, line: s.line, preview: line, highlight: (line as NSString).range(of: name))
+                let line = String(decoding: source.units[source.lineRange(Int(s.line))].prefix(200), as: UTF16.self).trimmed()
+                let place = line.find(name).map { line.utf16.distance(from: line.startIndex, to: $0.lowerBound)..<line.utf16.distance(from: line.startIndex, to: $0.upperBound) }
+                return SearchMatch(path: path, line: s.line, preview: line, highlight: place ?? 0..<0)
             }
         }
     }
 
-    /// Calls `update` on the main queue with all matches so far, in file order. Never called after `cancel()`.
+    /// Calls `update` with all matches so far, in file order. Never called after `cancel()`.
     private func run(files: [String], update: @escaping ([SearchMatch], Bool) -> Void, scan: @escaping (String) -> [SearchMatch]) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            func send(_ m: [SearchMatch], _ done: Bool) { DispatchQueue.main.async { if !self.isCancelled { update(m, done) } } }
+            func send(_ m: [SearchMatch], _ done: Bool) { Answers.queue.async { if !self.isCancelled { update(m, done) } } }
             var all: [SearchMatch] = []
             var lastSent = Date(), sentCount = 0
             var next = 0
@@ -169,8 +168,8 @@ public final class FileSearch {
         var end = lineEnd
         if end > at + length + 160 { end = at + length + 160; while end > at + length, isMiddle(end) { end -= 1 } }
         func string(_ a: Int, _ b: Int) -> String { String(decoding: UnsafeBufferPointer(start: text + a, count: max(0, b - a)), as: UTF8.self) }
-        let before = (shortened ? "…" : "") + string(start, at), found = string(at, min(at + length, end))
+        let before = (shortened ? "…" : "") + string(start, at), found = string(at, min(at + length, end)), place = before.utf16.count
         return SearchMatch(path: path, line: line, preview: before + found + string(at + length, end),
-                           highlight: NSRange(location: before.utf16.count, length: found.utf16.count))
+                           highlight: place..<(place + found.utf16.count))
     }
 }

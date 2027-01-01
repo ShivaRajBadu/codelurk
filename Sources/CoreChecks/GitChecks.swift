@@ -8,12 +8,7 @@ let commitAll = "git add -A && git -c user.name=t -c user.email=t@example.invali
 /// Runs a script, and gives back what it printed. In it, `g` is git with the same settings on every Mac.
 @discardableResult
 func script(_ dir: String, _ text: String) -> String {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/bin/sh")
-    p.arguments = ["-c", "g() { git -c user.name=Ann -c user.email=ann@example.invalid -c commit.gpgsign=false -c init.defaultBranch=main -c protocol.file.allow=always \"$@\"; }\n" + text]
-    p.currentDirectoryURL = URL(fileURLWithPath: dir)
-    p.standardError = FileHandle.nullDevice
-    return String(decoding: try! p.output(), as: UTF8.self).trimmingCharacters(in: .newlines)
+    sh(dir, "g() { git -c user.name=Ann -c user.email=ann@example.invalid -c commit.gpgsign=false -c init.defaultBranch=main -c protocol.file.allow=always \"$@\"; }\n" + text).trimmingCharacters(in: .newlines)
 }
 
 /// An empty folder that is removed afterwards.

@@ -1,5 +1,3 @@
-import Foundation
-
 /// The files of a folder as they were last read, laid out like the folder itself.
 ///
 /// Next to a few notes, this is all that the engine ever writes or deletes. Whole folders were cloned with the links in them, and
@@ -68,7 +66,7 @@ final class Copies {
         unlink(new)
         let fd = open(new, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         if fd < 0 { return false }
-        let isWritten = (try? FileHandle(fileDescriptor: fd).write(contentsOf: data)) != nil
+        let isWritten = data.withUnsafeBytes { System.fill(fd, with: $0) }
         guard fd.closed, isWritten, let folder = folder(of: rel, make: true) else { unlink(new); return false }
         if renameat(AT_FDCWD, new, folder, rel.lastPart) == 0 { return true }
         remove(rel) // It may be locked.

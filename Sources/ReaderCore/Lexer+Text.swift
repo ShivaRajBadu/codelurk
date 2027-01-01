@@ -1,5 +1,3 @@
-import Foundation
-
 /// Text with marks for people, and files made of instructions line by line.
 extension Lexer {
     // MARK: Markdown
@@ -64,7 +62,7 @@ extension Lexer {
             if k - p >= length, skipSpaces(k) >= b { break }
             close = min(b + 1, end)
         }
-        let hint = string(a + length, min(e, a + length + 60)).trimmingCharacters(in: .whitespaces).lowercased().split { " {,:".contains($0) }.first.map(String.init) ?? ""
+        let hint = string(a + length, min(e, a + length + 60)).trimmed().lowercased().split { " {,:".contains($0) }.first.map(String.init) ?? ""
         i = from
         if let l = Language.named(hint), !l.isProse { read(l, to: close, wantsNames: false) } else { markLines(from, close, .string) }
         i = close
@@ -75,7 +73,7 @@ extension Lexer {
 
     private mutating func heading(_ a: Int, _ from: Int, _ e: Int, _ level: Int) {
         mark(a, e, .heading)
-        let title = string(from, e).trimmingCharacters(in: CharacterSet(charactersIn: "#= \t"))
+        let title = string(from, e).trimmed("#= \t")
         if !title.isEmpty { add(a, e, "heading", title: title, level: level) }
     }
 
@@ -137,7 +135,7 @@ extension Lexer {
                 if c == sign, a == lineStart {
                     var b = a
                     while b < e, s[b] == sign { b += 1 }
-                    if at(b) == 32 { heading(a, b, e, b - a); if let n = names.last, n.start == a { names[names.count - 1].title = n.title?.trimmingCharacters(in: CharacterSet(charactersIn: "* ")) }; continue }
+                    if at(b) == 32 { heading(a, b, e, b - a); if let n = names.last, n.start == a { names[names.count - 1].title = n.title?.trimmed("* ") }; continue }
                 }
                 if kind == "org" {
                     if spells("#+begin_src", a) || spells("#+BEGIN_SRC", a) { block(a, e, hint: string(skipSpaces(a + 11), nameEnd(skipSpaces(a + 11)))) { l, p in l.spells("#+end_src", p) }; continue }

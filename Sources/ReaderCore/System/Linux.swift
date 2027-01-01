@@ -1,6 +1,4 @@
 #if os(Linux)
-import Foundation
-import Glibc
 
 /// The parts of inotify that are used here. Not all of them are visible from Swift.
 private enum Notice {
@@ -142,13 +140,7 @@ enum System {
         while true {
             let n = read(from, &buffer, buffer.count)
             if n == 0 { return true }
-            if n < 0 { return false }
-            var done = 0
-            while done < n {
-                let w = buffer.withUnsafeBytes { write(to, $0.baseAddress! + done, n - done) }
-                if w <= 0 { return false }
-                done += w
-            }
+            if n < 0 || !buffer.withUnsafeBytes({ fill(to, with: UnsafeRawBufferPointer(rebasing: $0[..<n])) }) { return false }
         }
     }
 
@@ -164,6 +156,8 @@ enum System {
     /// Writing to a program that stopped reading would otherwise end the app.
     static func allowBrokenPipe(_ fd: Int32) { _ = ignoresBrokenPipes }
     private static let ignoresBrokenPipes: Void = { signal(SIGPIPE, SIG_IGN) }()
+    /// For starting a program without a terminal, and with no open files but those in this list.
+    static func separate(_ files: inout posix_spawn_file_actions_t) -> Int16 { posix_spawn_file_actions_addclosefrom_np(&files, 3); return 0x80 } // POSIX_SPAWN_SETSID
 }
 
 extension stat {

@@ -1,5 +1,3 @@
-import Foundation
-
 /// A Markdown file split into what the parser of macOS can read, and what it can't: front matter and footnotes.
 /// Knows which line of the file every line of the rest came from.
 public struct MarkdownText {
@@ -106,15 +104,15 @@ public struct MarkdownText {
 
     /// Reads the settings, and tells how many lines they take. Only simple ones: a name with a value, a list or some lines below it.
     private static func frontMatter(_ count: Int, _ line: (Int) -> String) -> ([Setting], Int) {
-        guard count > 2, line(0).trimmingCharacters(in: .whitespaces) == "---" else { return ([], 0) }
+        guard count > 2, line(0).trimmed() == "---" else { return ([], 0) }
         var found: [Setting] = [], folds = false
         for i in 1..<min(count, 2000) {
-            let s = line(i), words = s.trimmingCharacters(in: .whitespaces)
+            let s = line(i), words = s.trimmed()
             // Without a setting it is only text between two rules.
             if words == "---" || words == "..." { return found.isEmpty ? ([], 0) : (found.map { var s = $0; s.value = unquoted(s.value); return s }, i + 1) }
             if words.isEmpty || words.hasPrefix("#") { continue }
             if s.first != " ", s.first != "\t", s.first != "-", let colon = s.firstIndex(of: ":"), case let after = s[s.index(after: colon)...], after.isEmpty || after.first == " " {
-                let value = after.trimmingCharacters(in: .whitespaces)
+                let value = after.trimmed()
                 folds = value.hasPrefix(">")
                 // These only say how the lines below are meant.
                 found.append(Setting(name: unquoted(String(s[..<colon])), value: [">", "|", ">-", "|-", ">+", "|+"].contains(value) ? "" : value, line: i))

@@ -1,5 +1,3 @@
-import Foundation
-
 /// A language in the form that the lexer reads quickly. Never thrown away, since there is one for each language.
 final class Rules {
     struct Quote {

@@ -1,6 +1,6 @@
-import Foundation
 #if canImport(CryptoKit)
 import CryptoKit
+import Foundation // The tool that signs new versions is built from this file alone.
 #endif
 
 /// The number of a version of the app: up to four numbers with dots between them, such as 0.10.2.

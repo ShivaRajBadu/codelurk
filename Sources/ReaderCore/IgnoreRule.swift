@@ -1,5 +1,3 @@
-import Foundation
-
 /// The plain folder entries of a .gitignore ("dist/", "/tmp", "a/b"). Wildcards and exceptions are
 /// left out on purpose: showing a folder that git ignores is better than hiding one it doesn't.
 struct IgnoreRule {
@@ -12,7 +10,7 @@ struct IgnoreRule {
         var st = stat()
         guard lstat(file, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size < 1_000_000,
               let data = FileManager.default.contents(atPath: file) else { return [] }
-        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map { $0.trimmed() }
         let exceptions = lines.filter { $0.hasPrefix("!") }
         return lines.compactMap { line in
             guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("!"), !line.contains(where: { "*?[\\".contains($0) }) else { return nil }
