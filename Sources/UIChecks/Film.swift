@@ -90,6 +90,7 @@ func takeFilm(dark: Bool) {
     write("\(home)/login.js", login.joined(separator: "\n")); write("\(home)/prices.js", prices.joined(separator: "\n")); write("\(home)/README.md", about.joined(separator: "\n"))
     write("\(home)/users.js", "export const findUser = name => users.get(name)\n"); write("\(home)/session.js", "export const session = new Sessions()\n"); write("\(home)/log.js", "export const log = text => console.log(text)\n")
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    Handed.agents = [Agent(id: "claude-code", name: "Claude Code", title: "Claude Code", way: .inbox("nowhere")), .clipboard]
     pretendInUse(); window.setContentSize(NSSize(width: 1000, height: 600)); openTestFolder(dir + "/" + home)
     reader.showChanged(); openAndWait("login.js"); window.makeFirstResponder(code.textView); reader.desk.perform(.toggleFollow); spin(0.4)
 

@@ -1,4 +1,6 @@
-CodeLurk draws diagrams with Mermaid 13.0.0 (https://github.com/mermaid-js/mermaid).
+CodeLurk itself is licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+It draws diagrams with Mermaid 13.0.0 (https://github.com/mermaid-js/mermaid).
 These are its licence, and those of the parts it contains.
 
 

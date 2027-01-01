@@ -69,9 +69,31 @@ first match on each line, up to 5,000 lines. Results are not updated as files ch
 how many lines in it have changed, and Next Change stops there. Lines with hidden characters are never collapsed or left out.
 Going to a line or searching the file opens what is in the way.
 
+## Talking to your agent
+
+When you select something with the mouse, one line offers to talk about it. It leaves the keyboard alone, so copying works as always. It
+opens when you type, click on it, or press Return or ⌘E. Escape sends it away, and what you wrote is there again when you select the same
+lines. A right click opens it with everything else you can do there. If you don't want the line, switch it off with **View > Offer to
+Comment When Selecting**.
+
+You choose who gets your words, and CodeLurk remembers that. To find out who is there, it looks at the programs that run on your Mac in
+the opened folder, in a folder around it or in one inside it:
+
+- **Claude Code**, 2.1.224 or later, has an inbox for messages from other programs on the same Mac. CodeLurk puts your comment there.
+  Claude Code treats it like a request from a teammate: it starts on it at once, or after the step it's at, and still asks for everything
+  it normally asks for. You'll find its answer in its own window.
+- **Apps that take a prompt** open with your words in it, and nothing is sent before you press Return there. These are a new Claude Code
+  session, Claude, Codex, Cursor, VS Code 1.140 or later, Zed, Antigravity 2.29 or later, and opencode 2. Your words are copied too, in
+  case they don't show up there. A new Claude Code session gets no longer pieces of code, because Terminal would cut them off. It can
+  look them up itself.
+- **Other agents in a terminal,** such as Codex or Aider: your words are copied, and their window comes to the front.
+
+Lines from files that usually hold secrets stay out of all this. Only the file and the line number are passed on, unless you choose the
+clipboard yourself.
+
 ## Comments
 
-Comments that you added to the review but didn't copy yet are kept for a month, for each folder, with the lines they are about.
+Comments that you added to the review but didn't hand over yet are kept for a month, for each folder, with the lines they are about.
 They are in CodeLurk's settings, and **Clear Menu** leaves them alone. Those on files that usually hold secrets are gone when the
 folder closes, because they contain lines from them.
 

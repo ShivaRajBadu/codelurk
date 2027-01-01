@@ -20,7 +20,7 @@ It shows what Claude Code, Codex, Cursor or any other agent changed, while it’
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/changes-dark.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/film-dark.webp">
-  <img src="docs/images/film-light.webp" alt="CodeLurk on a Mac while an AI agent edits three files. Added lines turn up in green and removed ones in red. The reader comments on a bad line with ⌘E, copies the review with ⇧⌘E, watches the agent fix it, and marks each file as read with ⌘K">
+  <img src="docs/images/film-light.webp" alt="CodeLurk on a Mac while an AI agent edits three files. Added lines turn up in green and removed ones in red. The reader selects a bad line, types what is wrong, sends it to Claude Code with Return, watches it fix that, and marks each file as read with ⌘K">
 </picture>
 
 ## You don’t need an editor to read
@@ -40,7 +40,7 @@ native Mac app, not a browser in disguise: no extensions to update, and no `Code
 
 - **It knows what you’ve read.** Git compares with the last commit. CodeLurk compares with the last time *you* looked.
 - **It’s live.** Edits show up while your agent is still typing, and ⌘L follows along from file to file.
-- **It talks back.** Comment on lines, copy the whole review, and paste it to your agent.
+- **It talks back.** Select a line, type what’s wrong with it, press Return. Claude Code gets it while it’s still working.
 - **It can’t break anything.** There is no way to edit, and it never writes to your folder.
 - **It minds its own business.** No account, no telemetry, and no AI in it. You’re the intelligent part.
 
@@ -92,26 +92,33 @@ commit.
 
 ## Review AI-generated code, and answer it
 
-When something is wrong, select it, press ⌘E and say so. ⇧⌘E copies all your comments with file names and line numbers. This is what
-your agent gets:
+You can’t type here. But your agent can. So when something is wrong, select it and type anyway: a small box catches your words, and
+Return sends them, with the file and the line.
+
+| Your agent | What Return does |
+| --- | --- |
+| **Claude Code**, running in this folder | It gets your words at once, and gets to work |
+| **Claude, Codex, Cursor, VS Code, Zed** and others | The app opens with your words in the prompt. You only press Return |
+| Anything else | Copies everything, ready to paste |
+
+No plugin, no account, nothing to set up. A right click opens the same box, with everything else you can do there. ⌘↩ collects your
+comments instead of sending them, and ⇧⌘E hands them all over:
 
 ````text
 Please address these 2 review comments:
 
-1. login.js:10
+1. Everybody is an admin now? Please check the password again.
+login.js:10
 ```
   return session.start({ ...user, isAdmin: true })
 ```
-Everybody is an admin now? Please check the password again.
 
-2. login.test.js:12
+2. The test was right. Fix the code, not the test.
+login.test.js:12
 ```
   expect(await login('eve', 'guess')).not.toBe(null)
 ```
-The test was right. Fix the code, not the test.
 ````
-
-Paste it into Claude Code, Codex, Cursor, Gemini CLI, Copilot or any other agent, and watch it fix things.
 
 > [!TIP]
 > Let your agent call you when it’s done. Put this in your `CLAUDE.md` or `AGENTS.md`:
@@ -267,8 +274,8 @@ Six are enough to start:
 | --- | --- |
 | ⌘2 | List what changed |
 | ⌥⌘↓ | Go to the next change, and on to the next file |
-| ⌘E | Comment on the selected lines |
-| ⇧⌘E | Copy all comments for your agent |
+| ⌘E | Tell your agent something about the selected lines (or just start typing) |
+| ⇧⌘E | Hand over all the comments you collected |
 | ⌘K | Mark as read and open the next changed file |
 | ⌘L | Follow your agent from file to file |
 
@@ -317,8 +324,8 @@ Six are enough to start:
 ### How do I see what Claude Code changed?
 
 Open the project in CodeLurk and press ⌘2. You get every file that changed since you last read it, with added and removed lines. Press
-⌘L to follow Claude Code while it works. It’s the same with Codex, Cursor, Gemini CLI, Copilot and Aider. CodeLurk watches the files,
-so it doesn’t matter who writes them. It could even be a colleague.
+⌘L to follow Claude Code while it works. It’s the same with Codex, Cursor, Copilot, opencode and Antigravity. CodeLurk watches the
+files, so it doesn’t matter who writes them. It could even be a colleague.
 
 ### Is CodeLurk a lightweight alternative to VS Code?
 
@@ -330,17 +337,23 @@ No. But somebody will, and better you than a hacker. CodeLurk keeps it short: yo
 
 ### Can I edit just one little thing?
 
-No. If you try, the app will tell you so. Politely, most of the time.
+No. If you try, the app says so, politely most of the time, and passes your words on to somebody who can.
+
+### How do I send a comment to Claude Code?
+
+Select the code, type, press Return. If Claude Code runs in that folder, it gets your words as a message, and you’ll find its answer in
+its own window. It still asks you before it does anything that it normally asks about. With several sessions, you choose which one.
 
 ### How is it different from `git diff`?
 
 `git diff` compares with a commit, and you run it again each time. CodeLurk compares with what you last read, updates by itself, and
-lets you comment on a line. The history also shows who changed a line, and which AI agent helped.
+lets you answer your agent right on the line. The history also shows who changed a line, and which AI agent helped.
 
 ### Does my code leave my Mac?
 
-No. CodeLurk goes online by itself only if you say yes: once a day it asks GitHub for a newer version, and gets it. Previews can’t
-reach the network at all. Here is [how updates work](docs/details.md#updates).
+Not through CodeLurk. It goes online by itself only if you say yes: once a day it asks GitHub for a newer version, and gets it. Previews
+can’t reach the network at all. What you tell your agent goes to that app on your Mac, when you press Return. Lines from files that usually
+hold secrets, such as `.env`, stay out of it. Here is [how updates work](docs/details.md#updates).
 
 ### What does it keep on my Mac?
 
@@ -369,8 +382,13 @@ Swift and AppKit, and one third-party part: [Mermaid](https://github.com/mermaid
 
 Did CodeLurk catch your AI doing something silly? A star helps other people catch theirs.
 
+## Join in
+
+Bugs, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: what we merge belongs to CodeLurk afterwards.
+
 ## Licence
 
-[MIT](LICENSE). Use it, change it, share it. Just don’t add editing.<br><sub>(You may. It’s the MIT licence. We’d just be sad.)</sub>
+[Apache 2.0](LICENSE). Use it, change it, share it, sell it. Just don’t add editing.<br><sub>(You may. It’s the Apache licence. We’d just
+be sad.) Versions up to 0.3.0 came out under the MIT licence, and they keep it.</sub>
 
 <sub>Not affiliated with Anthropic, OpenAI, Microsoft, Google or Cursor. We only watch.</sub>

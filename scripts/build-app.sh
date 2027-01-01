@@ -20,7 +20,7 @@ fi
 app="dist/CodeLurk.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp Resources/AppIcon.icns Resources/mermaid.js.lzma Resources/Acknowledgements.txt "$app/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/mermaid.js.lzma Resources/Acknowledgements.txt LICENSE NOTICE "$app/Contents/Resources/"
 cp scripts/lurk "$app/Contents/Resources/lurk"
 cp "$program" "$app/Contents/MacOS/CodeLurk"
 strip -x "$app/Contents/MacOS/CodeLurk"
@@ -38,6 +38,7 @@ cat > "$app/Contents/Info.plist" <<P
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSHumanReadableCopyright</key><string>$(sed -n 2p NOTICE). Apache License 2.0.</string>
 $updates
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>Folder or text file</string>
