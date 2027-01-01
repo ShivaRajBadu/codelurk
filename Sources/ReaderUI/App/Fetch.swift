@@ -7,13 +7,14 @@ final class Fetch: NSObject, URLSessionDataDelegate {
 
     private init(_ limit: Int, _ done: @escaping (Data?) -> Void) { self.limit = limit; self.done = done }
 
-    static func get(_ url: URL, limit: Int, isPolite: Bool, done: @escaping (Data?) -> Void) {
+    /// - Parameter patience: After so many seconds without a word, it gives up.
+    static func get(_ url: URL, limit: Int, isPolite: Bool, patience: Double = 20, done: @escaping (Data?) -> Void) {
         let c = URLSessionConfiguration.ephemeral
         c.httpAdditionalHeaders = ["User-Agent": "CodeLurk", "Accept-Language": "en"]
         c.httpShouldSetCookies = false
         c.httpCookieAcceptPolicy = .never
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        c.timeoutIntervalForRequest = 20
+        c.timeoutIntervalForRequest = patience
         c.timeoutIntervalForResource = 600
         c.allowsConstrainedNetworkAccess = !isPolite
         let session = URLSession(configuration: c, delegate: Fetch(limit, done), delegateQueue: .main)

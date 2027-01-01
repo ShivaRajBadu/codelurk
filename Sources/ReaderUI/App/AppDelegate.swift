@@ -72,12 +72,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         // macOS may decline to activate the app; its window should still appear.
         reader?.window?.orderFrontRegardless()
         bringIntoView(tries: 4)
-        startUpdater(.real(), after: WayBack.patience)
-        DispatchQueue.main.asyncAfter(deadline: .now() + WayBack.patience) { [weak self] in self?.tidyUp() }
+        goOn(.real())
     }
     /// What can wait until the person has what they came for. By then this version has shown that it runs, and the folders from
     /// the last time are open, so nothing of them goes.
-    func tidyUp() {
+    func goOn(_ world: Updater.World?, after wait: Double = WayBack.patience) {
+        startUpdater(world, after: wait)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.tidyUp() }
+    }
+    private func tidyUp() {
         if let updater { WayBack.leave(updater.world.app) }
         SavedReviews.clean()
         DispatchQueue.global(qos: .utility).async { Workspace.removeStaleSessions() }

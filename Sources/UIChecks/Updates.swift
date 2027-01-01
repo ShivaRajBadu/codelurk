@@ -78,6 +78,11 @@ func checkUpdates() {
     let p = Process(); p.executableURL = app.appendingPathComponent("Contents/MacOS/Made"); try! p.runToEnd(); check(p.terminationStatus == 7, "and runs")
     check((try? fm.contentsOfDirectory(atPath: home + "/Applications")) == ["CodeLurk.app"], "alone in its folder"); wait("nothing is left behind") { gone }
     check(reopened.isEmpty && !u.install(), "once, and the app stays closed")
+    u = fresh(); _ = look(u, .ready(v("0.4.0"))); do {
+        let waits = u.waiting!.app, over = DispatchSemaphore(value: 0), ended = DispatchSemaphore(value: 0); var looks = 0, without = 0, ok = true
+        Thread.detachNewThread { repeat { looks += 1; if access(app.path + "/Contents/Info.plist", F_OK) != 0 { without += 1 } } while over.wait(timeout: .now()) == .timedOut; ended.signal() }
+        for _ in 0..<100 { ok = AppSwap.swap(waits, with: app) && ok }; over.signal(); ended.wait(); check(ok && version() == "0.3.0" && without == 0 && looks > 100, "while they change places, there is always one (\(looks) looks)")
+    }
     u = fresh(); _ = look(u, .ready(v("0.4.0"))); u.restart(); check(quits == 1 && version() == "0.3.0", "to restart, it quits first"); u.install(); check(version() == "0.4.0" && reopened == [app], "and the new one opens")
 
     // Fakes and damage
@@ -111,6 +116,8 @@ func checkUpdates() {
     web = [:]; var silent: [Int] = []; u.onChange = { _ in if u.state == .noAnswer { silent.append(asked.count) } }; for _ in 0..<64 { now += 86_401; let n = asked.count; u.lookIfDue(); wait(nil) { asked.count == n + 1 }; spin(0.01) }; check(silent.count == 2 && u.state == .quiet, "if nothing answers for a month, it says so once a month \(silent)")
     web = ["latest.txt": latest("0.3.0", newer)]; now += 86_401; u.lookIfDue(); wait(nil) { Settings.lastAnswer.value == now.timeIntervalSince1970 }; web = [:]; for _ in 0..<29 { now += 86_401; let n = asked.count; u.lookIfDue(); wait(nil) { asked.count == n + 1 }; spin(0.01) }; check(silent.count == 2, "but not before \(silent)")
     u = fresh(); Settings.updatesItself.value = "yes"; u.start(after: 0.2); spin(0.05); check(asked.isEmpty, "it can leave the first seconds to the person"); wait("and looks after them") { asked.count == 1 }
+    web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; u = fresh(); Settings.updatesItself.value = "yes"; u.start(every: 0.05); check(settled(u, .ready(v("0.4.0"))) && polite == [true, true], "getting the new version is just as polite"); spin(0.15); check(asked.count == 2, "an app that is never quit looks once a day, not every hour"); now += 86_401; wait("and it does so by itself") { asked.count == 3 }
+    u.drop(); u = fresh()
 
     // Asking twice
     u = fresh(); web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]; Settings.updatesItself.value = "yes"; hold = []; var answers: [Bool] = []; u.onChange = { answers.append($0) }
@@ -151,6 +158,15 @@ func checkUpdates() {
     u = fresh { $0.swap = { new, old in let ok = AppSwap.swap(new, with: old); if version(old) == "0.4.0" { try! "mine".write(toFile: old.path + "/Contents/Resources/words.txt", atomically: true, encoding: .utf8) }; return ok } }
     _ = look(u, .ready(v("0.4.0"))); check(!u.install() && version() == "0.3.0" && words() == "0.3.0", "if something else is there after the move, the old one comes back"); wait(nil) { gone }
 
+    // Damage in the half for the other kind of Mac. Nobody would notice until they move to one.
+    #if arch(arm64)
+    let half = "x86_64"
+    #else
+    let half = "arm64"
+    #endif
+    make("0.4.0", at: home + "/half/CodeLurk.app"); let inside = URL(fileURLWithPath: home + "/half/CodeLurk.app"), file = inside.appendingPathComponent("Contents/MacOS/Made"); func whole() -> Bool { AppSwap.isReal(inside, id: id, version: v("0.4.0"), contents: Release.sum(of: inside)!) }
+    run("/usr/bin/lipo", [file.path, "-thin", half, "-output", home + "/half.thin"]); var bytes = try! Data(contentsOf: file); let wasWhole = whole(), at = bytes.range(of: try! Data(contentsOf: URL(fileURLWithPath: home + "/half.thin")).prefix(4096))!.lowerBound + 4200; bytes[at] ^= 1; try! bytes.write(to: file); check(wasWhole && !whole(), "damage in the half for the other kind of Mac counts too")
+
     // The person has to do it
     web = ["latest.txt": latest("0.4.0", newer), "0.4.0.zip": newer]
     func byHand(_ name: String, _ why: Updater.Reason, _ u: Updater) { check(look(u, .manual(v("0.4.0"), why)) && asked == ["latest.txt"] && !u.install() && version() == "0.3.0", name) }
@@ -187,7 +203,9 @@ func checkUpdates() {
     w = moved(); starts([crashed(), crashed()]); w.version = v("0.3.5"); check(!WayBack.isTaken(w) && !fm.fileExists(atPath: WayBack.place), "nor does one that another version left there")
     w = moved(); starts([crashed(), crashed()]); chmod(home + "/Applications", 0o555); check(!WayBack.isTaken(w) && version() == "0.4.0" && reopened.isEmpty, "if it can’t be put back, the new one goes on"); chmod(home + "/Applications", 0o755)
     w = moved(); starts([crashed(), crashed()]); let elsewhere = home + "/Other/CodeLurk.app"; make("0.4.0", at: elsewhere); var w2 = w; w2.app = URL(fileURLWithPath: elsewhere); check(!WayBack.isTaken(w2) && version(w2.app) == "0.4.0", "another copy on the same Mac has nothing to do with it"); WayBack.leave(w2.app); check(WayBack.isTaken(w) && version() == "0.3.0", "and doesn’t take it away")
-    w = moved(); let d = AppDelegate(); d.updater = Updater(w); d.tidyUp(); check(!fm.fileExists(atPath: WayBack.place), "a start that went well ends all this"); check(FailedUpdate.last == nil, "without a trace")
+    w = moved(); let d = AppDelegate(), stale = Workspace.ownFolder("").replacingOccurrences(of: "/\(getpid())-", with: "/\(crashed())-stale"), old = "/gone/for/good"; SavedReviews.set([AgentNote(path: "a", first: 1, last: 1, code: "a", comment: "?", removed: false, commit: nil)], for: old, now: Date(timeIntervalSinceNow: -31 * 86_400)); try! fm.createDirectory(atPath: stale, withIntermediateDirectories: true)
+    Settings.updatesItself.value = "yes"; Settings.lastUpdateCheck.value = 0; asked = []; w.version = v("0.4.0"); d.goOn(w, after: 0.3); spin(0.1); check(fm.fileExists(atPath: WayBack.place) && fm.fileExists(atPath: stale) && asked.isEmpty && Settings.reviews.value[old] != nil, "the first seconds of a start belong to the person"); wait("after them it looks for a new version") { asked == ["latest.txt"] }
+    wait("a start that went well ends the way back") { !fm.fileExists(atPath: WayBack.place) }; check(FailedUpdate.last == nil, "without a trace"); wait("copies that a crash left behind go") { !fm.fileExists(atPath: stale) }; check(Settings.reviews.value[old] == nil, "and so do comments from long ago"); d.updater!.drop()
     w = moved(); d.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)); check(!fm.fileExists(atPath: WayBack.place) && version() == "0.4.0", "and so does quitting as usual")
 
     checkOtherDisks(world, make: { make($0, at: $1) }, twice: { place in
@@ -248,7 +266,7 @@ private final class SmallServer {
         a.sin_family = sa_family_t(AF_INET); a.sin_addr.s_addr = inet_addr("127.0.0.1")
         withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { p in _ = Darwin.bind(socket, p, size); listen(socket, 8); getsockname(socket, p, &size) } }
         port = UInt16(bigEndian: a.sin_port)
-        Thread.detachNewThread { [self] in while case let c = accept(socket, nil, nil), c >= 0 { answer(c); close(c) } }
+        Thread.detachNewThread { [self] in while case let c = accept(socket, nil, nil), c >= 0 { Thread.detachNewThread { [self] in answer(c); close(c) } } }
     }
     func stop() { shutdown(socket, SHUT_RDWR); close(socket) }
 
@@ -264,6 +282,7 @@ private final class SmallServer {
         case "/moved": _ = say("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:\(port)/good\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         case "/large": _ = say("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n" + String(repeating: "x", count: 1000))
         case "/endless": if say("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n") { while say(String(repeating: "x", count: 10_000)) {} }
+        case "/never": sleep(3)
         case "/cut": _ = say("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\nhel")
         default: break
         }
@@ -271,12 +290,12 @@ private final class SmallServer {
 }
 private func checkFetching() {
     let server = SmallServer()
-    func get(_ url: String, limit: Int = 100) -> String?? { var answer: Data??; Fetch.get(URL(string: url)!, limit: limit, isPolite: false) { answer = $0 }; wait(nil, timeout: 10) { answer != nil }; return answer.map { $0.map { String(decoding: $0, as: UTF8.self) } } }
+    func get(_ url: String, limit: Int = 100) -> String?? { var answer: Data??; Fetch.get(URL(string: url)!, limit: limit, isPolite: false, patience: 0.5) { answer = $0 }; wait(nil, timeout: 10) { answer != nil }; return answer.map { $0.map { String(decoding: $0, as: UTF8.self) } } }
     func from(_ path: String) -> String?? { get("http://127.0.0.1:\(server.port)/\(path)") }
     check(from("good") == .some("hello") && from("good") == .some("hello"), "a file is fetched")
     let said = server.requests, heads = Set(said.last!.components(separatedBy: "\r\n").compactMap { $0.split(separator: ":").first.map(String.init) }.dropFirst())
     check(said.count == 2 && said.allSatisfy { !$0.lowercased().contains("cookie") && $0.contains("User-Agent: CodeLurk\r\n") && $0.contains("Accept-Language: en\r\n") } && heads.isSubset(of: ["Host", "Accept", "User-Agent", "Accept-Language", "Accept-Encoding", "Connection", "Cache-Control", "Pragma", "Priority"]), "and nothing is told about the person or this Mac \(heads.sorted())")
-    for (path, name) in [("none", "a page that isn't there"), ("large", "a file that is larger than it should be"), ("endless", "one that never ends"), ("cut", "one that was cut off"), ("silent", "a server that hangs up")] { check(from(path) == .some(nil), "\(name) counts as no answer") }
+    for (path, name) in [("none", "a page that isn't there"), ("large", "a file that is larger than it should be"), ("endless", "one that never ends"), ("cut", "one that was cut off"), ("silent", "a server that hangs up"), ("never", "one that never says anything")] { check(from(path) == .some(nil), "\(name) counts as no answer") }
     let before = server.requests.count; check(from("moved") == .some(nil) && server.requests.count == before + 1, "it isn't sent on to an unsafe address")
     server.stop(); check(from("good") == .some(nil), "nor is there one without a server")
     write("updates/file.txt", "hello"); check(get("file://" + dir + "/updates/file.txt") == .some("hello") && get("file://" + dir + "/updates/file.txt", limit: 4) == .some(nil) && get("file://" + dir + "/updates/none") == .some(nil), "files on this Mac work the same, for trying things out")
@@ -287,6 +306,7 @@ private func checkUpdateNews(_ world: Updater.World, latest: (String?, String) -
     for p in ["one", "two"] { write("updates/\(p)/a.txt", "a\n") }
     let saw = Settings.sawTour.value; Settings.sawTour.value = true; Settings.updatesItself.value = ""; Settings.timesAsked.value = 0; Settings.toldVersion.value = ""; Settings.failedUpdate.value = ""; Settings.lastUpdateCheck.value = 0; make()
     ReaderWindow.noticeTime = 0.3; defer { ReaderWindow.noticeTime = 4 }
+    var world = world, quits = 0, asked = 0; let get = world.get; world.quit = { quits += 1 }; world.get = { asked += 1; get($0, $1, $2, $3) }
     let app = AppDelegate(); app.open(URL(fileURLWithPath: dir + "/updates/one")); let r = app.readers[0], w = r.window!; w.orderBack(nil); w.setContentSize(NSSize(width: 1100, height: 700))
     var pages: [URL] = []; r.openExternally = { pages.append($0) }
     func picture(_ name: String) {
@@ -326,7 +346,7 @@ private func checkUpdateNews(_ world: Updater.World, latest: (String?, String) -
     check(r.activity.gear.count == 1 && r.activity.gear.accessibilityLabel() == "CodeLurk 0.4.0 is ready" && item(look).title == "Update to CodeLurk 0.4.0…", "the gear and the menu show it")
     r.news!.card.skip.performClick(nil); check(pages.last?.absoluteString == "https://example.invalid/new/0.4.0" && r.news!.card.superview != nil, "what's new opens in the browser"); r.news!.card.main.performClick(nil); check(r.news!.card.superview == nil && r.activity.gear.count == 1, "later is fine")
     app.open(URL(fileURLWithPath: dir + "/updates/two")); check(app.readers.count == 2 && app.readers[1].activity.gear.count == 1, "other windows show it too"); app.readers[1].window!.close()
-    app.checkForUpdates(); check(r.news?.card.title.stringValue == "CodeLurk 0.4.0 is ready.", "the menu offers it again"); r.news!.card.other.performClick(nil); app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    app.checkForUpdates(); check(r.news?.card.title.stringValue == "CodeLurk 0.4.0 is ready.", "the menu offers it again"); r.news!.card.other.performClick(nil); check(quits == 1, "Restart Now quits"); app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     check(AppSwap.version(of: world.app, id: world.id)?.description == "0.4.0", "and restarting puts it in place")
 
     // A fake. Whoever made it may have changed the page as well.
@@ -345,7 +365,7 @@ private func checkUpdateNews(_ world: Updater.World, latest: (String?, String) -
     // By itself, and by hand
     make(); Settings.lastUpdateCheck.value = 0; Settings.toldVersion.value = ""; r.news = nil; app.startUpdater(world); wait("found by itself, it says so in one line") { r.status.stringValue.contains("0.4.0 is ready") }; check(r.news == nil && r.activity.gear.count == 1, "without a card")
     app.toggleUpdates(); check(Settings.updatesItself.value == "no" && r.activity.gear.count == 0 && item(look).title == "Check for Updates…" && r.status.stringValue.contains("Fine"), "turned off, it forgets that one"); app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)); check(AppSwap.version(of: world.app, id: world.id)?.description == "0.3.0", "and it doesn’t move in")
-    Settings.updatesItself.value = "yes"
+    Settings.lastUpdateCheck.value = 0; asked = 0; app.updater!.lookIfDue(); check(asked == 0 && !item(itself).isOn, "nor does it look any more"); app.toggleUpdates(); check(asked == 1 && item(itself).isOn && Settings.updatesItself.value == "yes", "until it is turned on again"); wait(nil) { app.updater!.state == .ready(Version("0.4.0")!) }
     make(); Settings.lastUpdateCheck.value = 0; Settings.toldVersion.value = ""; latest("0.4.0", "99.0"); app.startUpdater(world); wait("what the person has to do gets a card") { r.news?.card.title.stringValue == "CodeLurk 0.4.0 is out." }; check(r.news!.card.text.stringValue.contains("macOS 99 or later") && item(look).title == "Check for Updates…", "which says why"); picture("update-manual")
     check(r.news!.card.other.isHidden && r.activity.gear.count == 0, "without a sign or a page, since this Mac can’t run it"); for version in ["0.4.1", "0.5.0"] { r.news = nil; Settings.lastUpdateCheck.value = 0; latest(version, "99.0"); app.updater!.lookIfDue(); wait(nil) { app.updater!.state == .manual(Version(version)!, .needs(Version("99.0")!)) }; check(r.news == nil, "and not again with each version (\(version))") }
     Settings.lastUpdateCheck.value = 0; Settings.toldVersion.value = "0.4.0"; latest("0.4.0", "13.0"); FailedUpdate.note(Version("0.4.0")!, isBroken: false, at: world.now()); app.startUpdater(world)
@@ -354,7 +374,7 @@ private func checkUpdateNews(_ world: Updater.World, latest: (String?, String) -
     // After an update
     Settings.lastVersion.value = "0.2.9"; latest("0.3.0", "13.0"); app.startUpdater(world); wait("the first start of a new version says so") { r.status.stringValue.contains("Updated to CodeLurk 0.3.0") }; check(Settings.lastVersion.value == "0.3.0", "once")
     r.notify("One", canWait: true); r.notify("Two", canWait: true); wait(nil) { r.status.stringValue == "One" }; wait("messages wait for each other") { r.status.stringValue == "Two" }; r.notify("Three"); check(r.status.stringValue == "Three", "unless they answer the person")
-    r.showNothing(); r.notify("Hello"); w.layoutIfNeeded(); func top() -> Data { try! draw(w.contentView!).image.representation(using: .png, properties: [:])! }; let with = top(); r.endNotice("Hello"); w.layoutIfNeeded(); check(with != top() && r.status.stringValue.isEmpty, "and can be seen while no file is open")
+    r.showNothing(); r.notify("Hello"); w.layoutIfNeeded(); func top() -> Data { draw(w.contentView!).image.representation(using: .png, properties: [:])! }; let with = top(); r.endNotice("Hello"); w.layoutIfNeeded(); check(with != top() && r.status.stringValue.isEmpty, "and can be seen while no file is open")
     app.updater = nil; r.window!.close()
 
     // Not while Kevin is talking

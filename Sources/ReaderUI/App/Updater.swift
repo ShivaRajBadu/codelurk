@@ -38,7 +38,7 @@ final class Updater {
         #endif
         var system: Version = { let v = ProcessInfo.processInfo.operatingSystemVersion; return Version("\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)")! }()
         /// Gets a file of at most so many bytes. A polite one leaves people alone who are short of data. Answers on the main thread.
-        var get: (_ url: URL, _ limit: Int, _ isPolite: Bool, _ done: @escaping (Data?) -> Void) -> Void = Fetch.get
+        var get: (_ url: URL, _ limit: Int, _ isPolite: Bool, _ done: @escaping (Data?) -> Void) -> Void = { Fetch.get($0, limit: $1, isPolite: $2, done: $3) }
         var now: () -> Date = Date.init
         var starts: (URL) -> Bool = AppSwap.starts
         /// Whether the app is also running a second time, from the same place.
@@ -77,10 +77,12 @@ final class Updater {
     deinit { timer?.invalidate() }
 
     /// From now on it looks by itself, if that is wanted.
-    /// - Parameter wait: The first seconds belong to the person.
-    func start(after wait: Double = 0) {
-        let t = Timer(timeInterval: 3_600, repeats: true) { [weak self] _ in self?.lookIfDue() }
-        t.tolerance = 600
+    /// - Parameters:
+    ///   - wait: The first seconds belong to the person.
+    ///   - hour: How often it sees whether a day has passed. Many people never quit an app.
+    func start(after wait: Double = 0, every hour: Double = 3_600) {
+        let t = Timer(timeInterval: hour, repeats: true) { [weak self] _ in self?.lookIfDue() }
+        t.tolerance = hour / 6
         RunLoop.main.add(t, forMode: .common)
         timer = t
         if wait == 0 { lookIfDue() } else { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.lookIfDue() } }
