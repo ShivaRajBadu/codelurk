@@ -1,9 +1,9 @@
 // Writes the small signed file that tells installed copies about a new version. Used by package.sh, which builds it together
 // with the app's own code for reading that file. So it can see for itself what a copy will make of it.
 //
-//   sign-update <key file> <list of keys> <list of the last release>
+//   sign-update <key file> <list of keys> <list of an older release>
 //       only says whether this key may sign, which takes no time
-//   sign-update <key file> <zip> <out file> <list of the last release> <what is new, in a few words> [a folder's address, to try it out]
+//   sign-update <key file> <zip> <out file> <list of an older release> <what is new, in a few words> [a folder's address, to try it out]
 //
 // See docs/releasing.md.
 import CryptoKit
@@ -29,12 +29,12 @@ func keyList(_ file: String) -> [String] {
 func isKey(_ d: Data) -> Bool { (try? P256.KeyAgreement.PrivateKey().sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(rawRepresentation: d))) != nil }
 /// Copies only believe the keys that are inside them. Signing with another one, or without a spare one, could leave everybody behind.
 func problem(_ list: [String], _ last: [String]) -> String? {
-    if list.contains(where: { Data(base64Encoded: $0) == key.rawRepresentation }) { return "Resources/update-keys.txt holds a private key. Make a new one, that one isn’t safe any more." }
+    if list.contains(where: { Data(base64Encoded: $0)?.count == key.rawRepresentation.count }) { return "Resources/update-keys.txt holds a private key. Make a new one, that one isn’t safe any more." }
     let keys = Set(list.compactMap { Data(base64Encoded: $0) }.filter(isKey)), mine = key.publicKey.rawRepresentation
     if list.count < 2 || keys.count != list.count { return "Resources/update-keys.txt needs two different keys, one on each line." }
     if !keys.contains(mine) { return "The app doesn’t know this key." }
     // The first release with a list has none to compare with.
-    if !last.isEmpty, !last.contains(mine.base64EncodedString()) { return "Copies of the last release don’t know this key, so they would never update again. Sign with the spare key." }
+    if !last.isEmpty, !last.contains(mine.base64EncodedString()) { return "Copies of an older release don’t know this key, so they would never update again. Sign with one that they know." }
     return nil
 }
 if a.count == 3 {
@@ -55,6 +55,8 @@ guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/I
       let needs = info["LSMinimumSystemVersion"] as? String, let updates = info["CodeLurkUpdates"] as? [String: Any], let list = updates["keys"] as? [String], updates["address"] is String else { stop("That app doesn’t update itself.") }
 guard Version(version) != nil else { stop("Copies can’t read the version “\(version)”. It may only have numbers with dots between them.") }
 if let why = problem(list, keyList(a[3])) { stop(why) }
+// It is the one thing that no later version can repair.
+guard a.count == 6 || updates["address"] as? String == "\(site)/latest/download/update.txt" else { stop("That app looks for new versions in the wrong place, so it would never find one.") }
 
 // One entry for each kind of Mac that it has a program for.
 let chips = Bundle(url: app)?.executableArchitectures?.map(\.intValue) ?? [], kinds = [NSBundleExecutableArchitectureARM64: "mac-arm64", NSBundleExecutableArchitectureX86_64: "mac-x64"].filter { chips.contains($0.key) }.values

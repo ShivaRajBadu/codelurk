@@ -1,16 +1,17 @@
 # Releasing a new version
 
 1. In `VERSION`, raise the number in the first line, and say in the second line what is new, in at most 160 letters. Copies show
-   that line to people before they update. Raise the number in the README's download link too. It may only have numbers with dots
-   between them.
+   that line to people before they update. Raise the number in the README's download link too. After 0.3.0 comes 0.3.1, 0.4.0 or
+   1.0.0.
 2. Write the notes for the release into a file outside this repository, commit everything else, and push it to `main`.
-3. Run `scripts/release.sh "<title>" <file with the notes>`. It stops as soon as something isn't right.
+3. Run `scripts/release.sh "<title>" <file with the notes>`, and leave this folder alone until it is done. It stops as soon as
+   something isn't right.
 
    - It shows what is new since the last release, and runs `scripts/test.sh` and `scripts/package.sh`.
    - `scripts/try-update.sh` tries a whole update with the new app, still under another name: on quitting, with Restart Now, and
      with a version that crashes, so that the one before has to come back.
-   - It publishes the release as a pre-release, which nobody is offered. An old copy then updates itself with it, and has to turn
-     into exactly the app in `dist`.
+   - It publishes the release as a pre-release, which nobody is offered. Then the app of the release before updates itself with it,
+     and has to turn into exactly the app in `dist`.
    - Only then does it make the release the latest one, and tries the same with the address that everybody's copy asks.
 
    It needs the [GitHub CLI](https://cli.github.com), signed in to the account that owns this repository.
@@ -30,8 +31,11 @@
 Every release needs an `update.txt`. Copies look for it in the latest one, and without it nobody gets the update. If a release isn't
 meant for them, attach the `update.txt` of the release before.
 
-**If something is wrong with a release,** mark it as a pre-release on GitHub, or delete it. Then nobody is offered it any more, and
-copies that have fetched it but not put it in place yet drop it the next time they look.
+**If something is wrong with a release,** mark it as a pre-release on GitHub. Then the one before is the latest again, and nobody is
+offered the bad one any more. Copies that have fetched it but not put it in place yet drop it the next time they look. Those that
+already run it keep it, and only take a higher number. So repair it under a new one, never under the same.
+
+0.1.0 and 0.2.0 have to stay pre-releases, because they can delete files. Nobody should ever be offered them again.
 
 ## What later versions have to respect
 
@@ -39,7 +43,9 @@ Copies out there can't be changed any more, only replaced. So these have to stay
 
 - **The address.** It is built into every copy. Never rename the GitHub account or this repository.
 - **The form of `update.txt`.** The first line is a signature, and the rest is JSON with an entry for each system. Copies only look
-  at the entry for their own, and skip what they don't know. So there is room for more.
+  at the entry for their own, and skip what they don't know. So there is room for more. How `contents` is counted
+  (`Release.sum(of:)`) belongs to it.
+- **The answer to `--can-you-start`.** Copies ask a new version that before they make room for it.
 - **The way back.** The old version leaves itself in `~/Library/Caches/CodeLurk/before`, with a note for the new one
   (`WayBack.swift`). If the new one ends twice right after its start, the old one returns. It then has to get along with the settings
   that the new one has written.
@@ -55,17 +61,21 @@ GitHub account can't put a program on the Macs of everyone who uses CodeLurk.
 
 - `~/.codelurk-release/main.key` signs every release. It never leaves that folder, except as a copy in a password manager, and must
   never end up in this repository.
-- `~/.codelurk-release/spare.key` is for a bad day. Keep it only in a password manager.
+- The spare key is for a bad day. Keep it only in a password manager. Who gets into that folder should not find both.
 - `Resources/update-keys.txt` holds the public halves. They are part of the app, and no secret.
 
+`swift scripts/new-key.swift <file>` makes a key and prints its public half. If there already is a key in that file, it only prints the
+public half again. So that also shows whether a key is the one in the list.
+
+**To keep a key in a password manager,** copy the one line that is in its file. To get it back into a file, copy that line and run
+`(umask 077; pbpaste > <file>)`. Try that once, before you delete the file: the public half has to be the one in
+`Resources/update-keys.txt`. On the day when you need it, it is too late to find out that it is the wrong one.
+
 **If the main key is lost,** the spare one takes its place for good, because copies out there know no other. Sign the next release
-and all later ones with it. Make a new spare one with `swift scripts/new-key.swift <file>`, and put its public half into the list
-instead of the lost one's.
+and all later ones with it: put it where the main key was. Make a new spare one, and put its public half into the list instead of the
+lost one's.
 
 **If the main key is stolen,** do the same at once. Copies that have that release no longer trust the stolen one.
 
 **If both are lost,** installed copies can't update themselves any more. Everybody has to download the next version by hand.
-
-To turn a key from the password manager into a file again, copy it there and run `umask 077; pbpaste > <file>`. Then
-`CODELURK_KEY_FILE=<file> scripts/package.sh` signs with it. Do that once before the first release that has a new spare key in its list,
-and see that it says “Signed”. After that it is too late to find out that the key in the password manager is the wrong one.
+The ones that are left behind have to be added to the exceptions in `scripts/package.sh`.

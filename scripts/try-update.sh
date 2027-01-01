@@ -4,16 +4,17 @@
 #
 #   scripts/try-update.sh
 #       before anything is published: the app in dist under another name, with keys, versions and a place to look of its own
-#   scripts/try-update.sh <address of an update.txt> [folder for the app]
-#       afterwards: a copy that calls itself 0.0.1 has to turn into exactly the app in dist
+#   scripts/try-update.sh <address of an update.txt> [folder for the app] [the app of the version before]
+#       afterwards: that one has to turn into exactly the app in dist. Without it, a copy of the new one that calls itself 0.0.1
 set -eu
 cd "$(dirname "$0")/.."
 home=$(mktemp -d); home=$(cd "$home" && pwd -P)
-address=${1:-} id=test.codelurk.update settings=test.codelurk.update place=${2:-$home/Applications} bad=0
+address=${1:-} id=test.codelurk.update settings=test.codelurk.update place=${2:-$home/Applications} before=${3:-} bad=0
 [ -z "$address" ] || id=io.github.shivarajbadu.codelurk settings=test.codelurk.published
 app="$place/CodeLurk trial.app" orders="$home/orders"
 [ ! -e "$app" ] || { echo "There is already something at $app" >&2; exit 1; }
-mkdir -p "$place" "$orders" "$home/project" "$home/site"
+# What it remembers stays in here, away from your own CodeLurk. Without that folder it wouldn't find its settings.
+mkdir -p "$place" "$orders" "$home/project" "$home/site" "$home/user"
 echo one > "$home/project/a.txt"
 clang -dynamiclib -fobjc-arc -Wall -framework AppKit -o "$home/inside.dylib" scripts/try-update.m
 
@@ -44,24 +45,22 @@ is_behind() { [ ! -e "$orders/front" ]; }
 has_crashed() { is_closed && [ -e "$orders/crashed" ] && rm "$orders/crashed"; }
 quit() { order quit > /dev/null; wait_for "it quits" is_closed; }
 register() { /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister "$@" 2>/dev/null || true; }
-# Where the app keeps what was read in the project, if it does.
-memory() { grep -lsF "$(basename "$home")" "$HOME"/Library/Caches/CodeLurk/folders/project-*/state.json || true; }
 clean() {
-  for p in $(running); do kill "$p"; done
+  for p in $(running); do kill "$p" 2>/dev/null || true; done
   i=0; while [ -n "$(running)" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
-  memory | while read -r f; do rm -rf "$(dirname "$f")"; done
   register -u "$app"; for a in "$home"/new/*/*.app; do register -u "$a"; done
   defaults delete "$settings" 2>/dev/null || true
   rm -rf "$app" "$home"
 }
 trap clean EXIT
 
-# A copy of the app in dist that takes orders. It has no icon in the Dock.
+# A copy of the app that takes orders. It has no icon in the Dock.
 make() { # version, path, and whether it crashes
-  mkdir -p "$(dirname "$2")"; rm -rf "$2"; cp -R dist/CodeLurk.app "$2"
+  mkdir -p "$(dirname "$2")"; rm -rf "$2"; cp -R "${before:-dist/CodeLurk.app}" "$2"
   info "Set :CFBundleIdentifier $id" "$2"; info "Set :CFBundleShortVersionString $1" "$2"; info "Set :CFBundleVersion $1" "$2"
   info "Delete :CFBundleDocumentTypes" "$2"; info "Add :LSUIElement bool true" "$2"; info "Add :LSEnvironment dict" "$2"
   info "Add :LSEnvironment:DYLD_INSERT_LIBRARIES string $home/inside.dylib" "$2"; info "Add :LSEnvironment:TRY_FOLDER string $orders" "$2"
+  info "Add :LSEnvironment:CFFIXED_USER_HOME string $home/user" "$2"
   [ "$settings" = "$id" ] || info "Add :LSEnvironment:TRY_SETTINGS string $settings" "$2"
   if [ "${3:-}" = crash ]; then info "Add :LSEnvironment:TRY_CRASH string $1" "$2"; fi
 }
@@ -72,9 +71,10 @@ defaults write "$settings" keepsEditors -bool true
 defaults write "$settings" openFolders -array "$home/project"
 
 if [ -n "$address" ]; then
-  new=$(info "Print :CFBundleShortVersionString" dist/CodeLurk.app)
-  make 0.0.1 "$app"; info "Set :CodeLurkUpdates:address $address" "$app"; codesign --force --sign - "$app" 2>/dev/null
-  start; wait_for "0.0.1 runs in $place" sees "version 0.0.1"
+  new=$(info "Print :CFBundleShortVersionString" dist/CodeLurk.app) old=0.0.1
+  [ -z "$before" ] || old=$(info "Print :CFBundleShortVersionString" "$before")
+  make "$old" "$app"; info "Set :CodeLurkUpdates:address $address" "$app"; codesign --force --sign - "$app" 2>/dev/null
+  start; wait_for "$old runs in $place" sees "version $old"
   wait_for "it finds $new by itself" sees "$new is ready"
   quit
   same "$new has moved in" [ "$(version)" = "$new" ]
@@ -82,7 +82,7 @@ if [ -n "$address" ]; then
   same "macOS takes it for whole" codesign --verify --strict --deep "$app"
   same "it isn't marked as downloaded" [ -z "$(xattr -r "$app" | grep quarantine)" ]
   # The real one takes no orders. So this helps it, without changing anything in it.
-  rm -f "$orders/answer"; DYLD_INSERT_LIBRARIES="$home/inside.dylib" TRY_FOLDER="$orders" TRY_SETTINGS="$settings" "$app/Contents/MacOS/CodeLurk" > /dev/null 2>&1 &
+  rm -f "$orders/answer"; CFFIXED_USER_HOME="$home/user" DYLD_INSERT_LIBRARIES="$home/inside.dylib" TRY_FOLDER="$orders" TRY_SETTINGS="$settings" "$app/Contents/MacOS/CodeLurk" > /dev/null 2>&1 &
   wait_for "it runs" sees "version $new"
   quit
   same "nothing came to the front" is_behind
@@ -135,6 +135,6 @@ same "behind everything else" is_behind
 same "whole" codesign --verify --strict --deep "$app"
 wait_for "it says what happened" sees "doesn’t start on this Mac"
 quit
-same "what was read is remembered" [ -n "$(memory)" ]
+same "what was read is remembered" grep -qF "$(basename "$home")" "$home"/user/Library/Caches/CodeLurk/folders/project-*/state.json
 [ $bad = 0 ] && echo "Updates work" || echo "SOMETHING IS WRONG"
 exit $bad
