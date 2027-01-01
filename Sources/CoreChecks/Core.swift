@@ -153,15 +153,18 @@ func checkCore() {
     check(AgentNote(path: "a", first: 1, last: 1, code: "x", comment: " \n", removed: false).text == "a:1\n```\nx\n```", "a note may also say nothing")
 
     // Links that bring notes to another app
-    let link = PromptLink("app://new?in={folder}&q={text}", mostText: 120)
+    let link = PromptLink("app://new?in={folder}&q={text}", mostText: 60)
     func said(_ u: URL?) -> String? { u.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value } }
     let odd = AgentNote(path: "ü+&#.ts", first: 1, last: 1, code: "\ta = \"1+1\" & 2 // 100% \u{1B}[201~\u{202E}é", comment: "Is {folder} {text} right?", removed: false), there = PromptLink("app://new?in={folder}&q={text}").url(folder: "/a b/ü&q=x", [odd])
     check(said(there) == "Is {folder} {text} right?\nü+&#.ts:1\n```\n    a = \"1+1\" & 2 // 100% ␛[201~⇄é\n```", "every sign arrives in another app, and what nobody sees can be seen (\(said(there) ?? "none"))")
     check(there.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?.first?.value } == "/a b/ü&q=x" && there?.absoluteString.contains("+") == false && there?.absoluteString.allSatisfy(\.isASCII) == true, "the folder too (\(there?.absoluteString ?? "none"))")
     let long = AgentNote(path: "a.ts", first: 1, last: 9, code: String(repeating: "x\n", count: 30), comment: "Shorter", removed: false), lost = AgentNote(path: "a.ts", first: 1, last: 9, code: String(repeating: "x\n", count: 20), comment: "Why", removed: true)
     check(said(link.url(folder: "/", [long])) == "Shorter\na.ts:1-9", "long code stays out, for the agent can look it up")
-    check(said(PromptLink("app://new?q={text}", mostText: 190).url(folder: "/", [long, lost])).map { $0.contains("1. Shorter\na.ts:1-9\n\n2. Why") && !$0.contains("x") } == true && said(PromptLink("app://new?q={text}", mostText: 330).url(folder: "/", [long, lost])).map { $0.contains("1. Shorter\na.ts:1-9\n\n2. Why") && $0.contains("x\nx") } == true, "deleted lines stay in if there is room, for nobody can look them up")
+    check(said(PromptLink("app://new?q={text}", mostText: 120).url(folder: "/", [long, lost])).map { $0.contains("1. Shorter\na.ts:1-9\n\n2. Why") && !$0.contains("x") } == true && said(PromptLink("app://new?q={text}", mostText: 170).url(folder: "/", [long, lost])).map { $0.contains("1. Shorter\na.ts:1-9\n\n2. Why") && $0.contains("x\nx") } == true, "deleted lines stay in if there is room, for nobody can look them up")
     check(link.url(folder: "/", [long.saying(String(repeating: "long ", count: 40))]) == nil && PromptLink("app://new?in={folder}&q={text}", mostInAll: 60).url(folder: "/", [long]) != nil && PromptLink("app://new?in={folder}&q={text}", mostInAll: 60).url(folder: "/a/very/long/name/of/a/folder/", [long]) == nil, "what doesn’t fit isn’t cut off in the middle")
+    check(link.url(folder: "/" + String(repeating: "long", count: 20), [long]) == nil && link.empty(folder: "/a b").map { said($0) == "" && $0.absoluteString == "app://new?in=%2Fa%20b&q=" } == true && PromptLink("app://new?q={text}").empty(folder: "/") == nil, "but an app can still be opened in the folder")
+    let twice = PromptLink("app://new?q={text}&at={uri}", isTwice: true).url(folder: "/a b/50%#&+", [odd])!.absoluteString, once = twice.removingPercentEncoding!
+    check(!once.dropFirst(10).contains { $0 == "#" || $0 == "+" } && once.filter { $0 == "&" }.count == 1 && URLComponents(string: once)?.queryItems?.map { $0.value ?? "" } == [said(there)!, "file:///a%20b/50%25%23%26%2B"], "for apps that decode the whole address first, nothing in it is taken for the end (\(once))")
 
     // Git, in a throwaway repository
     let gdir = NSTemporaryDirectory() + "codelurk-git-\(getpid())"

@@ -1,16 +1,24 @@
 /// The address of another app, with words for the prompt there. They aren't sent before the person does that.
 public struct PromptLink {
-    /// With `{folder}` and `{text}` in their places.
+    /// With `{folder}` or `{uri}` for the folder, and `{text}`, in their places.
     let form: String
-    /// The longest text it takes, and the longest address.
+    /// The longest text it takes, counted in bytes and together with the folder, and the longest address.
     let mostText: Int, mostInAll: Int
-    public init(_ form: String, mostText: Int = 14_000, mostInAll: Int = .max) { (self.form, self.mostText, self.mostInAll) = (form, mostText, mostInAll) }
+    /// Some apps decode the whole address before they take it apart. An & in the code would end the text there, so it is coded twice.
+    let isTwice: Bool
+    public init(_ form: String, mostText: Int = 14_000, mostInAll: Int = 60_000, isTwice: Bool = false) { (self.form, self.mostText, self.mostInAll, self.isTwice) = (form, mostText, mostInAll, isTwice) }
 
     /// Nil if the comments are too long, even without the code they are about.
     public func url(folder: String, _ notes: [AgentNote]) -> URL? {
-        func address(_ text: String) -> String { form.replacing("{folder}", with: Self.coded(folder)).replacing("{text}", with: Self.coded(Self.plain(text))) }
-        // Some count the letters, and some what becomes of them in an address. That is never shorter.
-        return AgentNote.text(notes) { Self.coded(Self.plain($0)).count <= mostText && address($0).count <= mostInAll }.flatMap { URL(string: address($0)) }
+        AgentNote.text(notes) { Self.plain($0).utf8.count + folder.utf8.count <= mostText && address(folder, $0).count <= mostInAll }.flatMap { URL(string: address(folder, $0)) }
+    }
+    /// The same without words, for some that are too long. Nil if the app couldn't even be told about the folder.
+    public func empty(folder: String) -> URL? { form.contains("{folder}") || form.contains("{uri}") ? URL(string: address(folder, "")) : nil }
+
+    private func address(_ folder: String, _ text: String) -> String {
+        func part(_ s: String) -> String { isTwice ? Self.coded(Self.coded(s)) : Self.coded(s) }
+        let uri = "file://" + folder.split(separator: "/", omittingEmptySubsequences: false).map { Self.coded(String($0)) }.joined(separator: "/")
+        return form.replacing("{folder}", with: part(folder)).replacing("{uri}", with: part(uri)).replacing("{text}", with: part(Self.plain(text)))
     }
     /// Other apps refuse tabs, and signs that nobody sees.
     static func plain(_ text: String) -> String { HiddenCharacters.readable(text.trimmed(lineEnds: true).replacing("\r\n", with: "\n").replacing("\t", with: "    ")) }

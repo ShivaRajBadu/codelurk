@@ -32,7 +32,7 @@ struct Agent {
         case .inbox: return "\(name) reads it at once, or after the step it is at"
         case .kevin: return "Kevin reads everything"
         case .terminal: return "Copies it, and shows \(title), where you can paste it"
-        case .link: return "Opens \(name) with your words in the prompt. Nothing is sent before you do that there"
+        case .link: return "Opens \(name) with your words in the prompt. Nothing is sent before you press Return there"
         case .clipboard: return "Copies it, so that you can paste it anywhere"
         }
     }
@@ -44,14 +44,17 @@ struct Agent {
     /// Programs in a terminal, by the names people type.
     private static let programs = ["claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "agy": "Antigravity", "opencode": "opencode", "aider": "Aider", "cursor-agent": "Cursor CLI", "copilot": "Copilot CLI",
                                    "amp": "Amp", "goose": "Goose", "qwen": "Qwen Code", "crush": "Crush", "droid": "Droid"]
-    /// Apps that take a prompt, by the kind of address they answer to. An older VS Code doesn't know this one yet.
+    /// Apps that take a prompt, by the kind of address they answer to, and since which version they do.
     private static let links: [(id: String, name: String?, title: String?, form: PromptLink, from: String?)] = [
-        ("claude-cli", "Claude Code", "New Claude Code Session", PromptLink("claude-cli://open?cwd={folder}&q={text}", mostText: 5_000), nil),
+        // Terminal types the whole command into a new window, and macOS cuts such a line off at 1,024 bytes without a word about it.
+        ("claude-cli", "Claude Code", "New Claude Code Session", PromptLink("claude-cli://open?cwd={folder}&q={text}", mostText: 600), nil),
         ("claude", nil, nil, PromptLink("claude://code/new?folder={folder}&q={text}"), nil),
         ("codex", "Codex", nil, PromptLink("codex://new?path={folder}&prompt={text}"), nil),
-        ("vscode", "VS Code", nil, PromptLink("vscode://agents/new?prompt={text}&workspace=file%3A%2F%2F{folder}"), "1.140"),
-        ("cursor", nil, nil, PromptLink("cursor://anysphere.cursor-deeplink/prompt?text={text}", mostInAll: 8_000), nil),
-        ("zed", nil, nil, PromptLink("zed://agent?prompt={text}"), nil),
+        ("vscode", "VS Code", nil, PromptLink("vscode://agents/new?prompt={text}&workspace={uri}", isTwice: true), "1.140"),
+        ("cursor", nil, nil, PromptLink("cursor://anysphere.cursor-deeplink/prompt?text={text}", mostInAll: 9_900, isTwice: true), nil),
+        ("zed", nil, nil, PromptLink("zed://agent?prompt={text}"), "1.0"),
+        ("antigravity", nil, nil, PromptLink("antigravity://open?prompt={text}"), "2.29"),
+        ("opencode", nil, nil, PromptLink("opencode://new-session?directory={folder}&prompt={text}"), "2.0"),
     ]
 
     /// Everybody, the likeliest first. Takes a few milliseconds, on any thread.

@@ -328,9 +328,9 @@ final class Asking: NSObject {
     private func send() {
         guard let note, box.send.isEnabled else { return }
         let words = box.words
-        hand([reader.desk.upToDate(note).saying(words)]) { [weak self] said, isThere in
+        hand([reader.desk.upToDate(note).saying(words)]) { [weak self] said, more, isThere in
             guard let self else { return }
-            if isThere { finish(said, about: note); reader.desk.onUse?(.comment) } else if isOpen { box.complain(said) } else { drafts[note.place] = words; reader.desk.notify(said) }
+            if isThere { finish(said, more, about: note); reader.desk.onUse?(.comment) } else if isOpen { box.complain(said) } else { drafts[note.place] = words; reader.desk.notify(said) }
         }
     }
     private func add() {
@@ -338,14 +338,14 @@ final class Asking: NSObject {
         reader.desk.add(reader.desk.upToDate(note).saying(box.words))
         finish("Added to your review", about: note)
     }
-    private func finish(_ said: String, about note: AgentNote) {
+    private func finish(_ said: String, _ more: String = "", about note: AgentNote) {
         reader.announce(said)
         drafts[note.place] = nil
         guard isOpen, self.note == note else { return }
         giveKeyboardBack()
         box.words = ""
-        box.finish(said)
-        after(Self.farewell) { [weak self] in self?.close() }
+        box.finish(said, more)
+        after(more.isEmpty ? Self.farewell : 2 * Self.farewell) { [weak self] in self?.close() }
     }
 
     /// Hands over what was collected, the same way as a single comment.
@@ -353,7 +353,7 @@ final class Asking: NSObject {
         let all = reader.desk.review
         if all.isEmpty { return }
         if case .clipboard = agent.way { reader.desk.perform(.copyReview); return }
-        hand(all) { [weak self] said, isThere in isThere ? self?.reader.desk.reviewIsOver(said) : self?.reader.desk.notify(said) }
+        hand(all) { [weak self] said, _, isThere in isThere ? self?.reader.desk.reviewIsOver(said) : self?.reader.desk.notify(said) }
     }
 
     /// What ⇧⌘E does now.
@@ -388,27 +388,26 @@ final class Asking: NSObject {
     private final class Run { let run: () -> Void; init(_ run: @escaping () -> Void) { self.run = run } }
     @objc private func runs(_ item: NSMenuItem) { (item.representedObject as? Run)?.run() }
 
-    /// - Parameter done: What became of it, and whether the words are where they belong.
-    private func hand(_ notes: [AgentNote], _ done: @escaping (_ said: String, _ isThere: Bool) -> Void) {
+    /// - Parameter done: What became of it, more about that, and whether the words are where they belong.
+    private func hand(_ notes: [AgentNote], _ done: @escaping (_ said: String, _ more: String, _ isThere: Bool) -> Void) {
         let to = agent, desk = reader.desk, what = notes.count == 1 ? "" : "\(notes.count) comments "
         // Lines from a file with secrets stay here. An agent that may read it can do that itself.
         let careful = notes.map { desk.isSecret($0.path) ? $0.withoutCode : $0 }
         switch to.way {
-        case .kevin: done("Kevin read it. He’s thinking", true)
-        case .clipboard: reader.copy(AgentNote.text(notes)); done("Copied. Paste it to your agent", true)
+        case .kevin: done("Kevin read it. He’s thinking", "", true)
+        case .clipboard: reader.copy(AgentNote.text(notes)); done("Copied. Paste it to your agent", "", true)
         case .terminal(let app):
             reader.copy(AgentNote.text(notes))
-            done("Copied. Paste it into \(to.title)", true)
+            done("Copied. Paste it into \(to.title)", "", true)
             if let app { Self.bring(app) }
         case .link(let form):
-            guard let url = form.url(folder: desk.workspace?.root ?? "/", careful) else {
-                reader.copy(AgentNote.text(notes))
-                done("Too long to open there. Copied instead", false)
-                return
-            }
-            if Self.openLink(url) { done("It’s in \(to.name). Press Return there to send", true); return }
+            // Nobody hears back from a link. In case the other app asks something first and loses the words, they are on the clipboard.
             reader.copy(AgentNote.text(notes))
-            done("\(to.name) didn’t open. Copied instead", false)
+            let root = desk.workspace?.root ?? "/", whole = form.url(folder: root, careful)
+            guard let url = whole ?? form.empty(folder: root) else { done("Too long to open there. Copied instead", "", false); return }
+            if !Self.openLink(url) { done("\(to.name) didn’t open. Copied instead", "", false) }
+            else if whole == nil { done("Opened \(to.name). Paste it there", "It’s too long for a link, so it’s copied", true) }
+            else { done("Opened in \(to.name). Press Return there to send", "Copied too, in case it doesn’t show up there", true) }
         case .inbox(let inbox):
             let text = AgentNote.text(careful), post = Self.post
             box.send.isEnabled = false
@@ -417,7 +416,7 @@ final class Asking: NSObject {
                 DispatchQueue.main.async {
                     self?.box.send.isEnabled = true
                     if !isThere { self?.reader.copy(AgentNote.text(notes)) }
-                    done(isThere ? "Sent \(what)to \(to.name)" : "\(to.name) didn’t answer. Copied instead", isThere)
+                    done(isThere ? "Sent \(what)to \(to.name)" : "\(to.name) didn’t answer. Copied instead", "", isThere)
                 }
             }
         }

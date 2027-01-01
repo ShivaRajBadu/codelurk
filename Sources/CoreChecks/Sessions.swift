@@ -61,7 +61,7 @@ func checkSession() {
         check(w.note.map { $0.place == "src/deep/three.js:2" && $0.code == "  return 33" && $0.comment.isEmpty } ?? false, "a comment is about the line with the cursor (\(w.note?.place ?? "none"))")
         d.add(w.note!.saying("Why 33?")); check(w.about == "1 in review. Press \(copyKey) to hand over" && d.can(.copyReview) && kept.count == 1, "it is collected, and kept in case the app ends")
         d.add(w.note!.saying("Really?")); w.perform(.copyReview)
-        check(w.copied.last?.hasPrefix("Please address these 2 review comments:\n\n1. src/deep/three.js:2\n```\n  return 33\n```\nWhy 33?") == true && d.review.isEmpty && kept.isEmpty, "all of them are copied together, and then they are gone")
+        check(w.copied.last?.hasPrefix("Please address these 2 review comments:\n\n1. Why 33?\nsrc/deep/three.js:2\n```\n  return 33\n```\n") == true && d.review.isEmpty && kept.isEmpty, "all of them are copied together, and then they are gone")
 
         let note = w.note!.saying("x"), old = Date() - 31 * 86_400; SavedReviews.set([note], for: dir, now: old); check(SavedReviews.notes(for: dir, now: old).count == 1 && SavedReviews.notes(for: dir).isEmpty, "a comment from last month is only in the way"); kept = [:]
         SavedReviews.set([AgentNote(path: ".env", first: 1, last: 1, code: "KEY=1", comment: "x", removed: false, commit: nil), note], for: dir); check(SavedReviews.notes(for: dir) == [note], "lines from a file with secrets are never kept"); kept = [:]

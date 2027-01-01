@@ -59,6 +59,7 @@ final class AskBox: NSView, NSTextViewDelegate {
         scroll.autohidesScrollers = true
         title.font = .systemFont(ofSize: 13, weight: .semibold)
         place.font = .systemFont(ofSize: 11)
+        place.textColor = Theme.quietText
         for (l, cut) in [(title, NSLineBreakMode.byTruncatingTail), (place, .byTruncatingHead)] { l.lineBreakMode = cut; l.maximumNumberOfLines = 1 }
         targets.setAccessibilityLabel("Where it goes")
         for (b, action) in [(add, #selector(adds)), (send, #selector(sends)), (cross, #selector(closes))] as [(NSButton, Selector)] { b.target = self; b.action = action }
@@ -92,8 +93,8 @@ final class AskBox: NSView, NSTextViewDelegate {
 
     /// One line that says it is there, with what is wished for most.
     func rest(_ hint: String, wishes: [Wish] = []) { eyes.mood = .calm; fill(wishes, []); show(.quiet, hint, "") }
-    /// One last line, after the words have gone.
-    func finish(_ what: String) { eyes.mood = .happy; fill([], []); show(.done, what, "") }
+    /// What became of the words, after they have gone.
+    func finish(_ what: String, _ more: String = "") { eyes.mood = .happy; fill([], []); show(.done, what, more) }
     func open(_ heading: String, about lines: String, wishes: [Wish], actions: [Action] = []) {
         eyes.mood = .calm
         fill(wishes, actions)
@@ -117,7 +118,8 @@ final class AskBox: NSView, NSTextViewDelegate {
         title.textColor = form == .open ? Theme.text : Theme.panelText
         title.font = .systemFont(ofSize: 13, weight: form == .open ? .semibold : .regular)
         place.stringValue = lines
-        for v in [place, scroll, targets, add, send, cross] as [NSView] { v.isHidden = form != .open }
+        for v in [scroll, targets, add, send, cross] as [NSView] { v.isHidden = form != .open }
+        place.isHidden = lines.isEmpty
         arrange()
         window?.invalidateCursorRects(for: self)
     }
@@ -151,7 +153,12 @@ final class AskBox: NSView, NSTextViewDelegate {
         let pad = Self.pad, inner = Self.width - 2 * pad, old = wanted
         title.sizeToFit()
         place.sizeToFit()
-        if form != .open {
+        if form == .done, !place.isHidden {
+            eyes.frame = NSRect(x: pad, y: 11, width: 26, height: 26)
+            title.frame.origin = NSPoint(x: eyes.frame.maxX + 10, y: 7)
+            place.frame.origin = NSPoint(x: title.frame.minX, y: title.frame.maxY + 1)
+            wanted = NSSize(width: max(title.frame.maxX, place.frame.maxX) + pad, height: 48)
+        } else if form != .open {
             eyes.frame = NSRect(x: 8, y: 7, width: 20, height: 20)
             title.frame = NSRect(x: 35, y: ((34 - title.frame.height) / 2).rounded(), width: title.frame.width, height: title.frame.height)
             var right = title.frame.maxX + 12
@@ -311,8 +318,9 @@ final class ActionRow: HoverButton {
         let cut = NSMutableParagraphStyle(), size: CGFloat = 13
         cut.lineBreakMode = .byTruncatingMiddle
         let right = NSAttributedString(string: keys, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.quietText])
-        let left = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: Theme.panelText, .paragraphStyle: cut]), x = bounds.maxX - 8 - right.size().width
-        left.draw(in: NSRect(x: 9, y: ((bounds.height - left.size().height) / 2).rounded(), width: x - 17, height: left.size().height))
+        let left = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: Theme.panelText, .paragraphStyle: cut]), x = bounds.maxX - 6 - right.size().width
+        // The words begin and end where the field above does.
+        left.draw(in: NSRect(x: 6, y: ((bounds.height - left.size().height) / 2).rounded(), width: x - 14, height: left.size().height))
         right.draw(at: NSPoint(x: x, y: ((bounds.height - right.size().height) / 2).rounded()))
     }
 }

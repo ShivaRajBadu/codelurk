@@ -28,7 +28,7 @@ final class GutterView: NSView {
     private func canComment(_ i: Int) -> Bool { textView.map { $0.asking != nil && $0.rows.indices.contains(i) && $0.rows[i].kind != .filler && $0.rows[i].kind != .gap } ?? false }
     private func plusPlace(_ i: Int) -> NSRect {
         guard let textView, textView.rows.indices.contains(i) else { return .zero }
-        let size = min(15, textView.lineHeight - 2), y = convert(NSPoint(x: 0, y: textView.y(ofRow: i)), from: textView).y
+        let size = min(14, textView.lineHeight - 2), y = convert(NSPoint(x: 0, y: textView.y(ofRow: i)), from: textView).y
         return NSRect(x: bounds.width - size - 0.5, y: y + (textView.lineHeight - size) / 2, width: size, height: size)
     }
     private func drawPlus() {
