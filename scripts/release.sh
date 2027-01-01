@@ -39,14 +39,12 @@ touched=$(find Package.swift VERSION Resources Sources scripts -type f ! -name .
 is_clean && [ "$(git rev-parse HEAD)" = "$commit" ] && [ -z "$touched" ] || stop "Something was changed in here meanwhile, and may be in the app. $touched"
 scripts/try-update.sh
 # The one that people have now has to be able to read this one. That isn't always the last one, for a bad one was taken back.
-# (0.1.0 and 0.2.0 can't update themselves. Without any release that is offered, the address leads to the list of them.)
-have=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$site/latest"); have=${have##*/} before=
-case $have in
-  releases | v0.1.0 | v0.2.0) echo "Nobody has one yet that updates itself." ;;
-  v[0-9]*) before=dist/before/CodeLurk.app; rm -rf dist/before*
-    curl -fsSL -o dist/before.zip "$site/download/$have/CodeLurk-${have#v}-update.zip"; ditto -x -k dist/before.zip dist/before ;;
-  *) stop "What do people have now? GitHub says $have." ;;
-esac
+# The list knows at once. The address that leads to the latest one may still say for minutes what was true before.
+have=$(gh release list --repo "$repo" --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+have=${have:-$last} # None is offered, so the last one was taken back, and people still have that.
+echo "People have ${have#v} now."
+before=dist/before/CodeLurk.app; rm -rf dist/before*
+curl -fsSL -o dist/before.zip "$site/download/$have/CodeLurk-${have#v}-update.zip"; ditto -x -k dist/before.zip dist/before
 
 trap 'echo "$tag may be public, but only as a pre-release, so nobody is offered it. Look at $site, and delete it with: gh release delete $tag --repo $repo --cleanup-tag" >&2' EXIT
 gh release create "$tag" --repo "$repo" --target "$commit" --prerelease --title "$title" --notes-file "$notes" \
