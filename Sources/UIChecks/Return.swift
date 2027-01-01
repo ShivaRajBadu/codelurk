@@ -38,7 +38,7 @@ func checkReturn() {
     write("project/a.ts", "const a = 3\n"); write("project/b.ts", "const b = 3\n")
     app { _, r in
         check(Set(r.changes.keys) == ["a.ts", "b.ts"] && r.status.stringValue.hasPrefix("Welcome back"), "once (\(r.status.stringValue))"); let d = AppDelegate(); d.open(URL(fileURLWithPath: project)); let two = d.readers[0]; two.window!.orderBack(nil)
-        wait("a second CodeLurk with the same folder says that it doesn’t remember") { two.status.stringValue == "Another CodeLurk has this folder open, so I won’t remember what you read here" }; two.markAllRead(); d.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)); two.window!.close()
+        wait("a second CodeLurk with the same folder says that it doesn’t remember") { two.status.stringValue == "Another CodeLurk has this folder open, so I won’t remember what you read here" }; check(two.sidebar.empty.stringValue.hasSuffix("while this folder is open appear here.") && r.sidebar.empty.stringValue.hasSuffix("while CodeLurk is closed."), "nor promises it in an empty list (\(two.sidebar.empty.stringValue))"); two.markAllRead(); d.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)); two.window!.close()
     }
     app { _, r in check(Set(r.changes.keys) == ["a.ts", "b.ts"], "and leaves alone what the first one knows \(r.changes.keys.sorted())"); r.markAllRead(); wait(nil) { r.changes.isEmpty } }
     // An agent goes on in the very moment when the folder opens
@@ -48,13 +48,13 @@ func checkReturn() {
         d.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)); r.window!.close()
     }
     app { _, r in show(r, "a.ts"); check(removed(r) == ["const a = 3"], "also if the agent changes the file again while it is being opened \(removed(r))"); r.markAllRead(); wait(nil) { r.changes.isEmpty }
-        write("project/late.ts", "const l = 1\n"); var seen = false; r.workspace!.files { _, _ in seen = true }; wait(nil) { seen }; r.markAllRead(); wait("what came too late to be seen isn’t marked as read") { r.changes["late.ts"] != nil } }
+        write("project/late.ts", "const l = 1\n"); let w = r.workspace!; w.queue.async { w.handle([(w.root + "/late.ts", .created)]) }; r.markAllRead(); wait("what came too late to be seen isn’t marked as read") { r.changes["late.ts"] != nil } }
     // Comments
     symlink(".env", project + "/settings.txt"); write("project/.env", "KEY=1\n"); let note = { (p: String) in AgentNote(path: p, first: 1, last: 1, code: "KEY=1", comment: "?", removed: false, commit: nil) }
     let root = String(cString: realpath(project, nil)); SavedReviews.set(["a.ts", ".env", "settings.txt"].map(note), for: root); check(SavedReviews.notes(for: root).map(\.path) == ["a.ts"], "a comment with a secret in it is never saved, also if it was opened through a link")
     app { d, r in
-        Settings.recentFolders.value = []; SavedReviews.set([note("b.ts")], for: dir + "/other"); d.forgetFolders(); check(Array(Settings.reviews.value.keys) == [root] && r.review.count == 1, "Clear Menu drops comments too, but not those of a folder that is open")
-        let menu = NSMenu(); d.menuNeedsUpdate(menu); check(menu.items.map(\.title) == ["No Recent Folders"], "then there is nothing left to clear"); SavedReviews.set([note("b.ts")], for: dir + "/other"); d.menuNeedsUpdate(menu); check(menu.items.last?.title == "Clear Menu", "as long as there is a comment somewhere, there is"); d.forgetFolders()
+        Settings.recentFolders.value = []; SavedReviews.set([note("b.ts")], for: dir + "/other"); d.forgetFolders(); check(Set(Settings.reviews.value.keys) == [root, dir + "/other"] && r.review.count == 1, "Clear Menu leaves comments alone. Nobody could get them back")
+        let menu = NSMenu(); d.menuNeedsUpdate(menu); wait("then there is nothing left to clear") { d.menuNeedsUpdate(menu); return menu.items.map(\.title) == ["No Recent Folders"] }
         r.markAllRead(); wait(nil) { r.changes.isEmpty }; write("project/.env", "KEY=2\n"); wait(nil) { r.changes[".env"] != nil }; show(r, ".env"); wait(nil, timeout: 3) { r.status.stringValue.contains("no earlier version") }; check(r.status.stringValue.contains("no earlier version to compare with"), "for a file that is never copied it says that there is nothing to compare with (\(r.status.stringValue))")
     }
     let menu = NSMenu(), d = AppDelegate(); Settings.recentFolders.value = []; Settings.reviews.value = [:]; d.menuNeedsUpdate(menu); check(menu.items.last?.title == "Clear Menu", "nor is there anything that can’t be forgotten, for what was read is remembered too"); d.forgetFolders(); wait(nil) { !Workspace.remembersFolders(except: []) }; d.menuNeedsUpdate(menu); check(menu.items.count == 1, "and after that it is gone")

@@ -72,8 +72,8 @@ Going to a line or searching the file opens what is in the way.
 ## Comments
 
 Comments that you added to the review but didn't copy yet are kept for a month, for each folder, with the lines they are about.
-They are in CodeLurk's settings, and **Clear Menu** drops them too, except in folders that are open. Those on files that usually
-hold secrets are gone when the folder closes, because they contain lines from them.
+They are in CodeLurk's settings, and **Clear Menu** leaves them alone. Those on files that usually hold secrets are gone when the
+folder closes, because they contain lines from them.
 
 ## Updates
 

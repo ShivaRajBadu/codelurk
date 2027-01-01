@@ -203,13 +203,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         let isEmpty = menu.items.isEmpty, open = readers.compactMap { $0.workspace?.root }
         if isEmpty { menu.addItem(withTitle: "No Recent Folders", action: nil, keyEquivalent: "") }
         // As long as there is something to forget.
-        if isEmpty, !Workspace.remembersFolders(except: open), Settings.reviews.value.keys.allSatisfy(open.contains) { return }
+        if isEmpty, !Workspace.remembersFolders(except: open) { return }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Clear Menu", action: #selector(forgetFolders), keyEquivalent: "").toolTip = "Also forgets what you’ve read in these folders and your comments, except in those that are open"
+        menu.addItem(withTitle: "Clear Menu", action: #selector(forgetFolders), keyEquivalent: "").toolTip = "Also forgets what you’ve read in these folders, except in those that are open"
     }
     @objc func forgetFolders() {
         Settings.recentFolders.value = []
-        SavedReviews.forget(except: readers.compactMap { $0.workspace?.root })
         DispatchQueue.global(qos: .utility).async { Workspace.forgetFolders() }
     }
 

@@ -62,7 +62,6 @@ enum SavedReviews {
         new[root] = notes.isEmpty ? nil : try? PropertyListEncoder().encode(Saved(date: now, notes: notes))
         Settings.reviews.value = new
     }
-    static func forget(except open: [String]) { Settings.reviews.value = Settings.reviews.value.filter { open.contains($0.key) } }
     /// Removes those that are too old.
     static func clean(now: Date = Date()) {
         let all = Settings.reviews.value, left = all.filter { read($0.value, now) != nil }

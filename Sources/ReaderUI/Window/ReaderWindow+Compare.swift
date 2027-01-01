@@ -144,7 +144,7 @@ extension ReaderWindow {
         if comparison != wanted { return "Comparing…" }
         let nothing = difference?.hasModules == true ? "Nothing outside submodules" : "Nothing"
         switch comparison {
-        case .lastRead: return "No unread changes. Edits made while this folder is open appear here."
+        case .lastRead: return "No unread changes. " + (workspace?.isInUse == true ? "Edits made while this folder is open appear here." : "New edits appear here, even those made while CodeLurk is closed.")
         case .lastCommit: return nothing + " has changed since the last commit."
         case .branchStart(let name): return nothing + " has changed since this branch left \(name)."
         case .notPushed(let name): return "Everything on \(name) has been pushed, as far as git knows here."

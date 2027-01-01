@@ -53,5 +53,5 @@ func checkSigning() {
     try! "no zip".write(toFile: home + "/new.zip", atomically: true, encoding: .utf8); try? fm.removeItem(atPath: out); refuses("nor something else than an app", [said("'\(home)/sign-update' '\(home)/with.key' '\(home)/new.zip' '\(out)' '\(home)/last.txt' News")])
     let odd = said("CODELURK_KEY_FILE='\(text.trimmingCharacters(in: .whitespacesAndNewlines))' scripts/package.sh"); check(!odd.isOk && !odd.text.isEmpty && ![main, spare, other].contains { (kept + odd.text).contains($0.rawRepresentation.base64EncodedString()) }, "a private key is never printed, not even when it is given in the wrong place")
     check(!(try! fm.contentsOfDirectory(atPath: NSTemporaryDirectory())).contains { $0.hasPrefix("codelurk-sign-") }, "and nothing is left behind"); check(said("git check-ignore -q some.key").isOk, "git leaves keys alone")
-    try? fm.removeItem(atPath: home)
+    try? fm.removeItem(atPath: dir)
 }

@@ -347,7 +347,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
         ws.start { [weak self, weak ws] in
             guard let self, let ws, ws === self.workspace, !ws.isReturn else { return }
-            if ws.isInUse { self.notify("Another CodeLurk has this folder open, so I won’t remember what you read here", canWait: true) }
+            if ws.isInUse { self.notify("Another CodeLurk has this folder open, so I won’t remember what you read here", canWait: true); self.updateCompare() }
             else if wasOpen, ws.isNew { self.notify("I don’t know what you’ve read here before. From now on I remember", canWait: true) }
             // An edit while the folder was still being copied is in the copy too. What was on screen is what was read.
             guard !self.isLoading, !self.isOneCommit, let current = self.current, case .content(let shown) = self.code.document.marking,

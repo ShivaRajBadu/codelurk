@@ -39,6 +39,7 @@ func checkUpdates() {
     // The world around it
     var web: [String: Data] = [:], asked: [String] = [], polite: [Bool] = [], hold: [() -> Void]?, started: [String] = [], now = Date(timeIntervalSince1970: 2_000_000_000), isTwice = false, quits = 0, reopened: [URL] = []
     var world = Updater.World(app: app, id: id, version: v("0.3.0"), address: address, keys: [key.publicKey.rawRepresentation])
+    check(world.isOpenTwice(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")) && !world.isOpenTwice(app), "a copy that is open a second time is noticed")
     world.system = v("15.2"); world.now = { now }; world.isOpenTwice = { _ in isTwice }; world.starts = { u in let s = version(u) ?? "nothing"; DispatchQueue.main.async { started.append(s) }; return true }; world.quit = { quits += 1 }; world.reopen = { reopened.append($0) }
     world.get = { url, limit, isPolite, done in
         let name = String(url.absoluteString.dropFirst(base.count)), data = web[name].flatMap { $0.count <= limit ? $0 : nil }
@@ -282,7 +283,7 @@ private final class SmallServer {
         case "/moved": _ = say("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:\(port)/good\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         case "/large": _ = say("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n" + String(repeating: "x", count: 1000))
         case "/endless": if say("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n") { while say(String(repeating: "x", count: 10_000)) {} }
-        case "/never": sleep(3)
+        case "/never": sleep(60)
         case "/cut": _ = say("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\nhel")
         default: break
         }

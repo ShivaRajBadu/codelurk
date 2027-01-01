@@ -1,5 +1,5 @@
 import Foundation
-import ReaderCore
+@testable import ReaderCore
 
 /// Many tools save into a new file and rename it. That file must never be listed, and real new files still must.
 func checkSaving() {
@@ -23,7 +23,7 @@ func checkSaving() {
     check(seen == ["a.txt"], "and the other file never is \(seen.sorted())")
     put("new.txt", "new\n"); until("a new file that stays is listed") { now["new.txt"]?.kind == .added }
     w.markAllRead(); until("everything is read") { now.isEmpty }
-    put("late.txt", "x\n"); spin(0.12); w.markAllRead(); until("a file made just before that is still announced") { now["late.txt"]?.kind == .added }
+    put("late.txt", "x\n"); w.queue.async { w.handle([(w.root + "/late.txt", .created)]) }; w.markAllRead(); until("a file made just before that is still announced") { now["late.txt"]?.kind == .added }
     rename(d + "/old.txt", d + "/moved.txt"); until("a moved file is known at once") { now["moved.txt"]?.movedFrom == "old.txt" }
     w.stop(wait: true)
 }
