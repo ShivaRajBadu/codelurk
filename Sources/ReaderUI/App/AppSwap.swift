@@ -24,8 +24,6 @@ enum AppSwap {
     /// A new version that waits, and what stands for all its files.
     struct Waiting {
         let app: URL, version: Version, contents: String
-        /// Where the other one can be, if the two got stuck while they changed places.
-        var others: [URL] { [AppSwap.aside(app), app] }
         /// The folder that was made for it, which can go with everything in it.
         var place: URL { app.deletingLastPathComponent().deletingLastPathComponent() }
     }
@@ -104,6 +102,13 @@ enum AppSwap {
         if rename(folder, folder + "-") == 0 { rename(folder + "-", folder) }
         if rename(new.path, aside) == 0 { rename(aside, new.path) }
         return true
+    }
+    /// What to do after a swap that didn't work. If the two got stuck halfway, the one that was there goes back.
+    /// - Parameter version: That of the one that was there.
+    /// - Returns: False if not even that is possible. Then nothing may be thrown away, for these are the only copies there are.
+    static func isUndone(_ new: URL, with old: URL, id: String, version: Version) -> Bool {
+        guard !FileManager.default.fileExists(atPath: old.path), let mine = [aside(new), new].first(where: { self.version(of: $0, id: id) == version }) else { return true }
+        return rename(mine.path, old.path) == 0
     }
     /// So that Finder and the Dock know right away. Only once all is in its place, for now several services look at it.
     static func tellSystem(_ app: URL) { LSRegisterURL(app as CFURL, true) }

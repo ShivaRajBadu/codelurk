@@ -186,16 +186,18 @@ final class Updater {
     }
 
     /// An app that always crashes never gets to where a new version moves in, and maybe not even to looking for one. So after
-    /// two bad ends it does both before anything else, for a few seconds and once in an hour at most. True if a new one is in
-    /// place and opens next.
-    static func rescue(_ world: World, patience: Double = 15) -> Bool {
+    /// two bad ends it does both before anything else, but once in an hour at most. True if a new one is in place and opens next.
+    /// - Parameters:
+    ///   - patience: So many seconds it waits for an answer. There is no window yet.
+    ///   - more: And so many more if a new version is on its way, since this one is of little use.
+    static func rescue(_ world: World, patience: Double = 10, more: Double = 50) -> Bool {
         let now = world.now().timeIntervalSince1970
         guard Starts.bad >= Starts.limit, Settings.updatesItself.value == "yes", !(0..<3_600).contains(now - Settings.lastRescue.value) else { return false }
         Settings.lastRescue.value = now
         Settings.store.synchronize()
-        let u = Updater(world), end = Date() + patience
+        let u = Updater(world), began = ProcessInfo.processInfo.systemUptime
         u.look(isAsked: false)
-        while u.isBusy, Date() < end { RunLoop.main.run(mode: .default, before: Date() + 0.05) }
+        while u.isBusy, ProcessInfo.processInfo.systemUptime - began < (u.found == nil ? patience : patience + more) { RunLoop.main.run(mode: .default, before: Date() + 0.05) }
         if u.install() { world.reopen(world.app); return true }
         if case .manual = u.state { Settings.lastUpdateCheck.value = 0 } // It says so as soon as there is a window.
         return false
@@ -221,9 +223,7 @@ final class Updater {
             // The first time, and once it has given up. And someone without updates finds it on the gear.
             if Settings.updatesItself.value == "yes", FailedUpdate.last?.times != 2 { Settings.toldVersion.value = "" }
         }
-        // Something stopped them halfway, and even the old one couldn't go back. Then this is the only copy there is.
-        if let waiting, !FileManager.default.fileExists(atPath: world.app.path), let mine = waiting.others.first(where: { AppSwap.version(of: $0, id: world.id) == world.version }),
-           rename(mine.path, world.app.path) != 0 { self.waiting = nil; return false }
+        if let waiting, !AppSwap.isUndone(waiting.app, with: world.app, id: world.id, version: world.version) { self.waiting = nil; return false }
         if let waiting { Workspace.discard(waiting.place.path) }
         Workspace.discardOwnFolders(AppSwap.ownFolders) // Whatever isn't finished.
         waiting = nil

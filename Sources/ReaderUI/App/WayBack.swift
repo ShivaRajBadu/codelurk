@@ -37,13 +37,18 @@ enum WayBack {
         // One that has run for a while takes the note away. So these all ended soon.
         if Starts.bad < Starts.limit { return false }
         // If two start at the same moment, only one does this, and the other one goes as well.
-        if rename(place + "/note.json", place + "/taken.json") != 0 { return errno == ENOENT }
-        defer { Workspace.putAway(place) }
+        let file = place + "/note.json", taken = place + "/taken.json"
+        if rename(file, taken) != 0 { return errno == ENOENT }
         let all = (try? FileManager.default.contentsOfDirectory(atPath: place)) ?? []
         guard let name = all.first(where: { $0.hasSuffix(".app") }), case let kept = URL(fileURLWithPath: place + "/" + name), let old = Version(note.old),
-              AppSwap.isReal(kept, id: world.id, version: old, contents: note.contents), AppSwap.obstacle(at: world.app) == nil, let app = AppSwap.beside(world.app, kept) else { return false }
-        defer { if app != kept { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) } }
-        guard world.swap(app, world.app) else { return false }
+              AppSwap.isReal(kept, id: world.id, version: old, contents: note.contents) else { Workspace.putAway(place); return false }
+        // What macOS refuses now may work at the next start. Until then the old one stays where it is.
+        guard AppSwap.obstacle(at: world.app) == nil, let app = AppSwap.beside(world.app, kept) else { rename(taken, file); return false }
+        let isBack = world.swap(app, world.app)
+        if !isBack, !AppSwap.isUndone(app, with: world.app, id: world.id, version: world.version) { return false }
+        if app != kept { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
+        if !isBack { rename(taken, file); return false }
+        defer { Workspace.putAway(place) }
         AppSwap.tellSystem(world.app)
         Starts.end()
         FailedUpdate.note(world.version, isBroken: true, isFinal: true, at: world.now())

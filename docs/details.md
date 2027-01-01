@@ -90,7 +90,8 @@ can change your mind in the menu of the gear, or look yourself with **Check for 
 - The old version stays until the new one has run for ten seconds, or was closed as usual. If the new one ends twice before that,
   because it crashes for example, open CodeLurk once more. Then the old one is back, and tells you why.
 - If CodeLurk crashes twice in a row and may look for updates, it does that first when you open it again, and puts a repaired
-  version in place right away. That happens once in an hour, and takes 15 seconds at most.
+  version in place right away. That happens once in an hour. It takes ten seconds at most, or a minute if a new version is on its
+  way.
 - If it crashes twice in a row within a minute after you open it, it leaves your folders closed the next time, with or without
   updates. One of them may be the reason.
 - Usually one line tells you once that a new version is ready. Only if yours has a serious bug, a card says so every day.
