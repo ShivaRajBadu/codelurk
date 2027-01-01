@@ -135,9 +135,16 @@ final class FolderMemory {
         return lstat(root, &st) == 0 || ![ENOENT, ENOTDIR].contains(errno)
     }
     private static func forget(_ path: String) {
-        guard let fd = lock(path) else { return }
-        Workspace.putAway(path)
-        close(fd)
+        // Copies that are still being removed from the last time hold the lock. Without their list, that stops.
+        let isClosing = unlink(path + "/heavy") == 0
+        for _ in 0..<(isClosing ? 250 : 1) {
+            if let fd = lock(path) {
+                Workspace.putAway(path)
+                close(fd)
+                return
+            }
+            usleep(20_000)
+        }
     }
 }
 

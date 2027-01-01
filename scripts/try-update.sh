@@ -44,8 +44,12 @@ is_behind() { [ ! -e "$orders/front" ]; }
 has_crashed() { is_closed && [ -e "$orders/crashed" ] && rm "$orders/crashed"; }
 quit() { order quit > /dev/null; wait_for "it quits" is_closed; }
 register() { /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister "$@" 2>/dev/null || true; }
+# Where the app keeps what was read in the project, if it does.
+memory() { grep -lsF "$(basename "$home")" "$HOME"/Library/Caches/CodeLurk/folders/project-*/state.json || true; }
 clean() {
   for p in $(running); do kill "$p"; done
+  i=0; while [ -n "$(running)" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+  memory | while read -r f; do rm -rf "$(dirname "$f")"; done
   register -u "$app"; for a in "$home"/new/*/*.app; do register -u "$a"; done
   defaults delete "$settings" 2>/dev/null || true
   rm -rf "$app" "$home"
@@ -131,6 +135,6 @@ same "behind everything else" is_behind
 same "whole" codesign --verify --strict --deep "$app"
 wait_for "it says what happened" sees "doesn’t start on this Mac"
 quit
-same "what was read is remembered" [ -e "$HOME/Library/Caches/CodeLurk/folders/project-"* ]
+same "what was read is remembered" [ -n "$(memory)" ]
 [ $bad = 0 ] && echo "Updates work" || echo "SOMETHING IS WRONG"
 exit $bad

@@ -65,7 +65,9 @@ func checkKept() {
         s = Session(p); if !s.list.isEmpty || !s.w.isReturn { wrong.append("round \(round) began with \(s.list.prefix(3)) \(s.w.isReturn)"); break }
         until { s.before(f) == was }; settle(0.1); put(f, was + "\(round)\n"); until { s.changes[f] != nil }; if s.before(f) != was { wrong.append("round \(round): \(f) can’t be compared") }; readAll(s)
     }
-    s.close(); check(wrong.isEmpty, "a folder that is opened right after closing has all its copies \(wrong)"); check(kept().size == 0, "and the large ones go in the end \(kept().size)"); FolderMemory.maxFile = usual.0
+    s.close(); check(wrong.isEmpty, "a folder that is opened right after closing has all its copies \(wrong)"); check(kept().size == 0, "and the large ones go in the end \(kept().size)")
+    wrong = []; for round in 0..<3 { s = Session(p); s.close(); FolderMemory.clean(all: true); if files.fileExists(atPath: mine()) { wrong.append("round \(round)") } }
+    check(wrong.isEmpty, "one that was only just closed can be forgotten too \(wrong)"); FolderMemory.maxFile = usual.0
 
     // Too many files to know each one
     new("many"); Workspace.maxFiles = 30; for i in 0..<20 { put("d/f\(i).txt", "\(i)\n") }; for i in 0..<20 { put("e/deep/g\(i).txt", "\(i)\n") }; s = Session(p); var partial: Bool?; s.w.files { partial = $1 }; until { partial != nil }; check(partial! && s.all.count == 30, "there are more files than can be known (\(s.all.count))"); let unknown = (0..<20).map { "e/deep/g\($0).txt" }.filter { !s.all.contains($0) }.sorted(); s.close()

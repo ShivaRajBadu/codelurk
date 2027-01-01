@@ -32,8 +32,9 @@ the space of the old version once the file changes or goes, so there are limits 
 - If the same folder is open in two copies of the app, only the first one remembers, and the other one tells you.
 - In folders with more than 100,000 files, changes made while CodeLurk was closed are only found in the first 100,000.
 
-If a folder can't be read for a while, because it was moved, its disk isn't connected or its permissions changed, CodeLurk says so
-and keeps what it knows. Nothing in it counts as deleted, and when it's back, the list goes on from there.
+If the folder you opened can't be read for a while, because it was moved, its disk isn't connected or its permissions changed,
+CodeLurk says so and keeps what it knows. Nothing in it counts as deleted, and when it's back, the list goes on from there. The same
+goes for a folder inside it, but there CodeLurk doesn't say anything.
 
 And in general:
 
@@ -43,8 +44,8 @@ And in general:
 - Files over 20 MB are listed when they change, but not displayed.
 - Generated folders such as `node_modules`, `dist` and `.git` are not watched. The list is in `Workspace.swift`.
 - Folders named in `.gitignore` are not watched either. Entries with wildcards are not applied.
-- At most 100,000 files are tracked, starting from the top of the folder. Past that, edits are still listed but
-  without a comparison, and the file finder does not include them. Open a project rather than a folder of projects.
+- At most 100,000 files are tracked, starting from the top of the folder. Past that, edits are only listed while the folder is open
+  and without a comparison, and the file finder does not include them. Open a project rather than a folder of projects.
 
 Git comparisons list up to 2,000 commits and 5,000 changed files, and leave out edits inside submodules. Moved files
 are paired up to 1,000 files, 2 MB each and 100 MB in all. Git is only read: nothing is fetched or written, and programs
