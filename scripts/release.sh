@@ -19,7 +19,7 @@ gh auth status > /dev/null 2>&1 || stop "The GitHub CLI isn't signed in."
 echo "New since the last release:"
 git log --no-merges --format='  %s' "$(git tag -l 'v[0-9]*' --sort=-version:refname | head -n 1)..HEAD"
 
-scripts/test.sh > dist/test.txt 2>&1 || { grep '^FAIL\|^SOMETHING\|DOESN' dist/test.txt >&2; stop "Not every check passed. See dist/test.txt"; }
+mkdir -p dist; scripts/test.sh > dist/test.txt 2>&1 || { grep '^FAIL\|^SOMETHING\|DOESN' dist/test.txt >&2; stop "Not every check passed. See dist/test.txt"; }
 tail -n 2 dist/test.txt
 scripts/package.sh
 scripts/try-update.sh
