@@ -61,6 +61,9 @@ func checkSession() {
         d.add(w.note!.saying("Really?")); w.perform(.copyReview)
         check(w.copied.last?.hasPrefix("Please address these 2 review comments:\n\n1. src/deep/three.js:2\n```\n  return 33\n```\nWhy 33?") == true && d.review.isEmpty && kept.isEmpty, "all of them are copied together, and then they are gone")
 
+        let note = w.note!.saying("x"), old = Date() - 31 * 86_400; SavedReviews.set([note], for: dir, now: old); check(SavedReviews.notes(for: dir, now: old).count == 1 && SavedReviews.notes(for: dir).isEmpty, "a comment from last month is only in the way"); kept = [:]
+        SavedReviews.set([AgentNote(path: ".env", first: 1, last: 1, code: "KEY=1", comment: "x", removed: false, commit: nil), note], for: dir); check(SavedReviews.notes(for: dir) == [note], "lines from a file with secrets are never kept"); kept = [:]
+
         // Read
         w.open("src/one.js"); d.sheet.select(from: 0, to: 0); w.perform(.nextChange); w.perform(.markChangeRead); until { d.sheet.hunks.count == 1 }
         check(d.changes["src/one.js"] != nil && d.sheet.hunks.count == 1, "one change is marked as read, the other stays")
@@ -115,6 +118,11 @@ func checkFindingThings() {
         // Hidden characters
         w.open("odd.js"); check(d.hiddenWords == "2 hidden characters" && d.can(.goToHidden), "hidden characters are counted"); w.perform(.goToHidden); check(w.line == 1 && w.selected == "\u{200B}", "and found"); w.perform(.goToHidden); check(w.line == 3, "one after the other"); w.perform(.goToHidden); check(w.line == 1, "and from the start again")
         w.open("big.txt"); check(d.hiddenWords == nil, "without any, nothing is said")
+
+        // There and back
+        w.open("a.ts"); w.open("b.ts"); for _ in 0..<2 { d.rememberPlace() }; w.perform(.goBack); w.perform(.goBack); check(d.current == "a.ts" && d.can(.goForward), "a place is remembered once"); w.open("odd.js"); check(!d.can(.goForward), "another way ends the one that was ahead")
+        put(dir + "/huge.txt", (1...150_000).map { "line \($0)\n" }.joined()); d.open("huge.txt"); d.open("a.ts"); w.loaded(); settle(0.5); check(d.current == "a.ts" && w.text == "function same() {}", "a file that takes longer doesn’t show instead of the one that was opened after it")
+
         w.open(folder: dir + "/lib"); check(s.matches.isEmpty && s.typed.isEmpty && d.back.isEmpty && d.tabs.isEmpty, "another folder begins with nothing of this one")
         d.close()
     }
@@ -135,6 +143,13 @@ func checkWaysToShow() {
         w.open("long.js"); w.open("parts.js"); check(rows() == least, "what is collapsed stays so while other files are read"); w.open(folder: dir + "/other"); w.open("parts.js"); check(rows() == all, "but a file of the same name in another folder is another file")
         w.open(folder: dir); w.open("parts.js"); w.perform(.collapseAll); let gap = d.sheet.rows.firstIndex { $0.kind == .gap }!; d.showGap(gap); w.loaded(); check(rows() > least && d.can(.expandAll), "a click on the row in between shows what is there"); w.perform(.expandAll); check(rows() == all && !d.can(.expandAll), "everything is there again")
         w.perform(.collapseAll); d.showWholeFile(); w.loaded(); check(rows() == all, "finding looks through the whole file"); w.perform(.collapseAll); w.isFinding = true; d.reload(); w.loaded(); check(rows() == all, "also in what comes while it goes on"); w.isFinding = false
+
+        // Where things are on screen
+        put(dir + "/many.js", (0..<40).map { "function f\($0)() {\n  a()\n  b()\n  c()\n}\n" }.joined()); w.open("many.js")
+        func height(_ line: Int32) -> Double { Double(d.sheet.line(ofRow: d.sheet.row(ofLine: line)!)) - w.top }
+        w.scroll(to: 97); let cursor = d.sheet.characters(ofRow: 107).lowerBound; d.sheet.select(from: cursor, to: cursor); w.perform(.collapse)
+        check(rows() == 198 && height(105) == 8 && d.sheet.rows[106].kind == .gap, "a function collapses where it is on screen (\(height(105)))"); w.perform(.collapseAll); check(rows() == 120 && height(105) == 8, "all others do, too (\(height(105)))")
+        let row = d.sheet.row(ofLine: 105)! + 1; d.showGap(row); w.loaded(); check(rows() == 122 && height(106) == 9 && d.sheet.rows[row].line == 106, "lines come back where the row in between was (\(height(106)))"); w.perform(.expandAll)
 
         put(dir + "/long.js", edited([30: "// new"])); put(dir + "/spaces.js", "let a  =  1\nlet b = 3\n"); until { d.changes.count == 2 }
         w.open("long.js"); check(rows() == 61, "a changed line shows beside the old one (\(rows()))"); w.perform(.toggleChanges); check(rows() == 60 && !d.isOn(.toggleChanges), "or only the new one (\(rows()))"); w.perform(.toggleChanges)
@@ -168,7 +183,7 @@ func checkSessionWithGit() {
         let w = PlainWindow(), d = w.desk
         w.open(folder: dir); until { d.place != nil }
         check(d.comparisons == ["Since you last read", "Since last commit", "Since branch started (main)", "Since a commit…", "One commit…"] && d.chosenComparison == 0, "what can be compared with \(d.comparisons)")
-        w.perform(.toggleCompare); until { d.comparison == .lastCommit }; check(d.changes.isEmpty && d.noChanges == "Nothing has changed since the last commit." && w.list == .changes && d.isOn(.toggleCompare), "nothing since the last commit")
+        w.perform(.toggleCompare); until { d.comparison == .lastCommit && !d.isLoading }; check(d.changes.isEmpty && d.noChanges == "Nothing has changed since the last commit." && w.list == .changes && d.isOn(.toggleCompare), "nothing since the last commit")
         put(dir + "/a.txt", "one\n2\nthree\nfour\n"); until { d.changes["a.txt"] != nil }; w.open("a.txt"); check(w.about == "Modified  +1 −0  since last commit" && !d.can(.markRead), "an edit since then, which can’t be marked as read (\(w.about))")
         d.chooseComparison(2); until { d.comparison == .branchStart(name: "main") && !d.isLoading }; expect(d.changes, ["a.txt": "modified", "b.txt": "added", "gone.txt": "deleted"], "the whole branch")
         w.open("gone.txt"); check(w.about == "Deleted  +0 −1  3 of 3  since main" || w.about.hasPrefix("Deleted  +0 −1"), "a deleted file shows what was in it (\(w.about))")
@@ -183,6 +198,8 @@ func checkSessionWithGit() {
         w.perform(.showHistory); until { d.quick.shown.count == 2 }; check(w.choices == ["Change two", "Start"], "commits that changed a file \(w.choices)"); d.quick.close()
         d.sheet.select(from: 4, to: 4); w.perform(.showBlame); check(w.about == "Looking up line 2…", "a line is looked up"); until { w.blame != nil }; check(w.blame?.commit?.subject == "Change two" && d.notice == nil, "who changed it"); d.copyHash(of: w.blame!); check(w.copied.last?.count == 40 && w.about == "Hash copied", "its name can be copied")
         d.showCommit(of: w.blame!); until { d.isOneCommit && !d.isLoading }; check(d.current == "a.txt" && w.line == 2 && w.blame == nil, "and the commit opens at that line"); d.compare(with: .lastRead); w.loaded()
+        d.sheet.select(from: 0, to: 0); w.perform(.showBlame); d.open("b.txt"); w.loaded(); settle(0.5); check(w.blame == nil, "an answer about a line that is no longer here doesn’t show"); d.notice = nil
+        sh(dir, "mv a.txt moved.txt"); until { d.changes["moved.txt"]?.movedFrom == "a.txt" }; w.open("moved.txt"); w.perform(.showHistory); until { d.quick.shown.count == 2 }; check(w.choices == ["Change two", "Start"], "a file that was just moved has the history of its old name \(w.choices)"); d.quick.close(); sh(dir, "mv moved.txt a.txt"); until { d.changes["moved.txt"] == nil }
         w.open("b.txt"); w.perform(.copyLink); until { w.copied.last?.hasPrefix("https") == true }; check(w.copied.last?.hasPrefix("https://github.com/ann/project/blob/") == true && w.copied.last?.hasSuffix("/b.txt#L1") == true && w.about.hasPrefix("Link copied."), "a link to a line (\(w.copied.last ?? ""))")
         w.perform(.copyPath); check(w.copied.last == "b.txt", "the path"); w.perform(.showWorktrees); until { d.notice != nil && !w.about.hasPrefix("Path") }; check(w.about == "This is the only worktree of this repository", "no other worktree")
         script(dir, "g worktree add -q ../\((dir as NSString).lastPathComponent)-two -b second"); w.perform(.showWorktrees); until { d.quick.shown.count == 2 }; w.choose("second"); check(w.folders.last == dir + "-two", "another worktree opens in its own window (\(w.folders.last ?? ""))"); try? FileManager.default.removeItem(atPath: dir + "-two")
@@ -193,7 +210,7 @@ func checkSessionWithGit() {
         d.close()
     }
     inFolder("session-plain") { dir in
-        put(dir + "/a.txt", "a\n"); let w = PlainWindow(), d = w.desk; w.open(folder: dir, file: "a.txt"); d.compare(with: .lastCommit); until { d.comparison == .lastCommit }
+        put(dir + "/a.txt", "a\n"); let w = PlainWindow(), d = w.desk; w.open(folder: dir, file: "a.txt"); d.compare(with: .lastCommit); until { d.comparison == .lastCommit && !d.isLoading }
         check(d.noChanges == "This folder isn’t in a git repository, so there is no commit to compare with." && d.comparisons == ["Since you last read", "Since last commit"], "without a repository it says so (\(d.noChanges))")
         w.perform(.copyLink); until { d.notice != nil }; check(w.about == "This folder isn’t in a git repository, so there is nothing to link to", "also about links"); w.perform(.showHistory); until { d.quick.list.placeholder != "Looking for commits…" }; check(d.quick.list.placeholder == "No commits have changed this file", "and about the history"); d.close()
     }
