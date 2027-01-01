@@ -3,7 +3,7 @@
 # with Intel ones, and it keeps itself up to date. What you build yourself doesn't, so your own changes are safe.
 set -eu
 cd "$(dirname "$0")/.."
-version=$(cat VERSION)
+version=$(head -n 1 VERSION)
 updates=
 if [ "${1:-}" = --release ]; then
   # Where it looks for new versions, and the public halves of the keys that may sign them.

@@ -58,6 +58,14 @@ final class FolderMemory {
     deinit { close(lock) }
 
     private static func makeFolder(_ path: String) { try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
+    /// Whether someone else has it just now.
+    static func isInUse(_ root: String) -> Bool {
+        guard let place else { return false }
+        let fd = open(place + "/" + name(root), O_RDONLY | O_CLOEXEC | O_DIRECTORY)
+        if fd < 0 { return false }
+        defer { close(fd) }
+        return flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK
+    }
     /// Ends with the app, whatever happens to it.
     private static func lock(_ path: String) -> Int32? {
         let fd = open(path, O_RDONLY | O_CLOEXEC | O_DIRECTORY)
@@ -68,13 +76,6 @@ final class FolderMemory {
         close(fd)
         return nil
     }
-    /// Out of the way at once. The files go in a process of their own.
-    private static func discard(_ path: String) {
-        let old = Workspace.ownFolder("old-" + UUID().uuidString)
-        makeFolder((old as NSString).deletingLastPathComponent)
-        if rename(path, old) == 0 { Workspace.discard(old) } else { try? FileManager.default.removeItem(atPath: path) }
-    }
-
     /// The end of the path, so that people can tell what it is, and a number that stays the same for the whole path.
     static func name(_ root: String) -> String {
         let number = root.utf8.reduce(0xcbf2_9ce4_8422_2325 as UInt64) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
@@ -110,7 +111,7 @@ final class FolderMemory {
     /// Starts from nothing.
     func clear() {
         unlink(stateFile) // First, so that what is left is never taken for the whole.
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] { Self.discard(path + "/" + name) }
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] { Workspace.putAway(path + "/" + name) }
     }
 
     /// Forgets folders that are gone, that nobody opened for a month, or that are too many. Those in use stay.
@@ -135,7 +136,7 @@ final class FolderMemory {
     }
     private static func forget(_ path: String) {
         guard let fd = lock(path) else { return }
-        discard(path)
+        Workspace.putAway(path)
         close(fd)
     }
 }

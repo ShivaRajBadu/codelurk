@@ -19,6 +19,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
 
     public static func run() {
         if CommandLine.arguments.contains(Release.canYouStart) { exit(0) }
+        if let world = Updater.World.real(), WayBack.isTaken(world) { exit(0) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -37,7 +38,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     }
 
     public func applicationDidFinishLaunching(_ n: Notification) {
-        DispatchQueue.global(qos: .utility).async { Workspace.removeStaleSessions() }
         if meetDoorman() {
             doorman?.showWindow(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -72,7 +72,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         // macOS may decline to activate the app; its window should still appear.
         reader?.window?.orderFrontRegardless()
         bringIntoView(tries: 4)
-        startUpdater(.real())
+        startUpdater(.real(), after: WayBack.patience)
+        DispatchQueue.main.asyncAfter(deadline: .now() + WayBack.patience) { Self.tidyUp() }
+    }
+    /// What can wait until the person has what they came for. By then this version has shown that it runs, and the folders from
+    /// the last time are open, so nothing of them goes.
+    static func tidyUp() {
+        WayBack.leave()
+        SavedReviews.clean()
+        DispatchQueue.global(qos: .utility).async { Workspace.removeStaleSessions() }
     }
 
     /// Started from an app in full screen, the window opens on another desktop, and macOS doesn't always switch to it.
@@ -111,6 +119,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     public func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
     public func applicationWillTerminate(_ n: Notification) {
         for r in readers { r.workspace?.stop(wait: true); r.endTour() }
+        WayBack.leave()
         updater?.install()
     }
 
@@ -158,10 +167,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
                 return
             }
         }
-        let folder = isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent
-        Settings.recentFolders.value = Array(([folder] + Settings.recentFolders.value.filter { $0 != folder }).prefix(12))
+        let folder = isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent, recent = Settings.recentFolders.value
+        Settings.recentFolders.value = Array(([folder] + recent.filter { $0 != folder }).prefix(12))
         let r = readers.first { $0.workspace == nil || $0.tour?.isOver == true } ?? newWindow()
-        r.openFolder(folder, thenFile: isDirectory.boolValue ? nil : (path as NSString).lastPathComponent)
+        r.openFolder(folder, thenFile: isDirectory.boolValue ? nil : (path as NSString).lastPathComponent, wasOpen: recent.contains(folder))
         r.showWindow(nil)
         rememberFolders()
     }
@@ -188,12 +197,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
             i.representedObject = path
             menu.addItem(i)
         }
-        if menu.items.isEmpty { menu.addItem(withTitle: "No Recent Folders", action: nil, keyEquivalent: ""); return }
+        let isEmpty = menu.items.isEmpty, open = readers.compactMap { $0.workspace?.root }
+        if isEmpty { menu.addItem(withTitle: "No Recent Folders", action: nil, keyEquivalent: "") }
+        // As long as there is something to forget.
+        if isEmpty, !Workspace.remembersFolders(except: open), Settings.reviews.value.keys.allSatisfy(open.contains) { return }
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Clear Menu", action: #selector(forgetFolders), keyEquivalent: "").toolTip = "Also forgets what you’ve read in these folders, except in those that are open"
+        menu.addItem(withTitle: "Clear Menu", action: #selector(forgetFolders), keyEquivalent: "").toolTip = "Also forgets what you’ve read in these folders and your comments, except in those that are open"
     }
     @objc func forgetFolders() {
         Settings.recentFolders.value = []
+        SavedReviews.forget(except: readers.compactMap { $0.workspace?.root })
         DispatchQueue.global(qos: .utility).async { Workspace.forgetFolders() }
     }
 

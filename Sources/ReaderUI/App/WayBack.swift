@@ -1,0 +1,69 @@
+import Foundation
+import ReaderCore
+
+/// The version before, kept until the new one has shown that it runs. If the new one ends twice right after its start, the old
+/// one comes back by itself. Otherwise a mistake of ours could leave people with an app that can't even fetch its own repair.
+///
+/// The old version writes this, and the new one reads it. So its form has to stay as it is.
+enum WayBack {
+    private struct Note: Codable { let new: String, old: String, contents: String }
+    /// Replaced in checks.
+    static var place = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/before").path
+    /// How often a start may go wrong, and after how many seconds it has gone well.
+    static let tries = 2, patience = 10.0
+
+    /// Done by the old version, once the new one has taken its place.
+    /// - Parameter old: Where the old one is now, in a folder of its own on the same disk.
+    static func keep(_ old: URL, _ version: Version, contents: String, for new: Version) {
+        leave()
+        guard rename(old.deletingLastPathComponent().path, place) == 0 else { return }
+        try? JSONEncoder().encode(Note(new: new.description, old: version.description, contents: contents)).write(to: URL(fileURLWithPath: place + "/note.json"))
+    }
+
+    /// The first thing that a version does. True if the one before is back in place and opens next, so that this one has to go.
+    static func isTaken(_ world: Updater.World) -> Bool {
+        guard let data = FileManager.default.contents(atPath: place + "/note.json"), let note = try? JSONDecoder().decode(Note.self, from: data), note.new == world.version.description else { leave(); return false }
+        let list = place + "/starts", starts = ((try? String(contentsOfFile: list, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { pid_t($0) }
+        // Those that ended without a word. One that quits as usual, or has run for a while, takes all this away.
+        if starts.filter({ kill($0, 0) != 0 && errno == ESRCH }).count < tries {
+            try? (starts + [getpid()]).map { "\($0)\n" }.joined().write(toFile: list, atomically: true, encoding: .utf8)
+            return false
+        }
+        defer { leave() }
+        let all = (try? FileManager.default.contentsOfDirectory(atPath: place)) ?? []
+        guard let name = all.first(where: { $0.hasSuffix(".app") }), case let app = URL(fileURLWithPath: place + "/" + name), let old = Version(note.old),
+              AppSwap.isReal(app, id: world.id, version: old, contents: note.contents), AppSwap.obstacle(at: world.app) == nil, world.swap(app, world.app) else { return false }
+        FailedUpdate.note(world.version, isBroken: true, isFinal: true, at: world.now())
+        // The old one looks again, and says what happened.
+        Settings.toldVersion.value = ""
+        Settings.lastUpdateCheck.value = 0
+        Settings.store.synchronize()
+        world.reopen(world.app)
+        return true
+    }
+
+    /// The new version runs, so nobody needs the old one any more.
+    static func leave() { Workspace.putAway(place) }
+}
+
+/// A new version that didn't get in, and when that was. It gets two more chances on other days, since the Mac may only have been
+/// busy. And always when someone asks.
+struct FailedUpdate: Equatable {
+    let version: String, isBroken: Bool, times: Int, date: Double
+    private static let tries = 3, day = 86_400.0
+
+    /// Kept in the settings as one line, such as "0.4.0 broken 2 1798761600".
+    static var last: FailedUpdate? {
+        let parts = Settings.failedUpdate.value.split(separator: " ").map(String.init)
+        guard parts.count == 4, let times = Int(parts[2]), let date = Double(parts[3]) else { return nil }
+        return FailedUpdate(version: parts[0], isBroken: parts[1] == "broken", times: times, date: date)
+    }
+    /// - Parameter isFinal: Nothing tries it again, unless someone asks.
+    static func note(_ version: Version, isBroken: Bool, isFinal: Bool = false, at now: Date) {
+        let before = last.flatMap { $0.version == version.description && $0.isBroken == isBroken ? $0.times : nil } ?? 0
+        Settings.failedUpdate.value = "\(version) \(isBroken ? "broken" : "refused") \(isFinal ? tries : before + 1) \(Int(now.timeIntervalSince1970))"
+    }
+    static func forget() { Settings.failedUpdate.value = "" }
+
+    func mayTryAgain(_ now: Date) -> Bool { times < Self.tries && !(0..<Self.day).contains(now.timeIntervalSince1970 - date) }
+}

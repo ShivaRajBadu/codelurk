@@ -50,11 +50,22 @@ enum SavedReviews {
 
     static func notes(for root: String, now: Date = Date()) -> [AgentNote] { read(Settings.reviews.value[root], now)?.notes ?? [] }
     static func set(_ all: [AgentNote], for root: String, now: Date = Date()) {
-        // Lines from a file with secrets are never written anywhere.
-        let notes = Tour.isPractice(root) ? [] : all.filter { !Workspace.isSecret($0.path) }, before = Settings.reviews.value
+        // Lines from a file with secrets are never written anywhere, also if it was opened through a link.
+        func isSecret(_ path: String) -> Bool {
+            guard let real = realpath(root + "/" + path, nil) else { return Workspace.isSecret(path) }
+            defer { free(real) }
+            return Workspace.isSecret(path) || Workspace.isSecret(String(cString: real))
+        }
+        let notes = Tour.isPractice(root) ? [] : all.filter { !isSecret($0.path) }, before = Settings.reviews.value
         if notes == self.notes(for: root, now: now) { return }
         var new = before.filter { read($0.value, now) != nil }
         new[root] = notes.isEmpty ? nil : try? PropertyListEncoder().encode(Saved(date: now, notes: notes))
         Settings.reviews.value = new
+    }
+    static func forget(except open: [String]) { Settings.reviews.value = Settings.reviews.value.filter { open.contains($0.key) } }
+    /// Removes those that are too old.
+    static func clean(now: Date = Date()) {
+        let all = Settings.reviews.value, left = all.filter { read($0.value, now) != nil }
+        if left.count < all.count { Settings.reviews.value = left }
     }
 }

@@ -109,12 +109,20 @@ public final class Workspace {
 
     /// A folder for something else that is only needed while the app runs. It goes with the copies.
     public static func ownFolder(_ name: String) -> String { sessions + "/\(getpid())-" + name }
+    /// Removes those of them whose names start like this.
+    public static func discardOwnFolders(_ start: String) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: sessions)) ?? [] where name.hasPrefix("\(getpid())-" + start) { discard(sessions + "/" + name) }
+    }
 
     /// From now on, folders that are opened with `remembers` are still known at the next launch.
     public static func keepMemory() { FolderMemory.place = FolderMemory.usualPlace }
     /// Forgets what was read, except in folders that are open.
     public static func forgetFolders() { FolderMemory.clean(all: true) }
-    public static var remembersFolders: Bool { FolderMemory.place.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0) }?.isEmpty == false }
+    /// Whether there are any to forget.
+    public static func remembersFolders(except open: [String]) -> Bool {
+        let all = FolderMemory.place.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0) } ?? []
+        return !Set(all).subtracting(open.map(FolderMemory.name)).isEmpty
+    }
 
     /// Removes copies left behind by a session that crashed, and what nobody needs any more.
     public static func removeStaleSessions() {
@@ -125,6 +133,12 @@ public final class Workspace {
         }
     }
 
+    /// Out of the way at once. The files go in a process of their own.
+    public static func putAway(_ path: String) {
+        let old = ownFolder("old-" + UUID().uuidString)
+        try? FileManager.default.createDirectory(atPath: sessions, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if rename(path, old) == 0 { discard(old) } else if errno != ENOENT { try? FileManager.default.removeItem(atPath: path) }
+    }
     /// Deletes in a separate process, so quitting is instant however many files there are. Files that are locked have locked
     /// copies. Links go without being followed.
     public static func discard(_ path: String) {
@@ -141,11 +155,12 @@ public final class Workspace {
             // What is there comes first, since finding out what was read can take a moment.
             let found = canLook() ? scan("") : nil
             publishFirstList(found ?? Scan())
-            if remembers { memory = FolderMemory(root); isInUse = memory == nil }
+            if remembers { memory = FolderMemory(root); isInUse = memory == nil && FolderMemory.isInUse(root) }
             if let memory { store = memory.path; copies = Copies(store + "/files") }
             copies.onLink = { [weak self] rel, link in if let self, self.known.contains(rel) { self.stamps[rel] = Stamp(link) } }
             let before = memory?.load()
             isReturn = before != nil
+            isNew = memory != nil && !isReturn
             if !isReturn { memory?.clear() }
             try? FileManager.default.createDirectory(atPath: store, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             if let found { look(found, before) } else {
@@ -184,6 +199,8 @@ public final class Workspace {
     public private(set) var isInUse = false
     /// The folder was open before, and this knows what was read then. Good to read once `start` has called back.
     public private(set) var isReturn = false
+    /// Nothing is known from before, but from now on it is. Good to read once `start` has called back.
+    public private(set) var isNew = false
 
     /// Why the opened folder can't be looked at. Until that is over, everything stays as it was last known.
     public enum Trouble {

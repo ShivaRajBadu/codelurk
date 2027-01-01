@@ -40,9 +40,13 @@ enum Settings {
     static let sawTour = Setting(key: "sawTour", initial: false)
     /// "yes" or "no" once the person has said whether the app may look for new versions.
     static let updatesItself = Setting(key: "updatesItself", initial: "")
-    /// When it last found out, in seconds since 1970.
+    /// How often that was asked. Who doesn’t answer twice is left alone.
+    static let timesAsked = Setting(key: "timesAskedAboutUpdates", initial: 0)
+    /// When it last looked, in seconds since 1970, or as if that was earlier if it should look again soon.
     static let lastUpdateCheck = Setting(key: "lastUpdateCheck", initial: 0.0)
-    /// A version that macOS didn’t let the app put in place.
+    /// When there last was a proper answer.
+    static let lastAnswer = Setting(key: "lastUpdateAnswer", initial: 0.0)
+    /// See `FailedUpdate`.
     static let failedUpdate = Setting(key: "failedUpdate", initial: "")
     /// The version that ran last.
     static let lastVersion = Setting(key: "lastVersion", initial: "")

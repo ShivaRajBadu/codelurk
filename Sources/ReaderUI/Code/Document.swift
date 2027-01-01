@@ -42,6 +42,8 @@ struct Document {
     var oldText = CodeText()
     /// Text for people, such as Markdown, rather than code.
     var isProse = false
+    /// Whether there was an earlier version to compare it with.
+    var isCompared = false
     var added = 0
     var removed = 0
     /// Lines that differ from the earlier version only in spaces, and are shown as unchanged.
@@ -136,6 +138,7 @@ struct Document {
         }
         var words = WordDiff.Marks()
         if request.showChanges, let old {
+            doc.isCompared = true
             doc.rows = LineDiff.rows(old: old, new: new, ignoringSpaces: request.ignoreSpaces)
             if request.ignoreSpaces { doc.hiddenChanges = LineDiff.differences(doc.rows, old: old, new: new) }
             let blocks = LineDiff.blocks(doc.rows)

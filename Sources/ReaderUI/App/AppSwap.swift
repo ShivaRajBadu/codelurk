@@ -15,6 +15,9 @@ enum AppSwap {
         return access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
     }
 
+    /// How the names of the folders begin in which new versions are unpacked and wait.
+    static let ownFolders = "update"
+
     /// A new version that waits, and what stands for all its files.
     struct Waiting {
         let app: URL, version: Version, contents: String
@@ -24,9 +27,8 @@ enum AppSwap {
 
     /// Unpacks a download on the same disk as the app. Nil unless that works, and it holds what was promised.
     static func unpack(_ zip: Data, id: String, version: Version, contents: String, beside app: URL) -> Waiting? {
-        let files = FileManager.default, own = URL(fileURLWithPath: Workspace.ownFolder("update")), place: URL
+        let files = FileManager.default, own = URL(fileURLWithPath: Workspace.ownFolder(ownFolders + "-" + UUID().uuidString)), place: URL
         func disk(_ u: URL) -> dev_t? { var s = stat(); return stat(u.path, &s) == 0 ? s.st_dev : nil }
-        try? files.removeItem(at: own)
         guard (try? files.createDirectory(at: own, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])) != nil else { return nil }
         if disk(own) == disk(app) { place = own } else {
             guard let other = try? files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true) else { return nil }

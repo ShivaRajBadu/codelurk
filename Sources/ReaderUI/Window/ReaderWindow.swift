@@ -299,7 +299,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     // MARK: Folder
 
-    func openFolder(_ path: String, thenFile file: String? = nil) {
+    /// - Parameter wasOpen: The person had it open before, so they may expect to see what changed since then.
+    func openFolder(_ path: String, thenFile file: String? = nil, wasOpen: Bool = false) {
         workspace?.stop()
         if let tour, tour.folder != path { endTour() }
         let ws = Workspace(root: path, remembers: !Tour.isPractice(path))
@@ -345,8 +346,11 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         }
         ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
         ws.start { [weak self, weak ws] in
+            guard let self, let ws, ws === self.workspace, !ws.isReturn else { return }
+            if ws.isInUse { self.notify("Another CodeLurk has this folder open, so I won’t remember what you read here", canWait: true) }
+            else if wasOpen, ws.isNew { self.notify("I don’t know what you’ve read here before. From now on I remember", canWait: true) }
             // An edit while the folder was still being copied is in the copy too. What was on screen is what was read.
-            guard let self, let ws, ws === self.workspace, !ws.isReturn, !self.isLoading, !self.isOneCommit, let current = self.current, case .content(let shown) = self.code.document.marking,
+            guard !self.isLoading, !self.isOneCommit, let current = self.current, case .content(let shown) = self.code.document.marking,
                   FileManager.default.contents(atPath: ws.root + "/" + current) != shown else { return }
             ws.markRead(current, shown: shown)
         }
@@ -510,7 +514,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         var s = Theme.label(change)
         let doc = code.document
         if !isLoading, doc.added + doc.removed > 0 { s += "  +\(doc.added) −\(doc.removed)" }
-        else if !isLoading, showChanges, change.kind == .modified, change.movedFrom == nil, doc.hiddenChanges == 0, !doc.rows.isEmpty { s += "  no lines changed" }
+        else if !isLoading, showChanges, change.kind == .modified, change.movedFrom == nil, doc.hiddenChanges == 0, !doc.rows.isEmpty { s += doc.isCompared ? "  no lines changed" : "  no earlier version to compare with" }
         if !isLoading, doc.hiddenChanges > 0 { s += "  \(doc.hiddenChanges.formatted()) whitespace \(doc.hiddenChanges == 1 ? "change" : "changes") hidden" }
         if let i = sidebar.ordered.firstIndex(of: current), sidebar.ordered.count > 1 { s += "  \((i + 1).formatted()) of \(sidebar.ordered.count.formatted())" }
         if comparison != .lastRead { s += "  " + comparisonName }
@@ -598,7 +602,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     }
     /// Takes this message away, if it is still there.
     func endNotice(_ text: String) {
-        if notice == text { nextNotice() }
+        if notice == text || notice == nil { nextNotice() }
     }
 
     // MARK: Commands

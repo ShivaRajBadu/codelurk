@@ -57,6 +57,7 @@ let app: NSApplication = {
 let reader: ReaderWindow = {
     _ = app
     Settings.store = TestSettings()
+    WayBack.place = dir + "/before"
     let r = ReaderWindow()
     r.window!.orderBack(nil)
     r.pasteboard = board
