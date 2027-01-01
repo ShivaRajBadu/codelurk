@@ -47,9 +47,9 @@ func checkSizes() {
     check(other.window!.firstResponder === other.sidebar.outline, "the keyboard begins in the list of files (\(other.window!.firstResponder.map { String(describing: type(of: $0)) } ?? "nowhere"))"); other.window!.close()
     var loop: [NSView] = [reader.sidebar.outline]; while let next = loop.last?.nextKeyView, !loop.contains(next) { loop.append(next) }
     check([title.search, title.side, reader.activity.gear, reader.statusBar.live, text].allSatisfy { loop.contains($0) }, "and Tab goes on from there to everything else (\(loop.count))")
-    /// A button that draws itself also has to say what shape it has, or the frame around it doesn't fit.
+    /// A button that draws itself also has to say what shape it has, or the frame around it doesn't fit. macOS draws a plain HandButton.
     func buttons(_ v: NSView) -> [NSButton] { v.subviews.flatMap { ($0 as? NSButton).map { [$0] } ?? buttons($0) } }
-    let odd = buttons(window.contentView!).filter { NSStringFromClass(type(of: $0)).hasPrefix("ReaderUI.") && $0.focusRingMaskBounds != $0.bounds }
+    let odd = buttons(window.contentView!).filter { NSStringFromClass(type(of: $0)).hasPrefix("ReaderUI.") && type(of: $0) != HandButton.self && $0.focusRingMaskBounds != $0.bounds }
     check(odd.isEmpty, "the frame around a chosen button has its shape \(odd.map { "\(type(of: $0)) \($0.title) \($0.accessibilityLabel() ?? "")" })")
     closeProject()
 }

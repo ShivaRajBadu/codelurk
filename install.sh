@@ -11,7 +11,7 @@ stop() { echo "$*" >&2; exit 1; }
 
 # The last line starts it, so nothing happens if only a part of this file arrives.
 main() {
-  [ "$(uname -s)" = Darwin ] || stop "CodeLurk needs a Mac so far. We're working on Linux."
+  [ "$(uname -s)" = Darwin ] || stop "CodeLurk is a Mac app, and this isn't a Mac."
   system=$(sw_vers -productVersion)
   [ "${system%%.*}" -ge 13 ] || stop "CodeLurk needs macOS 13 or later, and this is $system."
   folder=${1:-/Applications}

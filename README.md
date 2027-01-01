@@ -350,8 +350,7 @@ that are open. Here is [how to remove everything](docs/details.md#removing-it).
 
 ### Is there a version for Linux or Windows?
 
-Not yet. We’re working on Linux, and Windows comes after that. Choose **Watch > Custom > Releases** at the top of this page, and
-GitHub tells you when it’s there.
+No. CodeLurk is a native Mac app, and for now we’d rather make one app very good than three of them okay.
 
 ### Does it run on Intel Macs?
 

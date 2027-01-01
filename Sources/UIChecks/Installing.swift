@@ -53,7 +53,7 @@ func checkInstalling() {
     func stays(_ name: String, _ tries: [(isOk: Bool, text: String)], _ word: String) { check(tries.allSatisfy { !$0.isOk && $0.text.contains(word) } && version() == "1" && read(home + "/opened").isEmpty && isClean(), "\(name) (\(tries.last!.text.split(separator: "\n").last ?? ""))") }
     make("1", at: apps + "/CodeLurk.app")
     stays("one that is open stays", [install(["OPEN": "yes"])], "Quit it"); check(read(home + "/asked").isEmpty, "and nothing is fetched")
-    stays("it stops where there is no Mac", [install(["KIND": "Linux"])], "needs a Mac"); stays("or too old a macOS", ["12.7.6", "11", "10.15"].map { install(["SYSTEM": $0]) }, "macOS 13")
+    stays("it stops where there is no Mac", [install(["KIND": "Linux"])], "isn't a Mac"); stays("or too old a macOS", ["12.7.6", "11", "10.15"].map { install(["SYSTEM": $0]) }, "macOS 13")
     publish(needs: "14.2"); stays("or one that is too old for the newest version", ["14.1", "13.6.9", "14"].map { install(["SYSTEM": $0]) }, "needs macOS 14.2")
     check(["14.2", "14.10", "15.0"].allSatisfy { install(["SYSTEM": $0]).isOk }, "a newer one will do"); publish(); make("1", at: apps + "/CodeLurk.app")
     stays("when it can’t be put there, the old one comes back", [install(["BREAK": "exit 1"])], "can be put"); stays("as when it is stopped in the middle", [install(["BREAK": "kill -TERM $PPID; exit 1"]), install(["BREAK": "kill -INT $PPID; exit 1"])], "1.10")
