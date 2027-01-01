@@ -361,6 +361,11 @@ Copies of your files as you last read them, in `~/Library/Caches/CodeLurk`, unti
 copies files that usually hold secrets, such as `.env`. **File > Open Recent > Clear Menu** throws the copies away, except for folders
 that are open. Here is [how to remove everything](docs/details.md#removing-it).
 
+### Did an AI write this app?
+
+Most of it, yes. Claude Code did, and [the commits](https://github.com/ShivaRajBadu/codelurk/commits/main) say so. That’s how we know that
+you need something to read it with. CodeLurk opens its own code too, and so can you.
+
 ### Is there a version for Linux or Windows?
 
 No. CodeLurk is a native Mac app, and for now we’d rather make one app very good than three of them okay.
