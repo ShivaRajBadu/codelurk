@@ -8,7 +8,7 @@ func checkSaving() {
     defer { try? fm.removeItem(atPath: d) }
     func put(_ name: String, _ text: String) { try! text.write(toFile: d + "/" + name, atomically: false, encoding: .utf8) }
     func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-    func until(_ name: String, _ ok: () -> Bool) { let end = Date().addingTimeInterval(20); while !ok(), Date() < end { spin(0.02) }; check(ok(), name) }
+    func until(_ name: String, _ ok: () -> Bool) { let end = awake + 20; while !ok(), awake < end { spin(0.02) }; check(ok(), name) }
     put("a.txt", "one\n"); put("old.txt", (0..<50).map { "line \($0)\n" }.joined())
     let w = Workspace(root: d)
     var now: [String: Change] = [:], seen: Set<String> = [], ready = false

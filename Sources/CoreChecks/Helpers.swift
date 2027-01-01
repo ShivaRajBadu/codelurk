@@ -3,8 +3,10 @@ import Foundation
 
 func put(_ path: String, _ text: String, append: Bool = false) { try! (((append ? try? String(contentsOfFile: path, encoding: .utf8) : nil) ?? "") + text).write(toFile: path, atomically: true, encoding: .utf8) }
 func sh(_ d: String, _ command: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", command]; p.currentDirectoryURL = URL(fileURLWithPath: d); p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try! p.runToEnd() }
+/// Seconds that stand still while the computer sleeps, so that a nap isn't taken for a check that hangs.
+var awake: Double { ProcessInfo.processInfo.systemUptime }
 func settle(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
-@discardableResult func until(_ c: () -> Bool) -> Bool { let end = Date().addingTimeInterval(20); while !c(), Date() < end { settle(0.005) }; return c() }
+@discardableResult func until(_ c: () -> Bool) -> Bool { let end = awake + 20; while !c(), awake < end { settle(0.005) }; return c() }
 /// Where the copies of open folders are.
 let sessions = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/sessions").path
 
@@ -21,8 +23,8 @@ func find(_ query: String, _ files: [String: Data]) -> [SearchMatch] {
     for (n, d) in files { FileManager.default.createFile(atPath: sdir + "/" + n, contents: d) }
     var result: [SearchMatch]?
     FileSearch().start(root: sdir, files: files.keys.sorted(), query: query) { m, done in if done { result = m } }
-    let end = Date().addingTimeInterval(10)
-    while result == nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+    let end = awake + 10
+    while result == nil, awake < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
     return result ?? []
 }
 func marked(_ m: SearchMatch) -> String { (m.preview as NSString).substring(with: m.highlight) }

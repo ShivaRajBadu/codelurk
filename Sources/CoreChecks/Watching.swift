@@ -20,7 +20,7 @@ func checkWatching() {
         body(w, { changes }) { var list: [String]?; w.files { f, _ in list = f }; while list == nil { settle(0.005) }; return list! }
         w.stop(wait: true)
     }
-    func until(_ name: String, _ c: () -> Bool) { let end = Date().addingTimeInterval(10); while !c(), Date() < end { settle(0.02) }; check(c(), name) }
+    func until(_ name: String, _ c: () -> Bool) { let end = awake + 10; while !c(), awake < end { settle(0.02) }; check(c(), name) }
 
     put("Foo.ts", "1\n"); put("Comp/A.ts", "a\n"); put("Comp/B.ts", "b\n"); put(".env", "KEY=new\n"); put(".env.production", "KEY=old\n"); put(".env.local", "KEY=1\n"); date(".env.production", 1_600_000_000); date(".env.local", 4_000_000_000)
     open { w, changes, files in

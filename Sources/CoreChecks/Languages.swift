@@ -112,8 +112,8 @@ private func checkSymbols() {
     for (file, name, line) in [("a.vue", "save", Int32(4)), ("b.sql", "users", 0)] {
         var found: [SearchMatch] = [], isDone = false
         FileSearch().definitions(root: folder, files: [file], name: name) { found = $0; isDone = $1 }
-        let limit = Date().addingTimeInterval(10)
-        while !isDone, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        let limit = awake + 10
+        while !isDone, awake < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
         check(found.map(\.line) == [line], "a definition in \(file) is found")
     }
     try? FileManager.default.removeItem(atPath: folder)

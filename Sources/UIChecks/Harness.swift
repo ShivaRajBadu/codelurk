@@ -12,10 +12,11 @@ func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 /// Waits for something to become true, and checks that it did if it has a name. Returns the milliseconds it took.
 @discardableResult
 func wait(_ name: String?, timeout: Double = 20, _ cond: () -> Bool) -> Double {
-    let start = Date()
-    while !cond(), Date().timeIntervalSince(start) < timeout { spin(0.005) }
+    // This clock stands still while the Mac sleeps, so that a nap isn't taken for a check that hangs.
+    let start = ProcessInfo.processInfo.systemUptime
+    while !cond(), ProcessInfo.processInfo.systemUptime - start < timeout { spin(0.005) }
     if let name { check(cond(), name) }
-    return Date().timeIntervalSince(start) * 1000
+    return (ProcessInfo.processInfo.systemUptime - start) * 1000
 }
 let fm = FileManager.default
 let dir = NSTemporaryDirectory() + "codelurk-ui-\(getpid())"

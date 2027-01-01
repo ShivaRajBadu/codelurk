@@ -126,8 +126,8 @@ func checkCore() {
         for (n, t) in files { FileManager.default.createFile(atPath: sdir + "/" + n, contents: Data(t.utf8)) }
         var r: [SearchMatch]?
         FileSearch().definitions(root: sdir, files: files.keys.sorted(), name: name) { m, done in if done { r = m } }
-        let end = Date().addingTimeInterval(10)
-        while r == nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
+        let end = awake + 10
+        while r == nil, awake < end { RunLoop.main.run(until: Date().addingTimeInterval(0.002)) }
         return r ?? []
     }
     let defs = define("load", ["a.ts": "load()\n// function load\n", "b.ts": "\nexport function load() {}\nfunction loader() {}\n", "c.txt": "function load"])
@@ -256,8 +256,8 @@ func checkCore() {
     let ws = Workspace(root: dir)
     ws.onChange = { c, _ in latest = c }
     func wait(_ name: String, _ cond: () -> Bool) {
-        let end = Date().addingTimeInterval(20) // Folder events come late when the Mac is busy.
-        while !cond(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        let end = awake + 20 // Folder events come late when the Mac is busy.
+        while !cond(), awake < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         check(cond(), name)
     }
     var ready = false
