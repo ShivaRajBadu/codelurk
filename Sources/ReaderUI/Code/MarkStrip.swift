@@ -50,6 +50,7 @@ final class MarkStrip: NSView {
         }
     }
 
+    override func resetCursorRects() { addHand() }
     override func mouseDown(with e: NSEvent) { click(at: convert(e.locationInWindow, from: nil).y) }
     func click(at y: CGFloat) {
         func distance(_ m: Mark) -> CGFloat { let p = place(m); return max(0, CGFloat(p.lowerBound) - y, y - CGFloat(p.upperBound + 1)) }

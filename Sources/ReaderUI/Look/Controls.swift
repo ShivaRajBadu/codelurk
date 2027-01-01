@@ -1,7 +1,18 @@
 import AppKit
 
+extension NSView {
+    /// Shows a hand over what can be clicked. For `resetCursorRects`.
+    func addHand(_ place: NSRect? = nil) { let r = place?.intersection(visibleRect) ?? visibleRect; if !r.isEmpty { addCursorRect(r, cursor: .pointingHand) } }
+}
+
+/// A button that shows a hand.
+class HandButton: NSButton {
+    override func resetCursorRects() { if isEnabled { addHand() } }
+    override var isEnabled: Bool { didSet { if isEnabled != oldValue { window?.invalidateCursorRects(for: self) } } }
+}
+
 /// A flat button. The main one of a group is filled with the accent colour.
-final class FlatButton: NSButton {
+final class FlatButton: HandButton {
     var isMain: Bool { didSet { needsDisplay = true } }
     /// The keys that do the same, shown beside the title.
     var keys = "" { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
@@ -56,6 +67,7 @@ final class FlatPopUp: NSPopUpButton {
     override var intrinsicContentSize: NSSize { NSSize(width: super.intrinsicContentSize.width, height: 25) }
     override var focusRingMaskBounds: NSRect { bounds }
     override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill() }
+    override func resetCursorRects() { if isEnabled { addHand() } }
     override func draw(_ dirty: NSRect) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
         Theme.background.setFill(); box.fill()

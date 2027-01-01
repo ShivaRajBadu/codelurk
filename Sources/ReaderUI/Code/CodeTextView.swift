@@ -45,6 +45,7 @@ final class CodeTextView: NSView {
         sheet.onMove = nil
         defer { sheet.onMove = onMove; onMove?() }
         sheet.show(document)
+        link = nil
         goalX = nil
         layOut()
         window?.invalidateCursorRects(for: self) // The notes on hidden characters belong to the text before.
@@ -301,6 +302,10 @@ final class CodeTextView: NSView {
             NSRect(x: dirty.minX, y: y(ofRow: row), width: dirty.width, height: height(ofRow: row)).fill(using: .sourceOver)
         }
         drawGuides(visible)
+        if let link {
+            Theme.accent.setFill()
+            for r in rects(for: link, within: visible) { NSRect(x: r.minX, y: r.minY + baseline + 2, width: r.width, height: 1).fill() }
+        }
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         var wide = widest
         for row in visible {
@@ -325,13 +330,46 @@ final class CodeTextView: NSView {
         for i in visible { for c in sheet.guideColumns(ofRow: i) { NSRect(x: Self.margin.width + CGFloat(c) * column, y: y(ofRow: i), width: 1, height: height(ofRow: i)).fill(using: .sourceOver) } }
     }
 
+    // MARK: Pointer
+
+    /// The name under the pointer while ⌘ is held. A click goes to its definition.
+    var link: NSRange? { didSet { if link != oldValue { needsDisplay = true; window?.invalidateCursorRects(for: self) } } }
+    func showLink(at point: NSPoint?) {
+        var found: NSRange?
+        if let point, visibleRect.contains(point), case let i = index(at: point), sheet.name(at: i) != nil, case let r = NSRange(sheet.word(at: i)), rects(for: r).contains(where: { $0.contains(point) }) { found = r }
+        link = found
+    }
+    func showLink(_ event: NSEvent?) { showLink(at: event?.modifierFlags.contains(.command) == true ? window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) } : nil) }
+    override func mouseMoved(with event: NSEvent) { if link != nil || event.modifierFlags.contains(.command) { showLink(event) } }
+    override func mouseExited(with event: NSEvent) { link = nil }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    /// Text can be selected. Names with ⌘ and rows in place of hidden lines can be clicked. AppKit asks for this again after scrolling.
+    override func resetCursorRects() {
+        let visible = rowRange(in: visibleRect)
+        let hands = (link.map { rects(for: $0, within: visible) } ?? []) + visible.filter { rows[$0].kind == .gap }.map { NSRect(x: visibleRect.minX, y: y(ofRow: $0), width: visibleRect.width, height: height(ofRow: $0)) }
+        // Never two cursors for one place: the text has the rest of each row around what can be clicked.
+        var top = visibleRect.minY
+        for r in hands.sorted(by: { $0.minY < $1.minY }) {
+            for rest in [NSRect(x: visibleRect.minX, y: top, width: visibleRect.width, height: r.minY - top), NSRect(x: visibleRect.minX, y: r.minY, width: r.minX - visibleRect.minX, height: r.height), NSRect(x: r.maxX, y: r.minY, width: visibleRect.maxX - r.maxX, height: r.height)] {
+                if rest.width > 0, rest.height > 0 { addCursorRect(rest.intersection(visibleRect), cursor: .iBeam) }
+            }
+            addHand(r)
+            top = max(top, r.maxY)
+        }
+        if top < visibleRect.maxY { addCursorRect(NSRect(x: visibleRect.minX, y: top, width: visibleRect.width, height: visibleRect.maxY - top), cursor: .iBeam) }
+        noteHidden(visible)
+    }
+
     // MARK: Hidden characters
 
-    /// A note on each hidden stretch on screen. AppKit asks for this again after scrolling.
-    override func resetCursorRects() {
-        addCursorRect(visibleRect, cursor: .iBeam)
+    /// A note on each hidden stretch on screen.
+    private func noteHidden(_ visible: Range<Int>) {
         removeAllToolTips()
-        let visible = rowRange(in: visibleRect)
         guard !text.hidden.isEmpty, let first = visible.first, let last = visible.last else { return }
         for h in Sheet.part(of: text.hidden, inside: characters(ofRow: first).location..<NSMaxRange(characters(ofRow: last))).prefix(500) {
             for r in rects(for: NSRange(h), within: visible) { addToolTip(r, owner: self, userData: nil) }

@@ -17,6 +17,16 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
             super.drawBackground(in: r)
             for s in (textContainer as? PageContainer)?.sides ?? [] where place(s).intersects(r) { s.cell.draw(withFrame: place(s), in: self) }
         }
+        /// Pictures can be clicked. Those at the side aren’t part of the text, so the system doesn’t know about them.
+        private func showsHand(_ e: NSEvent) -> Bool {
+            let p = convert(e.locationInWindow, from: nil), layout = layoutManager!, place = NSPoint(x: p.x - textContainerOrigin.x, y: p.y - textContainerOrigin.y)
+            if picture(under: e) != nil { NSCursor.pointingHand.set(); return true }
+            guard textStorage!.length > 0, visibleRect.contains(p), case let glyph = layout.glyphIndex(for: place, in: textContainer!), textStorage!.mutableString.character(at: layout.characterIndexForGlyph(at: glyph)) == 0xFFFC, layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer!).contains(place) else { return false }
+            NSCursor.pointingHand.set()
+            return true
+        }
+        override func mouseMoved(with e: NSEvent) { if !showsHand(e) { super.mouseMoved(with: e) } }
+        override func cursorUpdate(with e: NSEvent) { if !showsHand(e) { super.cursorUpdate(with: e) } }
         override func mouseDown(with e: NSEvent) {
             pressed = picture(under: e)
             if pressed == nil { super.mouseDown(with: e) }

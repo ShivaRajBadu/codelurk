@@ -57,6 +57,7 @@ final class EyesCard: NSView {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: title + " " + text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
     override func mouseDown(with event: NSEvent) {} // Not through to the code.
+    override func resetCursorRects() { addCursorRect(visibleRect, cursor: .arrow) } // Nor its cursor.
     override func cancelOperation(_ sender: Any?) { if let onCancel { onCancel() } else { nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender) } }
     override func draw(_ dirty: NSRect) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 12, yRadius: 12)

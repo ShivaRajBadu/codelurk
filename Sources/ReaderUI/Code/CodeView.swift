@@ -80,7 +80,7 @@ final class CodeView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     var onScroll: (() -> Void)?
-    @objc private func scrolled() { textView.fit(); gutter.needsDisplay = true; map.needsDisplay = true; marks.update(); onScroll?(); onPlace?() }
+    @objc private func scrolled() { textView.fit(); gutter.needsDisplay = true; window?.invalidateCursorRects(for: gutter); map.needsDisplay = true; marks.update(); onScroll?(); onPlace?() }
     /// The cursor or the part on screen has moved.
     var onPlace: (() -> Void)?
 

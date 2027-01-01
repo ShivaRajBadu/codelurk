@@ -38,7 +38,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
     private var shownCrumbs: [String] = []
     let status = NSTextField(labelWithString: "")
     /// Says how many characters of the open file can’t be seen, and goes from one to the next.
-    let hiddenButton = NSButton(title: "", target: nil, action: nil)
+    let hiddenButton = HandButton(title: "", target: nil, action: nil)
     let formatButton = FlatButton("Show Preview")
     let markButton = FlatButton("Mark as Read", isMain: true)
     /// In place of the code while no file is open.
@@ -182,6 +182,12 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
         note?.popover.close()
         endTour()
         onClose?(self)
+    }
+
+    /// The name under the pointer can be clicked while ⌘ is held, whatever has the keyboard.
+    override func flagsChanged(with event: NSEvent) {
+        for c in [code, oldCode] { c?.textView.showLink(event) }
+        super.flagsChanged(with: event)
     }
 
     // MARK: Tour

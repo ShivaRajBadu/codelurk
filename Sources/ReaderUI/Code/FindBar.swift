@@ -22,12 +22,12 @@ final class FindBar: NSView, NSSearchFieldDelegate {
         count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         count.textColor = .secondaryLabelColor
         func button(_ symbol: String, _ name: String, _ action: Selector) -> NSButton {
-            let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name)!, target: self, action: action)
+            let b = HandButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: name)!, target: self, action: action)
             b.bezelStyle = .texturedRounded
             b.toolTip = name
             return b
         }
-        let done = NSButton(title: "Done", target: self, action: #selector(close))
+        let done = HandButton(title: "Done", target: self, action: #selector(close))
         done.bezelStyle = .texturedRounded
         done.controlSize = .small
         let line = NSBox()

@@ -79,6 +79,8 @@ final class CodeMap: NSView {
     override func mouseEntered(with event: NSEvent) { isInside = true }
     override func mouseExited(with event: NSEvent) { isInside = false }
 
+    override func resetCursorRects() { addHand() }
+
     private var grab: (y: CGFloat, start: CGFloat)?
     override func mouseDown(with e: NSEvent) { press(at: convert(e.locationInWindow, from: nil).y) }
     override func mouseDragged(with e: NSEvent) { drag(to: convert(e.locationInWindow, from: nil).y) }

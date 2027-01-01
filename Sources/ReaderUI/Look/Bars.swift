@@ -15,7 +15,7 @@ class PanelView: NSView {
 }
 
 /// A button without a frame, which lights up under the pointer.
-final class BarButton: NSButton {
+final class BarButton: HandButton {
     var isChosen = false { didSet { needsDisplay = true; setAccessibilityValue(isChosen ? 1 : 0) } }
     var tint: NSColor = Theme.quietText { didSet { needsDisplay = true } }
     /// The picture isn’t a plain sign.
@@ -113,7 +113,7 @@ final class TitleBar: PanelView {
 }
 
 /// Looks like a field with the name of the folder in it. A click opens the box that finds files.
-final class SearchBox: NSButton {
+final class SearchBox: HandButton {
     init() {
         super.init(frame: .zero)
         isBordered = false
@@ -211,6 +211,7 @@ final class StatusBar: PanelView {
 final class PanelRow: NSTableRowView {
     override func drawSelection(in dirty: NSRect) { Theme.chosen.setFill(); NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 0.5), xRadius: 5, yRadius: 5).fill() }
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+    override func resetCursorRects() { addHand() }
     override var isSelected: Bool { didSet { needsDisplay = true } }
     private var isInside = false { didSet { if isInside != oldValue { needsDisplay = true } } }
     override func updateTrackingAreas() {

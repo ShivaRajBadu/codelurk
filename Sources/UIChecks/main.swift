@@ -30,6 +30,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("doorman", checkDoorman),
     ("look", checkLook),
     ("sizes", checkSizes),
+    ("hands", checkHands),
     ("updates", checkUpdates),
     ("signing", checkSigning),
     ("installing", checkInstalling),

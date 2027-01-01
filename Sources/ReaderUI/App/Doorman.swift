@@ -11,7 +11,7 @@ final class Doorman: NSWindowController {
     let headline = NSTextField(labelWithString: ""), text = NSTextField(wrappingLabelWithString: ""), problem = NSTextField(wrappingLabelWithString: "")
     let list = NSStackView()
     private(set) var buttons: [NSButton] = []
-    let openButton = NSButton(title: "Open CodeLurk", target: nil, action: nil), skipButton = NSButton(title: "", target: nil, action: nil)
+    let openButton = HandButton(title: "Open CodeLurk", target: nil, action: nil), skipButton = HandButton(title: "", target: nil, action: nil)
 
     /// Nil if there is nothing to complain about, or the person has said that they are keeping their editors.
     init?(_ rivals: Rivals = .real, onPass: @escaping () -> Void) {
@@ -102,7 +102,7 @@ final class Doorman: NSWindowController {
             words.orientation = .vertical
             words.alignment = .leading
             words.spacing = 1
-            let button = NSButton(title: "Move to Trash", target: self, action: #selector(remove(_:)))
+            let button = HandButton(title: "Move to Trash", target: self, action: #selector(remove(_:)))
             button.tag = buttons.count
             button.setAccessibilityLabel("Move \(r.name) to the Trash")
             button.setContentHuggingPriority(.required, for: .horizontal)

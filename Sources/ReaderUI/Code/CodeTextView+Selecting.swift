@@ -24,13 +24,13 @@ extension CodeTextView: NSMenuItemValidation {
         if let new { for name in names { NotificationCenter.default.addObserver(self, selector: #selector(focusChanged), name: name, object: new) } }
     }
     /// A selection looks different in a window that isn't in use.
-    @objc private func focusChanged() { needsDisplay = true }
+    @objc private func focusChanged() { link = nil; needsDisplay = true }
 
     // MARK: Mouse
 
     override func mouseDown(with event: NSEvent) {
         let i = index(at: convert(event.locationInWindow, from: nil)), flags = event.modifierFlags
-        if flags.contains(.command), let name = sheet.name(at: i) { onNameClick?(name, flags.contains(.shift)); return }
+        if flags.contains(.command), let name = sheet.name(at: i) { link = nil; onNameClick?(name, flags.contains(.shift)); return }
         if event.clickCount == 1, rows.indices.contains(row(at: i)), rows[row(at: i)].kind == .gap { onGap?(row(at: i)); return }
         goalX = nil
         sheet.press(at: i, by: event.clickCount == 1 ? .character : event.clickCount == 2 ? .word : .row, extends: flags.contains(.shift))

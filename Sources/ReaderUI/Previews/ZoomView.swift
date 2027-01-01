@@ -28,7 +28,7 @@ final class ZoomView: NSView {
     }
 
     private let scroll = Scroll(), picture = PictureView()
-    private let button = NSButton(title: "Close", target: nil, action: nil)
+    private let button = HandButton(title: "Close", target: nil, action: nil)
     /// Closes the view. Without it, there is no button.
     var onClose: (() -> Void)? { didSet { button.isHidden = onClose == nil } }
     private var isFitted = true

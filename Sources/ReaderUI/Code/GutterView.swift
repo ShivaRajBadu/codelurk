@@ -19,6 +19,7 @@ final class GutterView: NSView {
     func show(_ doc: Document) {
         parts = Dictionary((doc.folding?.parts ?? []).map { ($0.fold.line, $0.fold) }, uniquingKeysWith: { a, _ in a })
         closed = doc.folds
+        window?.invalidateCursorRects(for: self)
     }
     /// What begins on a row.
     private func fold(_ row: Row) -> Fold? { onFold != nil && row.isCurrent ? parts[row.line] : nil }
@@ -27,6 +28,11 @@ final class GutterView: NSView {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    /// A hand over the arrows, and over the numbers of collapsed rows.
+    override func resetCursorRects() {
+        guard let textView, let clip = textView.enclosingScrollView?.contentView else { return }
+        for i in textView.rowRange(in: clip.bounds) where fold(textView.rows[i]) != nil { addHand(convert(NSRect(x: 0, y: textView.y(ofRow: i), width: 0, height: textView.height(ofRow: i)), from: textView).insetBy(dx: -bounds.width, dy: 0).intersection(bounds)) }
     }
     override func mouseEntered(with event: NSEvent) { isInside = true }
     override func mouseExited(with event: NSEvent) { isInside = false }

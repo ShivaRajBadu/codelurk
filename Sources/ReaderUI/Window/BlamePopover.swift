@@ -31,7 +31,7 @@ final class BlamePopover: NSViewController {
             labels = [label(commit.subject.isEmpty ? "No message" : commit.subject, .systemFont(ofSize: 13, weight: .medium), .labelColor, lines: 4),
                       label(commit.about, .systemFont(ofSize: 12), .secondaryLabelColor, lines: 2)]
             if blame.isCutOff { labels.append(label("The history here starts with this commit, so the line may be older.", .systemFont(ofSize: 12), .secondaryLabelColor, lines: 2)) }
-            let copy = NSButton(title: "Copy Hash", target: self, action: #selector(copyHash)), show = NSButton(title: "Show Commit", target: self, action: #selector(showCommit))
+            let copy = HandButton(title: "Copy Hash", target: self, action: #selector(copyHash)), show = HandButton(title: "Show Commit", target: self, action: #selector(showCommit))
             show.keyEquivalent = "\r"
             let space = NSView()
             space.setContentHuggingPriority(.init(1), for: .horizontal)

@@ -4,11 +4,13 @@ import ReaderCore
 private final class TabItem: NSView {
     let path: String
     private let onSelect: () -> Void, onKeep: () -> Void
-    private let isCurrent: Bool
+    private let isCurrent: Bool, close: BarButton
     override var isFlipped: Bool { true }
+    /// Other tabs show their cross only under the pointer. It can be used all the time.
+    private var isInside = false { didSet { close.alphaValue = isInside || isCurrent ? 1 : 0; if isInside != oldValue { needsDisplay = true } } }
 
-    init(tab: Tab, title: String, isCurrent: Bool, color: NSColor, onSelect: @escaping () -> Void, onKeep: @escaping () -> Void, close: NSButton) {
-        path = tab.path; self.isCurrent = isCurrent; self.onSelect = onSelect; self.onKeep = onKeep
+    init(tab: Tab, title: String, isCurrent: Bool, color: NSColor, onSelect: @escaping () -> Void, onKeep: @escaping () -> Void, close: BarButton) {
+        path = tab.path; self.isCurrent = isCurrent; self.onSelect = onSelect; self.onKeep = onKeep; self.close = close
         super.init(frame: .zero)
         let label = NSTextField(labelWithString: title)
         let font = NSFont.systemFont(ofSize: 12, weight: isCurrent ? .medium : .regular)
@@ -21,7 +23,7 @@ private final class TabItem: NSView {
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 11), icon.centerYAnchor.constraint(equalTo: centerYAnchor), icon.widthAnchor.constraint(equalToConstant: 16), label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6), label.centerYAnchor.constraint(equalTo: centerYAnchor),
             label.widthAnchor.constraint(lessThanOrEqualToConstant: 220),
             close.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 4), close.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
-            close.centerYAnchor.constraint(equalTo: centerYAnchor), close.widthAnchor.constraint(equalToConstant: 18),
+            close.centerYAnchor.constraint(equalTo: centerYAnchor), close.widthAnchor.constraint(equalToConstant: 20), close.heightAnchor.constraint(equalToConstant: 20),
             heightAnchor.constraint(equalToConstant: TabBar.height),
         ])
         toolTip = tab.kept ? tab.path.visible : tab.path.visible + "\nDouble-click to keep this tab open"
@@ -29,16 +31,28 @@ private final class TabItem: NSView {
         setAccessibilityRole(.radioButton)
         setAccessibilityLabel(title)
         setAccessibilityValue(isCurrent ? 1 : 0)
+        close.alphaValue = isCurrent ? 1 : 0
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        // After one is closed, the next is under the pointer without having been entered.
+        if let window, window.isKeyWindow { isInside = visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) }
+    }
+    override func mouseEntered(with event: NSEvent) { isInside = true }
+    override func mouseExited(with event: NSEvent) { isInside = false }
+    override func otherMouseUp(with e: NSEvent) { if e.buttonNumber == 2, bounds.contains(convert(e.locationInWindow, from: nil)) { close.performClick(nil) } }
     override func accessibilityPerformPress() -> Bool { onSelect(); return true }
+    override func resetCursorRects() { addHand() }
     override func mouseDown(with e: NSEvent) { if e.clickCount == 2 { onKeep() } else { onSelect() } }
     override func draw(_ dirty: NSRect) {
         if isCurrent {
             Theme.background.setFill(); bounds.fill()
             Theme.accent.setFill(); NSRect(x: 0, y: 0, width: bounds.width - 1, height: 1.5).fill()
-        }
+        } else if isInside { Theme.hover.withAlphaComponent(0.09).setFill(); bounds.fill(using: .sourceOver) }
         Theme.border.setFill()
         NSRect(x: bounds.maxX - 1, y: 0, width: 1, height: bounds.height).fill()
     }
@@ -87,11 +101,8 @@ final class TabBar: NSView {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (t, title) in zip(tabs, titles) {
             let path = t.path
-            let close = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close \(title)")!, target: self, action: #selector(closeClicked))
-            close.isBordered = false
-            close.imageScaling = .scaleProportionallyDown
-            close.symbolConfiguration = .init(pointSize: 9, weight: .medium)
-            close.contentTintColor = .secondaryLabelColor
+            let close = BarButton("xmark", size: 9.5, help: "Close \(title)", self, #selector(closeClicked))
+            close.toolTip = path == current ? "Close (⌘W)" : "Close"
             close.identifier = .init(path)
             stack.addArrangedSubview(TabItem(tab: t, title: title, isCurrent: path == current, color: relevant[path].map { Theme.color($0.kind) } ?? (path == current ? Theme.panelText : Theme.quietText),
                                              onSelect: { [weak self] in self?.onSelect?(path) }, onKeep: { [weak self] in self?.onKeep?(path) }, close: close))
