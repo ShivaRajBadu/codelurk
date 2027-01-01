@@ -14,7 +14,7 @@ func checkWelcome() {
     }
     window.setContentSize(NSSize(width: 1180, height: 720)); window.layoutIfNeeded()
     let hello = reader.welcome
-    write("one/a.txt", "a\n"); write("two/b.txt", "b\n"); Settings.recentFolders.value = [dir + "/one", dir + "/gone", dir + "/two"]; reader.updateHeader()
+    write("one/a.txt", "a\n"); write("two/b.txt", "b\n"); Settings.recentFolders.value = [dir + "/one", dir + "/gone", dir + "/two"]; reader.update()
     check(!hello.isHidden && hello.recents.arrangedSubviews.count == 2 && !hello.openButton.isHiddenOrHasHiddenAncestor && hello.hints.isHidden, "the empty window offers recent folders that still exist"); picture("welcome")
     var opened: [String] = []; reader.onOpenFolder = { opened.append($0.path) }
     ((hello.recents.arrangedSubviews[1] as! NSStackView).views[0] as! NSButton).performClick(nil); check(opened == [dir + "/two"], "a click opens one")
@@ -28,7 +28,7 @@ func checkWelcome() {
     reader.startTour(); let tour = reader.tour!, card = tour.card
     func at(_ s: Tour.Step, _ name: String) { wait(name) { tour.step == s && !reader.isLoading } }
     check(tour.step == .meet && card.superview != nil && reader.workspace?.root.hasSuffix("/kevins-startup") == true && Tour.isPractice(reader.workspace!.root), "Kevin introduces himself")
-    spin(0.6); picture("tour-1"); reader.nextChange(); reader.used(.typing); check(tour.step == .meet, "only what a step asks for moves it on")
+    spin(0.6); picture("tour-1"); reader.nextChange(); tour.used(.typing); check(tour.step == .meet, "only what a step asks for moves it on")
     card.main.performClick(nil); check(tour.step == .watch, "he starts to write"); at(.walk, "and is done by himself"); wait("his three files are listed as changed") { reader.changes.count == 3 }
     let main = card.superview!; window.layoutIfNeeded(); check(main.bounds.contains(card.frame) && card.text.frame.height > 20 && !card.other.frame.intersects(card.main.isHidden ? .zero : card.main.frame), "the card fits in the window")
     picture("tour-3"); for _ in 0..<3 { wait(nil) { !reader.isLoading }; reader.nextChange() }; at(.comment, "going through the changes leads to the odd line")

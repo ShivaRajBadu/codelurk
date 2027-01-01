@@ -127,6 +127,7 @@ final class FileWatcher {
 }
 
 enum System {
+    static let whereGitIs = "It comes with the package “git” of your system."
     static let gitPlaces = ["/usr/bin/git", "/usr/local/bin/git", "/bin/git", "/home/linuxbrew/.linuxbrew/bin/git", "/run/current-system/sw/bin/git"]
 
     /// Only files can be copied without taking room here, never whole folders.

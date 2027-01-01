@@ -69,16 +69,16 @@ final class Tour {
         case .comment:
             card.eyes.mood = .wide
             let line = Self.after[1].text.components(separatedBy: "\n").firstIndex(of: Self.oops) ?? 0
-            reader.open("login.js", position: .match(line: Int32(line), text: Self.oops.trimmingCharacters(in: .whitespaces)))
+            reader.desk.open("login.js", position: .match(line: Int32(line), text: Self.oops.trimmingCharacters(in: .whitespaces)))
             card.say("Hold on. Read that line again.", "Kevin just made everybody an admin. The line is selected: press ⌘E, tell him what you think, and choose Add to Review.", nil, "Do it for me")
         case .read:
             card.eyes.mood = .happy
             card.say("“Great catch! You’re absolutely right!”", "He says that too. But look, he’s fixing it. When you’re happy with the file, press ⌘K to mark it as read.", nil, "Do it for me")
-            reader.open("login.js", position: .firstChange)
+            reader.desk.open("login.js", position: .firstChange)
             write([("login.js", Self.fixed)]) {}
         case .type:
             card.say("Now fix something yourself.", "Click in the code and type a few letters. Go on. We’ll wait.", nil, "I’d rather not")
-            reader.open("login.js", position: .top)
+            reader.desk.open("login.js", position: .top)
             if reader.window?.isKeyWindow == true { reader.window?.makeFirstResponder(reader.code.textView) }
         case .done:
             card.eyes.mood = .happy
@@ -88,7 +88,7 @@ final class Tour {
     }
 
     /// Something was done in the window. Only what a step asks for moves the tour on.
-    func used(_ what: ReaderWindow.Use) {
+    func used(_ what: Desk.Use) {
         switch (step, what) {
         case (.walk, .nextChange): walked += 1; if walked == 3 { show(.comment) }
         case (.comment, .comment): show(.read)
@@ -109,7 +109,7 @@ final class Tour {
         switch step {
         case .walk: reader?.nextChange()
         case .comment: show(.read)
-        case .read: if reader?.changes["login.js"] != nil, reader?.current == "login.js" { reader?.markRead() } else { show(.type) }
+        case .read: if reader?.desk.changes["login.js"] != nil, reader?.desk.current == "login.js" { reader?.markRead() } else { show(.type) }
         case .type: show(.done)
         default: end()
         }
@@ -127,7 +127,7 @@ final class Tour {
             if left.isEmpty { t.invalidate(); done(); return }
             let (name, text) = left.removeFirst()
             // Only what Kevin is doing comes into view, not over something the person went to look at later.
-            if self.step == .watch, self.reader?.current != name, self.reader?.changes[name] != nil { self.reader?.open(name, position: .firstChange) }
+            if self.step == .watch, let desk = self.reader?.desk, desk.current != name, desk.changes[name] != nil { desk.open(name, position: .firstChange) }
             try? text.write(toFile: self.folder + "/" + name, atomically: true, encoding: .utf8)
         }
         RunLoop.main.add(t, forMode: .common)

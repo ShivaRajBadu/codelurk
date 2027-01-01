@@ -34,7 +34,7 @@ extension AppDelegate {
         guard let version else { return }
         let last = Version(Settings.lastVersion.value)
         if last != version { Settings.lastVersion.value = version.description }
-        if let last, last < version { reader?.notify("Updated to CodeLurk \(version). The gear shows what’s new", canWait: true) }
+        if let last, last < version { reader?.desk.notify("Updated to CodeLurk \(version). The gear shows what’s new", canWait: true) }
     }
 
     /// - Parameter wait: Who is gone again before that hasn't really been asked.
@@ -55,7 +55,7 @@ extension AppDelegate {
         updater?.drop()
         Settings.toldVersion.value = ""
         showUpdateSign()
-        reader?.notify("Fine. You can always choose Check for Updates")
+        reader?.desk.notify("Fine. You can always choose Check for Updates")
     }
 
     private func updateChanged(isAnswer: Bool) {
@@ -64,16 +64,16 @@ extension AppDelegate {
         let page: News.Answer = ("Open the Page", { [weak self] in self?.showWhatsNew() }), ok: News.Answer = ("OK", {})
         switch updater.state {
         case .quiet: break
-        case .looking: reader.news = nil; reader.notify(Self.looking, stays: true); return
+        case .looking: reader.news = nil; reader.desk.notify(Self.looking, stays: true); return
         case .newest:
             let mine = updater.world.version, day = updater.found.flatMap { $0.version == mine ? $0.date : nil }.flatMap(Self.day)
             // Nothing was found if the newest release has no program for this kind of Mac.
             reader.news = News("You have the newest one.", (updater.found == nil ? "At least for this kind of Mac. " : "") + "This is CodeLurk \(mine)\(day.map { ", from \($0)" } ?? ""). Carry on lurking.", mood: .happy, ok)
-        case .noAnswer where !isAnswer: reader.notify("No word of updates for a month. Check for Updates tells you why", canWait: true)
+        case .noAnswer where !isAnswer: reader.desk.notify("No word of updates for a month. Check for Updates tells you why", canWait: true)
         case .noAnswer: reader.news = News("I couldn’t find out.", "Maybe you’re offline, or GitHub has nothing for me right now.", ("Try Again", { [weak self] in self?.checkForUpdates() }), ("Never Mind", {}))
         case .notGenuine: reader.news = News("That didn’t look right.", "What I got isn’t a real CodeLurk release, so I left it alone. The one you have is fine. Wait a few days before you download one yourself.", mood: .wide, ok)
         case .ready(let v):
-            if isAnswer || updater.isUrgent { offer(v) } else if Settings.toldVersion.value != v.description { reader.notify("CodeLurk \(v) is ready. It moves in when you quit", canWait: true) }
+            if isAnswer || updater.isUrgent { offer(v) } else if Settings.toldVersion.value != v.description { reader.desk.notify("CodeLurk \(v) is ready. It moves in when you quit", canWait: true) }
             Settings.toldVersion.value = v.description
         case .manual(let v, let why):
             // Said once by itself, or every day if it is urgent. After that, only the gear shows it, if there is something to do.
@@ -81,7 +81,7 @@ extension AppDelegate {
             if isAnswer || updater.isUrgent && canDo || Settings.toldVersion.value != why.about(v) { reader.news = News("CodeLurk \(v) is out.", Self.words(why, isUrgent: updater.isUrgent), mood: .wide, canDo ? page : ok, canDo ? ("Later", {}) : nil) }
             Settings.toldVersion.value = why.about(v)
         }
-        for r in readers { r.endNotice(Self.looking) }
+        for r in readers { r.desk.endNotice(Self.looking) }
     }
     private static let hurry = "Please don’t wait. The one you have has a serious bug."
     private static func words(_ why: Updater.Reason, isUrgent: Bool) -> String {

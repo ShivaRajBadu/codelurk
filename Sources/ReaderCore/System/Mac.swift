@@ -65,6 +65,7 @@ final class FileWatcher {
 
 enum System {
     /// Calling /usr/bin/git on a Mac without developer tools pops up an installer, so look for a real one.
+    static let whereGitIs = "It comes with Apple’s Command Line Tools."
     static let gitPlaces = ["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"]
 
     /// A copy of a whole folder that takes no room. Only works on one APFS disk.

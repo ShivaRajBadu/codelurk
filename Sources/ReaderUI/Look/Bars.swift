@@ -139,7 +139,7 @@ final class ActivityBar: PanelView {
     static let width: CGFloat = 46
     private(set) var buttons: [BarButton] = []
     let gear = BarButton("gearshape", size: 18, help: "Settings and updates", nil, nil)
-    var onChoose: ((Int) -> Void)?
+    var onChoose: ((SideList) -> Void)?
     /// The gear was clicked. It has to open a menu beside it.
     var onGear: ((NSView) -> Void)?
 
@@ -173,10 +173,10 @@ final class ActivityBar: PanelView {
         gear.setAccessibilityLabel(gear.toolTip)
     }
     required init?(coder: NSCoder) { fatalError() }
-    @objc private func chosen(_ b: NSButton) { onChoose?(b.tag) }
+    @objc private func chosen(_ b: NSButton) { onChoose?(SideList(rawValue: b.tag)!) }
     /// Nil while the sidebar is hidden.
-    func show(_ tab: Int?, changes: Int) {
-        for b in buttons { b.isChosen = b.tag == tab }
+    func show(_ tab: SideList?, changes: Int) {
+        for b in buttons { b.isChosen = b.tag == tab?.rawValue }
         buttons[1].count = changes
         buttons[1].setAccessibilityLabel(changes > 0 ? "Changes, \(changes)" : "Changes")
     }

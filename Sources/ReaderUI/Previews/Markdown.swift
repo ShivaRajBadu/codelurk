@@ -124,7 +124,6 @@ private final class CodeBox: NSTextBlock {
 
 /// A formatted page. Made and laid out off the main thread, and then handed to a text view.
 final class MarkdownPage {
-    struct Heading { let title: String, level: Int, line: Int }
     /// `lines` are those it takes in the file, and `firstLine` is the one its source starts on.
     struct Diagram { let source: String, lines: ClosedRange<Int>, firstLine: Int, indent: CGFloat, inside: [NSTextBlock]; var place: Int }
 

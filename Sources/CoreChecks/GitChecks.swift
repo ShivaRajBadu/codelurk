@@ -32,7 +32,7 @@ func expect(_ got: [String: Change]?, _ want: [String: String], _ name: String) 
 
 let gitParts: [(name: String, run: () -> Void)] = [
     ("git-random", checkRandomComparisons), ("git-comparisons", checkComparisons), ("git-special", checkSpecialFiles), ("git-odd", checkOddRepositories),
-    ("git-limits", checkLimits), ("git-commits", checkCommits), ("git-blame", checkBlame), ("git-links", checkLinks), ("git-moved", checkMovedFiles), ("git-traps", checkTraps),
+    ("git-limits", checkLimits), ("git-commits", checkCommits), ("git-blame", checkBlame), ("git-links", checkLinks), ("git-moved", checkMovedFiles), ("git-traps", checkTraps), ("git-session", checkSessionWithGit),
 ].map { name, run in
     (name, {
         // The person's own settings would make these differ from Mac to Mac.

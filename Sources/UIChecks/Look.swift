@@ -19,10 +19,10 @@ func checkLook() {
     check(title.search.title == (dir as NSString).lastPathComponent && !title.back.isEnabled, "the search box shows the folder")
 
     // Icons at the left
-    bar.buttons[2].performClick(nil); check(reader.sidebar.tab == 2 && bar.buttons.map(\.isChosen) == [false, false, true], "an icon shows its list")
-    bar.buttons[0].performClick(nil); check(reader.sidebar.tab == 0 && !reader.isSidebarHidden, "back to the files")
+    bar.buttons[2].performClick(nil); check(reader.sidebar.tab == .search && bar.buttons.map(\.isChosen) == [false, false, true], "an icon shows its list")
+    bar.buttons[0].performClick(nil); check(reader.sidebar.tab == .files && !reader.isSidebarHidden, "back to the files")
     bar.buttons[0].performClick(nil); check(reader.isSidebarHidden && !bar.buttons.contains(where: \.isChosen), "a second click hides the sidebar")
-    bar.buttons[1].performClick(nil); check(!reader.isSidebarHidden && reader.sidebar.tab == 1, "and another icon brings it back"); reader.showFiles()
+    bar.buttons[1].performClick(nil); check(!reader.isSidebarHidden && reader.sidebar.tab == .changes, "and another icon brings it back"); reader.showFiles()
     write("a.txt", "one\nthree\n"); wait("the number of changes is on the icon") { bar.buttons[1].count == 1 && status.changes.title == "1 changed file" }
 
     // Where you are

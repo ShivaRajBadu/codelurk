@@ -11,6 +11,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     /// Only in the app that we publish.
     var updater: Updater?
 
+    public override init() {
+        super.init()
+        Settings.keepReviews()
+    }
+
     /// The window in use, or the newest one.
     var reader: ReaderWindow? {
         let front = (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? ReaderWindow
@@ -136,7 +141,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         if let updater { WayBack.leave(updater.world.app) }
         // Before the rest, so that a mistake of ours in there can't keep every new version out.
         updater?.install()
-        for r in readers { r.workspace?.stop(wait: true); r.endTour() }
+        for r in readers { r.desk.workspace?.stop(wait: true); r.endTour() }
     }
 
     // MARK: Windows
@@ -162,10 +167,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         readers.removeAll { $0 === r }
         if !readers.isEmpty { rememberFolders(); return }
         // Closing the last window quits, and the next launch opens its folder again.
-        r.workspace?.stop(wait: true)
+        r.desk.workspace?.stop(wait: true)
     }
 
-    private func rememberFolders() { Settings.openFolders.value = readers.compactMap { $0.workspace?.root }.filter { !Tour.isPractice($0) } }
+    private func rememberFolders() { Settings.openFolders.value = readers.compactMap { $0.desk.workspace?.root }.filter { !Tour.isPractice($0) } }
 
     /// Opens a folder in its own window. A file opens inside the folder that contains it.
     func open(_ url: URL) {
@@ -174,18 +179,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
         let path = String(cString: real)
         free(real)
         // Reopening what is already open must not forget its unread changes.
-        if isDirectory.boolValue, let r = readers.first(where: { $0.workspace?.root == path }) { r.showWindow(nil); return }
+        if isDirectory.boolValue, let r = readers.first(where: { $0.desk.workspace?.root == path }) { r.showWindow(nil); return }
         if !isDirectory.boolValue {
-            let around = readers.filter { r in r.workspace.map { path.hasPrefix($0.root + "/") } ?? false }
-            if let r = around.max(by: { $0.workspace!.root.count < $1.workspace!.root.count }) {
+            let around = readers.filter { r in r.desk.workspace.map { path.hasPrefix($0.root + "/") } ?? false }
+            if let r = around.max(by: { $0.desk.workspace!.root.count < $1.desk.workspace!.root.count }) {
                 r.showWindow(nil)
-                r.open(String(path.dropFirst(r.workspace!.root.count + 1)))
+                r.desk.open(String(path.dropFirst(r.desk.workspace!.root.count + 1)))
                 return
             }
         }
         let folder = isDirectory.boolValue ? path : (path as NSString).deletingLastPathComponent, recent = Settings.recentFolders.value
         Settings.recentFolders.value = Array(([folder] + recent.filter { $0 != folder }).prefix(12))
-        let r = readers.first { $0.workspace == nil || $0.tour?.isOver == true } ?? newWindow()
+        let r = readers.first { $0.desk.workspace == nil || $0.tour?.isOver == true } ?? newWindow()
         r.openFolder(folder, thenFile: isDirectory.boolValue ? nil : (path as NSString).lastPathComponent, wasOpen: recent.contains(folder))
         r.showWindow(nil)
         rememberFolders()
@@ -213,7 +218,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
             i.representedObject = path
             menu.addItem(i)
         }
-        let isEmpty = menu.items.isEmpty, open = readers.compactMap { $0.workspace?.root }
+        let isEmpty = menu.items.isEmpty, open = readers.compactMap { $0.desk.workspace?.root }
         if isEmpty { menu.addItem(withTitle: "No Recent Folders", action: nil, keyEquivalent: "") }
         // As long as there is something to forget.
         if isEmpty, !Workspace.remembersFolders(except: open) { return }
@@ -240,7 +245,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     @objc func startTour() {
         if doorman != nil { return }
         if let r = readers.first(where: { $0.tour != nil }) { r.showWindow(nil); return }
-        let r = readers.first { $0.workspace == nil } ?? newWindow()
+        let r = readers.first { $0.desk.workspace == nil } ?? newWindow()
         r.showWindow(nil)
         r.startTour()
     }
@@ -249,6 +254,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     @objc func copyTerminalSetup() {
         guard let script = Bundle.main.path(forResource: "lurk", ofType: nil), let reader else { return }
         reader.copy("sudo mkdir -p /usr/local/bin && sudo ln -sf '" + script.replacingOccurrences(of: "'", with: "'\\''") + "' /usr/local/bin/lurk")
-        reader.notify("Copied. Paste it into Terminal, then use: lurk .")
+        reader.desk.notify("Copied. Paste it into Terminal, then use: lurk .")
     }
 }

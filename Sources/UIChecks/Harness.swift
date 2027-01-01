@@ -57,6 +57,7 @@ let app: NSApplication = {
 let reader: ReaderWindow = {
     _ = app
     Settings.store = TestSettings()
+    Settings.keepReviews()
     WayBack.place = dir + "/before"
     Starts.file = dir + "/starts"
     let r = ReaderWindow()
@@ -66,6 +67,50 @@ let reader: ReaderWindow = {
 }()
 let window = reader.window!
 let code = reader.code, text = code.textView
+/// What the desk of a window knows and does, in fewer words.
+extension ReaderWindow {
+    var workspace: Workspace? { desk.workspace }
+    var current: String? { desk.current }
+    var isLoading: Bool { desk.isLoading }
+    var tabs: [Tab] { desk.tabs }
+    var crumbs: [String] { desk.crumbs }
+    var previewChoice: [String: Bool] { get { desk.previewChoice } set { desk.previewChoice = newValue } }
+    var changes: [String: Change] { desk.changes }
+    var unread: [String: Change] { desk.unread }
+    var shownChange: Change? { desk.shownChange }
+    var comparison: Comparison { desk.comparison }
+    var isOneCommit: Bool { desk.isOneCommit }
+    var isCheckingGit: Bool { desk.isCheckingGit }
+    var lineJob: Git.Job? { desk.lineJob }
+    var review: [AgentNote] { desk.review }
+    func open(_ rel: String, position: Sheet.Position? = nil) { desk.open(rel, position: position) }
+    func openOnDisk(_ rel: String, line: Int32, text: String) { desk.openOnDisk(rel, line: line, text: text) }
+    func showNothing() { desk.showNothing() }
+    func reload() { desk.reload() }
+    func keep(_ rel: String) { desk.keep(rel) }
+    func close(_ rel: String) { desk.close(rel) }
+    func goTo(line: Int32) { desk.goTo(line: line) }
+    func goToDefinition(of name: String) { desk.goToDefinition(of: name) }
+    func showGap(_ row: Int) { desk.showGap(row) }
+    func compare(with new: Comparison) { desk.compare(with: new) }
+    func notify(_ text: String, canWait: Bool = false, stays: Bool = false) { desk.notify(text, canWait: canWait, stays: stays) }
+    func endNotice(_ text: String) { desk.endNotice(text) }
+}
+extension CodeView {
+    var hunks: [Int] { sheet.hunks }
+    /// The first line of the file on screen.
+    var topLine: Int32 { preview?.topLine.map(Int32.init) ?? sheet.anchor(on: textView.screen)?.line ?? 0 }
+    /// Goes to the next or previous change in this file. Returns false if there are no more.
+    func jumpToChange(forward: Bool) -> Bool {
+        guard let place = sheet.jumpToChange(forward, from: textView.screen) else { return false }
+        go(to: place)
+        return true
+    }
+}
+extension SearchPane {
+    var matches: [SearchMatch] { found.matches }
+    var isSearching: Bool { found.isSearching }
+}
 /// A clipboard of our own, so tests never touch the real one.
 let board = NSPasteboard(name: .init("codelurk-tests-\(getpid())"))
 func copied() -> String { board.string(forType: .string) ?? "" }

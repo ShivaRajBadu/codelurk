@@ -8,11 +8,17 @@ import ReaderCore
 /// Selecting, finding and accessibility are in files of their own.
 final class CodeTextView: NSView {
     /// What is shown, where the cursor is, and everything else that doesn't depend on how wide letters are.
-    let sheet = Sheet()
+    let sheet: Sheet
     var rows: [Row] { sheet.rows }
     var text: CodeText { sheet.text }
     /// Space around the text.
     static let margin = NSSize(width: 11, height: 8)
+
+    init(_ sheet: Sheet) {
+        self.sheet = sheet
+        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+    }
+    required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
@@ -333,14 +339,6 @@ final class CodeTextView: NSView {
     }
     @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
         sheet.noteOnHidden(at: index(at: point)) ?? ""
-    }
-
-    /// Selects the next hidden characters after the selection, and starts again at the top after the last.
-    func goToNextHidden() {
-        guard let next = sheet.nextHidden().map({ NSRange($0) }) else { return }
-        setSelectedRange(next)
-        scrollRangeToVisible(next, margin: visibleRect.height / 4)
-        flash(next)
     }
 
     /// Points out a place that was jumped to, for a moment.

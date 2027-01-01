@@ -6,7 +6,7 @@ import ReaderCore
 func checkChangeList() {
     let table = reader.sidebar.table
     func names() -> [String] { (0..<table.numberOfRows).map { reader.sidebar.file(atRow: $0) ?? "group" } }
-    func count(_ p: String) -> String { reader.sidebar.counts[p].map { "\($0.added.map(String.init) ?? "?") \($0.removed.map(String.init) ?? "?")" } ?? "none" }
+    func count(_ p: String) -> String { reader.desk.counts[p].map { "\($0.added.map(String.init) ?? "?") \($0.removed.map(String.init) ?? "?")" } ?? "none" }
     func lines(_ change: [Int: String] = [:]) -> String { (1...300).map { (change[$0] ?? "line \($0)") + "\r\n" }.joined() }
     write("a.txt", lines()); write("b.txt", "b\n"); write("gone.txt", "bye\nnow\n"); writePicture("pic.png", 30, 20); write("package-lock.json", "{}\n"); write("deep/folder/yarn.lock", "x\n"); openTestFolder()
     reader.showChanged(); window.layoutIfNeeded()

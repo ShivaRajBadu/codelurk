@@ -1,17 +1,6 @@
 import AppKit
 import ReaderCore
 
-/// An open file. Only its place is remembered; the text is loaded again when shown, so tabs cost no memory.
-struct Tab: Equatable {
-    let path: String
-    /// Kept open. The one tab that isn't is reused by the next file you look at.
-    var kept = false
-    /// The line at the top, and the change on screen, when it was left.
-    var line: Int32 = 0
-    var seen: Change?
-    var wasLeft = false
-}
-
 private final class TabItem: NSView {
     let path: String
     private let onSelect: () -> Void, onKeep: () -> Void
@@ -89,16 +78,12 @@ final class TabBar: NSView {
         Theme.border.setFill(); NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
     }
 
-    func update(_ tabs: [Tab], current: String?, changes: [String: Change]) {
-        let relevant = changes.filter { c in tabs.contains { $0.path == c.key } }
+    func update(_ desk: Desk) {
+        let tabs = desk.tabs, current = desk.current, relevant = desk.changes.filter { c in tabs.contains { $0.path == c.key } }
         // Scrolling changes `line` only, which the bar doesn't show.
         if tabs.map(\.path) == shown.0.map(\.path), tabs.map(\.kept) == shown.0.map(\.kept), current == shown.1, relevant.mapValues(\.kind) == shown.2.mapValues(\.kind) { return }
         shown = (tabs, current, relevant)
-        let names = Dictionary(grouping: tabs) { ($0.path as NSString).lastPathComponent }
-        titles = tabs.map { t in
-            let name = (t.path as NSString).lastPathComponent, folder = ((t.path as NSString).deletingLastPathComponent as NSString).lastPathComponent
-            return names[name]!.count > 1 ? (folder.isEmpty ? "./" : folder + "/") + name : name
-        }.map(\.visible)
+        titles = desk.tabTitles
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (t, title) in zip(tabs, titles) {
             let path = t.path

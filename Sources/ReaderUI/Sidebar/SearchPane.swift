@@ -3,24 +3,17 @@ import ReaderCore
 
 /// Search across all files: a field, a one-line summary, and matches grouped by file.
 final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
-    private enum Item { case file(String, Int), match(SearchMatch) }
-
-    /// Supplies the folder and its files when a search starts.
-    var provider: ((@escaping (_ root: String, _ files: [String], _ partial: Bool) -> Void) -> Void)?
-    var onOpen: ((SearchMatch, String) -> Void)?
+    private let desk: Desk
+    let found: FolderSearch
     let field = NSSearchField()
     let table = NSTableView()
     let summary = NSTextField(wrappingLabelWithString: "")
-    private(set) var matches: [SearchMatch] = []
-    private(set) var isSearching = false
-    private var items: [Item] = []
-    private var job: FileSearch?
-    private var request = 0
-    private var query = ""
-    private var wholeWord = false
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(_ desk: Desk) {
+        self.desk = desk
+        found = desk.search
+        super.init(frame: .zero)
+        found.onChange = { [weak self] in self?.update(isMore: $0) }
         field.placeholderString = "Search in all files"
         field.toolTip = "Ignores case unless you type a capital letter"
         field.sendsSearchStringImmediately = true
@@ -56,88 +49,16 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
     required init?(coder: NSCoder) { fatalError() }
 
     func focus(with text: String?) {
-        if let text { wholeWord = false; field.stringValue = text; search() }
+        if let text { found.search(text) }
         window?.makeFirstResponder(field)
         field.selectText(nil)
     }
+    func search() { if field.stringValue == found.typed { found.search() } else { found.search(field.stringValue) } }
 
-    /// Lists every place a name is used.
-    func findUses(of name: String) {
-        field.stringValue = name
-        wholeWord = true
-        search()
-    }
-
-    /// Shows results found elsewhere, such as several definitions of one name.
-    func present(_ found: [SearchMatch], name: String) {
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(searchNow), object: nil)
-        job?.cancel()
-        job = nil
-        request += 1
-        isSearching = false
-        query = name
-        field.stringValue = name
-        show(found, summary: "\(found.count) definitions of “\(name.visible)”.")
-    }
-
-    func reset() {
-        wholeWord = false
-        field.stringValue = ""
-        search()
-    }
-
-    func search() {
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(searchNow), object: nil)
-        searchNow()
-    }
-
-    @objc private func searchNow() {
-        job?.cancel()
-        job = nil
-        request += 1
-        let id = request
-        query = field.stringValue.trimmingCharacters(in: .whitespaces)
-        guard query.utf8.count >= 2 else {
-            isSearching = false
-            show([], summary: query.isEmpty ? "" : "Type at least 2 characters.")
-            return
-        }
-        isSearching = true
-        summary.stringValue = "Searching…"
-        provider? { [weak self] root, files, partial in
-            guard let self, id == self.request else { return }
-            let job = FileSearch(), query = self.query
-            self.job = job
-            job.start(root: root, files: files, query: query, wholeWord: self.wholeWord) { [weak self] found, done in
-                guard let self, id == self.request else { return }
-                self.isSearching = !done
-                self.show(found, summary: Self.describe(found, done: done, partial: partial))
-            }
-        }
-    }
-
-    private static func describe(_ found: [SearchMatch], done: Bool, partial: Bool) -> String {
-        let files = Set(found.map(\.path)).count
-        let scope = partial ? " This folder is very large, so only the first \(Workspace.maxFiles.formatted()) files are searched." : ""
-        if found.isEmpty { return done ? "No matches." + scope : "Searching…" }
-        let capped = found.count >= FileSearch.maxMatches ? "First " : ""
-        return "\(capped)\(found.count.formatted()) \(found.count == 1 ? "line" : "lines") in \(files.formatted()) \(files == 1 ? "file" : "files")" + (done ? "." : "…") + scope
-    }
-
-    private func show(_ found: [SearchMatch], summary text: String) {
-        summary.stringValue = text
-        // Results only ever grow while searching, so the selected row stays where it is.
-        let selected = found.count >= matches.count && found.first == matches.first ? table.selectedRow : -1
-        matches = found
-        items = []
-        var i = 0
-        while i < found.count {
-            var j = i
-            while j < found.count, found[j].path == found[i].path { j += 1 }
-            items.append(.file(found[i].path, j - i))
-            items += found[i..<j].map(Item.match)
-            i = j
-        }
+    private func update(isMore: Bool) {
+        if field.stringValue != found.typed { field.stringValue = found.typed }
+        summary.stringValue = found.summary
+        let selected = isMore ? table.selectedRow : -1
         opening = false
         table.reloadData()
         if selected >= 0 { table.selectRowIndexes([selected], byExtendingSelection: false) }
@@ -147,17 +68,13 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
 
     // MARK: Keyboard
 
-    func controlTextDidChange(_ n: Notification) {
-        wholeWord = false
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(searchNow), object: nil)
-        perform(#selector(searchNow), with: nil, afterDelay: 0.2)
-    }
+    func controlTextDidChange(_ n: Notification) { found.type(field.stringValue) }
 
     func control(_ c: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         switch command {
         case #selector(NSResponder.insertNewline(_:)): search()
         case #selector(NSResponder.moveDown(_:)):
-            guard items.count > 1 else { return true }
+            guard found.items.count > 1 else { return true }
             window?.makeFirstResponder(table)
             if table.selectedRow < 0 { table.selectRowIndexes([1], byExtendingSelection: false) }
         default: return false
@@ -168,25 +85,25 @@ final class SearchPane: NSView, NSSearchFieldDelegate, NSTableViewDataSource, NS
     // MARK: Results
 
     func tableView(_ t: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PanelRow() }
-    func numberOfRows(in t: NSTableView) -> Int { items.count }
-    func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool { if case .match = items[row] { return true }; return false }
+    func numberOfRows(in t: NSTableView) -> Int { found.items.count }
+    func tableView(_ t: NSTableView, shouldSelectRow row: Int) -> Bool { if case .match = found.items[row] { return true }; return false }
 
     func tableViewSelectionDidChange(_ n: Notification) {
         // With the mouse, `clicked` opens it, also when it was selected already.
         if opening, !(table.window?.currentEvent.map { [.leftMouseDown, .leftMouseUp, .leftMouseDragged].contains($0.type) && $0.window === table.window } ?? false) { open(row: table.selectedRow) }
     }
     @objc private func clicked() { open(row: table.clickedRow) }
-    func open(row: Int) { if items.indices.contains(row), case .match(let m) = items[row] { onOpen?(m, query) } }
+    func open(row: Int) { if found.items.indices.contains(row), case .match(let m) = found.items[row] { desk.openOnDisk(m.path, line: m.line, text: found.words) } }
 
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         let cell = LabelCell.reuse(in: t)
         let s = NSMutableAttributedString()
         func add(_ text: String, _ font: NSFont, _ color: NSColor) { s.append(NSAttributedString(string: text.visible, attributes: [.font: font, .foregroundColor: color])) }
-        switch items[row] {
+        switch found.items[row] {
         case .file(let path, let count):
-            let p = path as NSString, folder = p.deletingLastPathComponent
+            let folder = path.parentFolder
             s.append(FileIcon.inText(FileIcon.file(path)))
-            add("  " + p.lastPathComponent, .systemFont(ofSize: 12, weight: .semibold), .labelColor)
+            add("  " + path.lastPart, .systemFont(ofSize: 12, weight: .semibold), .labelColor)
             add("  \(count)" + (folder.isEmpty ? "" : "  \(folder)"), .systemFont(ofSize: 11), .secondaryLabelColor)
             cell.toolTip = path.visible
         case .match(let m):

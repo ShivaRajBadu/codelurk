@@ -131,9 +131,9 @@ extension stat {
 extension String {
     /// For paths inside the opened folder: "src/app" for "src/app/main.ts", and nothing for "main.ts".
     /// What Foundation has for this ends the program on Linux when a name has only one letter.
-    var parentFolder: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[..<$0]) } ?? "" }
+    public var parentFolder: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[..<$0]) } ?? "" }
     /// "main.ts" for "src/app/main.ts".
-    var lastPart: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[utf8.index(after: $0)...]) } ?? self }
+    public var lastPart: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[utf8.index(after: $0)...]) } ?? self }
     /// "ts" for "src/app/main.ts", in small letters. Nothing for ".env" and "Makefile".
     var fileEnding: String {
         let name = lastPart

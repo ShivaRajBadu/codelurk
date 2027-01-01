@@ -74,7 +74,7 @@ func checkHabits() {
     // Sidebar
     let side = reader.split.splitViewItems[0]
     side.isCollapsed = true; reader.showChanged()
-    check(!side.isCollapsed && reader.sidebar.tab == 1, "⌘2 brings a hidden sidebar back"); reader.showFiles()
+    check(!side.isCollapsed && reader.sidebar.tab == .changes, "⌘2 brings a hidden sidebar back"); reader.showFiles()
 
     // Text fields
     let edit = app.mainMenu!.item(withTitle: "Edit")!.submenu!

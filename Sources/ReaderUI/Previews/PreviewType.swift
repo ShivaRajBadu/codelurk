@@ -6,13 +6,7 @@ import ReaderCore
 struct PreviewType {
     /// File name endings, in lower case and without the dot.
     let extensions: Set<String>
-    /// False for files that aren't text, which have nothing else to show.
-    var hasSource = true
-    /// Open the preview straight away. Changed files still open as source, to show what changed.
-    var opensFirst = true
-    var opensInBrowser = false
-    /// The button that leaves the source.
-    var action = "Show Preview"
+    let kind: PageKind
     fileprivate let load: (PreviewInput) -> LoadedPreview?
 
     static let all: [PreviewType] = [.markdown, .diagram, .web, .svg, .pdf, .table]
@@ -33,10 +27,7 @@ struct PreviewType {
     init<Content, View: PreviewView>(_ extensions: Set<String>, hasSource: Bool = true, opensFirst: Bool = true, opensInBrowser: Bool = false, action: String = "Show Preview", sharesView: Bool = false,
                                      load: @escaping (PreviewInput) -> Content?, view: @escaping (PreviewHost) -> View, show: @escaping (View, Content, Bool) -> Void) {
         self.extensions = extensions
-        self.hasSource = hasSource
-        self.opensFirst = opensFirst
-        self.opensInBrowser = opensInBrowser
-        self.action = action
+        kind = PageKind(hasSource: hasSource, opensFirst: opensFirst, opensInBrowser: opensInBrowser, action: action)
         self.load = { input in
             guard let content = load(input) else { return nil }
             return LoadedPreview { old, host, isSameFile in
@@ -74,16 +65,11 @@ final class PreviewHost {
     var onLink: ((URL) -> Void)?
 }
 
-protocol PreviewView: NSView {
+protocol PreviewView: NSView, OpenPage {
     /// The text on screen, for finding and copying. Nil if it isn't in a text view.
     var textView: NSTextView? { get }
-    /// The first line of the file on screen, counted from 0, for previews that know which line is where.
-    var topLine: Int? { get }
-    /// Scrolls to a line of the file, and marks it if the reader asked for it. Returns false if this preview can’t.
-    func show(line: Int, isJump: Bool) -> Bool
     /// Scrolls to a heading or another place that links lead to, by its name.
     func show(part: String) -> Bool
-    var headings: [MarkdownPage.Heading]? { get }
     /// The lines of the file that a comment would be about, and where they are on screen.
     func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)?
     /// Files in the folder changed, and the preview may be using them.
@@ -96,8 +82,9 @@ extension PreviewView {
     var topLine: Int? { nil }
     func show(line: Int, isJump: Bool) -> Bool { false }
     func show(part: String) -> Bool { false }
-    var headings: [MarkdownPage.Heading]? { nil }
+    var headings: [Heading]? { nil }
     func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)? { nil }
+    func filesChanged(_ names: Set<String>) { if names.contains(where: PreviewFiles.isPagePart) { filesChanged() } }
     func filesChanged() {}
     func close() {}
 }

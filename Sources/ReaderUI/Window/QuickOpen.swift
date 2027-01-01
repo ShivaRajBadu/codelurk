@@ -1,35 +1,6 @@
 import AppKit
 import ReaderCore
 
-/// What the quick-open box offers: files, symbols, commits, commands, or a value to type.
-struct QuickList {
-    struct Row {
-        var title: String
-        /// Quieter text after the title.
-        var detail = ""
-        /// The detail is always in view, at the end of the row, and a long title is cut instead.
-        var detailAtEnd = false
-        var tip: String?
-        var icon: NSImage?
-    }
-    /// Shown while the box is empty. Says what can be found here.
-    var placeholder: String
-    /// What typing looks through, one name for each choice.
-    var names: [String] = []
-    /// Typing finds whole pieces of text, and the list keeps its order. For lists that are sorted by date.
-    var keepsOrder = false
-    /// How many matches to show.
-    var limit = 50
-    var truncation = NSLineBreakMode.byTruncatingTail
-    /// How a choice looks. The second value is true once something was typed, when the list is in order of best match.
-    var row: (_ index: Int, _ isFiltered: Bool) -> Row = { _, _ in Row(title: "") }
-    var open: (_ index: Int) -> Void = { _ in }
-    /// For a value that is typed and not chosen, such as a line number. Returns false if it makes no sense.
-    var typed: ((String) -> Bool)?
-    /// The box closed, or shows something else.
-    var onClose: () -> Void = {}
-}
-
 private final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { close() }
@@ -40,15 +11,13 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     let field = NSTextField()
     let table = NSTableView()
     private let panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 380), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
-    private var list = QuickList(placeholder: "")
-    private var index = FuzzyIndex([])
-    /// The choices on screen, as positions in the list.
-    private var shown: [Int] = []
-    private var visit = 0
+    private let quick: QuickSearch
     var isVisible: Bool { panel.isVisible }
-    var results: [String] { shown.map { list.names[$0] } }
+    /// What can be chosen, by name.
+    var results: [String] { quick.shown.map { quick.list.names[$0] } }
 
-    override init() {
+    init(_ quick: QuickSearch) {
+        self.quick = quick
         super.init()
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
@@ -83,47 +52,33 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
         ])
     }
 
-    /// Opens the box. A list that takes time to make can follow later, through `update` with the number this returns.
-    @discardableResult
-    func show(_ list: QuickList, over window: NSWindow) -> Int {
-        visit += 1
-        self.list.onClose()
-        field.stringValue = ""
-        fill(list)
+    /// The box opens, has other things in it, or closes.
+    func update(over window: NSWindow, isNew: Bool) {
+        if !quick.isOpen { panel.close(); return }
+        if isNew { field.stringValue = "" }
+        field.placeholderString = quick.list.placeholder
+        showChoices()
+        if !isNew { return }
         let f = window.frame
         panel.setFrameOrigin(NSPoint(x: f.midX - 300, y: f.maxY - 480))
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
-        return visit
     }
-    /// Ignored if the box was closed or shows something else by now.
-    func update(_ visit: Int, _ list: QuickList) { if visit == self.visit, isVisible { fill(list) } }
-
-    private func fill(_ list: QuickList) {
-        self.list = list
-        field.placeholderString = list.placeholder
-        index = FuzzyIndex(list.names)
-        search()
+    private func showChoices() {
+        table.reloadData()
+        if !quick.shown.isEmpty { table.selectRowIndexes([0], byExtendingSelection: false); table.scrollRowToVisible(0) }
     }
 
     func close() { panel.close() }
     func windowDidResignKey(_ n: Notification) { panel.close() }
     func windowWillClose(_ n: Notification) {
-        visit += 1
-        list.onClose()
-        list = QuickList(placeholder: "")
-        index = FuzzyIndex([])
-        shown = []
+        quick.close()
         table.reloadData()
     }
 
     func search() {
-        if list.keepsOrder {
-            let words = field.stringValue.lowercased().split(separator: " ")
-            shown = Array(list.names.indices.lazy.filter { [list] i in words.allSatisfy(list.names[i].lowercased().contains) }.prefix(list.limit))
-        } else { shown = index.indices(field.stringValue, limit: list.limit) }
-        table.reloadData()
-        if !shown.isEmpty { table.selectRowIndexes([0], byExtendingSelection: false); table.scrollRowToVisible(0) }
+        quick.find(field.stringValue)
+        showChoices()
     }
 
     func controlTextDidChange(_ n: Notification) { search() }
@@ -140,32 +95,23 @@ final class QuickOpen: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NST
     }
 
     private func move(_ by: Int) {
-        guard !shown.isEmpty else { return }
-        let i = min(max(table.selectedRow + by, 0), shown.count - 1)
+        guard !quick.shown.isEmpty else { return }
+        let i = min(max(table.selectedRow + by, 0), quick.shown.count - 1)
         table.selectRowIndexes([i], byExtendingSelection: false)
         table.scrollRowToVisible(i)
     }
 
-    @objc func openSelected() {
-        if let typed = list.typed {
-            if typed(field.stringValue.trimmingCharacters(in: .whitespaces)) { panel.close() } else { NSSound.beep() }
-            return
-        }
-        guard shown.indices.contains(table.selectedRow) else { return }
-        let choice = shown[table.selectedRow], open = list.open
-        panel.close()
-        open(choice)
-    }
+    @objc func openSelected() { if !quick.choose(table.selectedRow, typed: field.stringValue) { NSSound.beep() } }
 
-    func numberOfRows(in t: NSTableView) -> Int { shown.count }
+    func numberOfRows(in t: NSTableView) -> Int { quick.shown.count }
     func tableView(_ t: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PanelRow() }
     func tableView(_ t: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        let cell = LabelCell.reuse(in: t), r = list.row(shown[row], !field.stringValue.isEmpty)
+        let cell = LabelCell.reuse(in: t), r = quick.row(row)
         let s = NSMutableAttributedString()
-        if let icon = r.icon { s.append(FileIcon.inText(icon, size: 15)); s.append(NSAttributedString(string: "   ")) }
+        if let file = r.file { s.append(FileIcon.inText(FileIcon.file(file), size: 15)); s.append(NSAttributedString(string: "   ")) }
         s.append(NSAttributedString(string: r.title.visible, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.labelColor]))
         if !r.detail.isEmpty, !r.detailAtEnd { s.append(NSAttributedString(string: "   " + r.detail.visible, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])) }
-        cell.textField?.setSingleLine(s, truncating: list.truncation)
+        cell.textField?.setSingleLine(s, truncating: quick.list.cutsMiddle ? .byTruncatingMiddle : .byTruncatingTail)
         cell.end.stringValue = r.detailAtEnd ? r.detail.visible : ""
         cell.toolTip = r.tip?.visible
         return cell

@@ -1,4 +1,5 @@
 import AppKit
+import ReaderCore
 
 /// Fills the window while no file is open. Without a folder it offers some, and otherwise it says what can be done.
 final class WelcomeView: NSView {

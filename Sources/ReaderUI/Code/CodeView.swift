@@ -3,7 +3,7 @@ import ReaderCore
 
 /// Shows one file: its code, a picture, a message, or a preview on top.
 final class CodeView: NSView {
-    let textView = CodeTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+    let textView: CodeTextView
     let scroll = NSScrollView()
     let gutter = GutterView()
     let imageView = NSImageView()
@@ -25,9 +25,10 @@ final class CodeView: NSView {
     /// Off for the earlier version, which scrolls along with the current one.
     var showsMarks = true
 
-    override init(frame: NSRect) {
+    init(_ sheet: Sheet = Sheet()) {
         fontSize = Settings.textSize
-        super.init(frame: frame)
+        textView = CodeTextView(sheet)
+        super.init(frame: .zero)
         wantsLayer = true
         textView.setAccessibilityLabel("Code")
         scroll.documentView = textView
@@ -136,16 +137,13 @@ final class CodeView: NSView {
         updateMap()
     }
 
-    /// Where a line should be after the next reload, instead of what is at the top now.
-    var nextAnchor: Sheet.Anchor?
-
-    func show(_ doc: Document, position: Sheet.Position) {
-        defer { nextAnchor = nil }
+    /// - Parameter anchor: Where a line should be, instead of what is at the top now.
+    func show(_ doc: Document, position: Sheet.Position, anchor: Sheet.Anchor? = nil) {
         if let m = doc.message { show(message: m, image: doc.image, document: doc); return }
         show(image: nil)
         let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true && !isFinding
         var held: Sheet.Held?
-        if case .keep = position { held = sheet.held(for: doc, on: textView.screen, anchor: nextAnchor ?? preview?.topLine.map { (Int32($0), 0) }) }
+        if case .keep = position { held = sheet.held(for: doc, on: textView.screen, anchor: anchor ?? preview?.topLine.map { (Int32($0), 0) }) }
         let before = preview
         show(preview: doc.preview, isSameFile: held != nil)
         let x = scroll.contentView.bounds.minX
@@ -190,7 +188,7 @@ final class CodeView: NSView {
         return nil
     }
 
-    private func go(to a: Sheet.Arrival, x: CGFloat = 0) {
+    func go(to a: Sheet.Arrival, x: CGFloat = 0) {
         let clip = scroll.contentView, y = a.row == 0 && a.offset == 0 ? 0 : textView.y(ofRow: a.row) - CGFloat(a.offset) * textView.lineHeight
         clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: a.keepsSide ? x : 0, y: max(0, y)), size: clip.bounds.size)).origin)
         scroll.reflectScrolledClipView(clip)
@@ -199,8 +197,6 @@ final class CodeView: NSView {
         if a.isWords { textView.scrollRangeToVisible(place) } // They may be far to the right.
         textView.flash(place)
     }
-
-    var topLine: Int32 { preview?.topLine.map(Int32.init) ?? sheet.anchor(on: textView.screen)?.line ?? 0 }
 
     /// The selected lines, or the line with the cursor, as they are numbered in the current file.
     /// The earlier version, beside the current one, gives the rows of that one.
@@ -217,14 +213,6 @@ final class CodeView: NSView {
         let r = textView.rects(for: s, within: textView.rowRange(in: textView.visibleRect)).reduce(s.length == 0 ? cursor : .null) { $0.union($1) }
         let visible = r.isNull ? r : r.intersection(textView.visibleRect)
         return visible.isEmpty ? NSRect(x: textView.visibleRect.minX + 40, y: textView.visibleRect.midY, width: 1, height: 1) : visible
-    }
-
-    var hunks: [Int] { sheet.hunks }
-    /// Goes to the next or previous change. Returns false if there are no more in this file.
-    func jumpToChange(forward: Bool) -> Bool {
-        guard !scroll.isHidden, let place = sheet.jumpToChange(forward, from: textView.screen) else { return false }
-        go(to: place)
-        return true
     }
 
     private func go(toMark row: Int?, y: CGFloat) {

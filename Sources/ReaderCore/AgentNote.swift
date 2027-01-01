@@ -19,6 +19,9 @@ public struct AgentNote: Equatable, Codable {
         if removed { self.code = String(lines.prefix(Self.maxDeletedLines).joined(separator: "\n").prefix(Self.maxSize)) } else { self.code = lines.count <= Self.maxLines && code.utf8.count <= Self.maxSize ? code : "" }
     }
 
+    /// The same lines with something to say about them.
+    public func saying(_ comment: String) -> AgentNote { AgentNote(path: path, first: first, last: last, code: code, comment: comment, removed: removed, commit: commit) }
+
     public var place: String { (removed ? "\(path) (deleted lines near \(first))" : first == last ? "\(path):\(first)" : "\(path):\(first)-\(last)") + (commit.map { " in commit \($0)" } ?? "") }
 
     public var text: String {

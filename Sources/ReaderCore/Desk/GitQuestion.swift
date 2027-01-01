@@ -1,12 +1,9 @@
-import Foundation
-import ReaderCore
-
-/// A question to git that is asked again and again, one at a time and off the main thread.
+/// A question to git that is asked again and again, one at a time and in the background.
 ///
 /// Once a question is due it always gets its answer. What is asked meanwhile leads to one more question afterwards. Starting
 /// the wait again each time would never end next to a server that keeps writing files.
 final class GitQuestion {
-    /// Runs in the background, and returns what to do with the answer on the main thread.
+    /// Runs in the background, and returns what to do with the answer on the queue that answers arrive on.
     typealias Work = (Git.Job) -> () -> Void
     private var job: Git.Job?
     private var next: Work?
@@ -16,13 +13,13 @@ final class GitQuestion {
         if job != nil { next = work; return }
         let job = Git.Job()
         self.job = job
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        Answers.queue.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, job === self.job else { return }
-            let work = self.next ?? work, began = Date()
-            self.next = nil
+            let work = next ?? work, began = Date()
+            next = nil
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let answer = work(job)
-                DispatchQueue.main.async {
+                Answers.queue.async {
                     guard let self, job === self.job else { return }
                     self.job = nil
                     let next = self.next

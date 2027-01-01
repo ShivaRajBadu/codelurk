@@ -90,7 +90,7 @@ func takePictures() {
     write("gateway/src/limiter.ts", better); write("gateway/src/routes.ts", routes(true)); write("gateway/src/limits.ts", "import { RateLimiter } from './limiter'\nimport { redis } from './redis'\n\nexport const limiter = new RateLimiter(redis)\n"); write("gateway/tests/limiter.test.ts", "import { RateLimiter } from '../src/limiter'\n\ntest('stops at the limit', async () => {\n  const limiter = new RateLimiter(fake(), { max: 2, window: 60 })\n  expect(await limiter.allow('a')).toBe(true)\n})\n")
     write("gateway/package-lock.json", "{ }\n"); write("gateway/docs/rate-limiting.md", plan)
     wait(nil) { reader.changes.count == 6 }
-    reader.showChanged(); openAndWait("src/limiter.ts"); wait(nil) { reader.sidebar.counts.count >= 4 }; code.scroll.contentView.scroll(to: .zero); picture("changes")
+    reader.showChanged(); openAndWait("src/limiter.ts"); wait(nil) { reader.desk.counts.count >= 4 }; code.scroll.contentView.scroll(to: .zero); picture("changes")
     Settings.sideBySide.value = true; wait(nil) { !reader.isLoading && reader.oldCode?.isHidden == false }; picture("side-by-side"); Settings.sideBySide.value = false; wait(nil) { !reader.isLoading }
     openAndWait("src/routes.ts"); reader.toggleOnlyChanges(); wait(nil) { !reader.isLoading && !code.document.gaps.isEmpty }; code.scroll.contentView.scroll(to: .zero); picture("only-changes"); reader.toggleOnlyChanges(); wait(nil) { !reader.isLoading }
     reader.collapseAll(); wait(nil) { !reader.isLoading && !code.document.gaps.isEmpty }; code.scroll.contentView.scroll(to: .zero); picture("collapsed"); reader.expandAll(); wait(nil) { !reader.isLoading }

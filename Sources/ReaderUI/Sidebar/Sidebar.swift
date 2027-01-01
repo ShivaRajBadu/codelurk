@@ -47,37 +47,35 @@ private final class RowCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
+/// The lists beside the code: all files, those that changed, and a search.
 final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTableViewDataSource, NSTableViewDelegate {
-    var onOpen: ((String) -> Void)?
-    /// Double-clicking a file keeps its tab.
-    var onKeep: ((String) -> Void)?
+    private let desk: Desk
     let outline = NSOutlineView()
     let table = NSTableView()
-    let search = SearchPane()
+    let search: SearchPane
     let compare = FlatPopUp()
     /// A quiet remark about the list below it.
     let remark = NSTextField(wrappingLabelWithString: "")
-    /// Takes the position of the choice.
-    var onCompare: ((Int) -> Void)?
-    /// The list on screen: files, changes or search.
-    private(set) var tab = 0
-    /// The list or the number of changes is another one.
-    var onTab: (() -> Void)?
+    /// The list on screen.
+    private(set) var tab = SideList.files
     let heading = NSTextField(labelWithString: "")
     private let outlineScroll = NSScrollView(), tableScroll = NSScrollView()
     let empty = NSTextField(wrappingLabelWithString: "")
     private(set) var rootNode: Node?
     private var rootPath = ""
-    private(set) var changes: [String: Change] = [:]
-    /// Newest first, and then the files that nobody reads.
-    private(set) var ordered: [String] = []
+    /// The changed files in the order they are listed.
+    var ordered: [String] { desk.list.files }
     /// Rows before the group of generated files, and whether that is open.
-    private var plainCount = 0, showsGenerated = false
-    /// A changed file came into view, and its lines haven't been counted.
-    var onCount: ((String) -> Void)?
-    private(set) var counts: [String: LineCount] = [:]
-    private var changedFolders: Set<String> = []
+    private var plainCount: Int { desk.list.plainCount }
+    private var showsGenerated = false
     private var updating = false
+
+    init(_ desk: Desk) {
+        self.desk = desk
+        search = SearchPane(desk)
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
         let v = PanelView()
@@ -143,79 +141,63 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         NSLayoutConstraint.activate(c)
         view = v
-        showTab(0)
+        showTab(.files)
     }
 
-    @objc private func compareChanged() { onCompare?(compare.indexOfSelectedItem) }
+    @objc private func compareChanged() { desk.chooseComparison(compare.indexOfSelectedItem) }
 
-    /// What the list can be compared with, which of those is chosen, what an empty list says, and a remark.
-    func setCompare(_ titles: [String], selected: Int, empty text: String, remark note: String) {
-        let titles = titles.map(\.visible)
+    /// Shows what the list can be compared with, which of those is chosen, and a remark.
+    func updateComparisons() {
+        let titles = desk.comparisons.map(\.visible)
         if compare.itemTitles != titles {
             compare.removeAllItems()
             // Not `addItems`, which drops a title that is there already.
             for t in titles { compare.menu?.addItem(withTitle: t, action: nil, keyEquivalent: "") }
         }
-        compare.selectItem(at: selected)
-        emptyText = text.visible
-        remark.stringValue = note.visible
-        tabChanged()
+        compare.selectItem(at: desk.chosenComparison)
+        remark.stringValue = desk.compareRemark.visible
+        updateTab()
     }
 
-    /// What an empty list of changes says, if there is a folder.
-    private var emptyText = ""
     private func updateEmpty() {
-        empty.stringValue = rootNode == nil ? "Open a folder, or drop one here." : emptyText
-        empty.isHidden = rootNode != nil && (tab != 1 || !ordered.isEmpty) || rootNode == nil && tab == 2
+        empty.stringValue = rootNode == nil ? "Open a folder, or drop one here." : desk.noChanges.visible
+        empty.isHidden = rootNode != nil && (tab != .changes || !ordered.isEmpty) || rootNode == nil && tab == .search
     }
 
-    func showTab(_ i: Int) {
-        tab = i
-        tabChanged()
+    func showTab(_ new: SideList) {
+        tab = new
+        updateTab()
     }
 
-    private func tabChanged() {
-        heading.stringValue = tab == 0 ? rootNode.map(\.name.visible) ?? "Files" : tab == 1 ? "Changes" : "Search"
-        outlineScroll.isHidden = tab != 0
-        tableScroll.isHidden = tab != 1
-        compare.isHidden = tab != 1
-        remark.isHidden = tab != 1 || remark.stringValue.isEmpty
-        search.isHidden = tab != 2
+    private func updateTab() {
+        heading.stringValue = tab == .files ? rootNode.map(\.name.visible) ?? "Files" : tab == .changes ? "Changes" : "Search"
+        outlineScroll.isHidden = tab != .files
+        tableScroll.isHidden = tab != .changes
+        compare.isHidden = tab != .changes
+        remark.isHidden = tab != .changes || remark.stringValue.isEmpty
+        search.isHidden = tab != .search
         updateEmpty()
-        onTab?()
     }
 
     func setRoot(_ path: String) {
         rootPath = path
-        openFile = nil
         showsGenerated = false
         let n = Node(name: (path as NSString).lastPathComponent, rel: "", isDirectory: true)
         n.reload(root: path)
         rootNode = n
-        tabChanged()
+        updateTab()
         updating = true
         outline.reloadData()
         updating = false
-        update(changes: [:], folders: [])
+        updateChanges([])
     }
 
-    func update(changes new: [String: Change], folders: Set<String>) {
-        changes = new
-        ordered = new.keys.sorted { new[$0]!.date != new[$1]!.date ? new[$0]!.date > new[$1]!.date : $0 < $1 }
-        let generated = new.isEmpty ? GeneratedFiles() : GeneratedFiles(root: rootPath)
-        let last = ordered.filter(generated.contains)
-        if !last.isEmpty { let some = Set(last); ordered = ordered.filter { !some.contains($0) } + last }
-        plainCount = ordered.count - last.count
-        counts = counts.filter { new[$0.key] != nil }
-        changedFolders = []
-        for path in new.keys {
-            var p = (path as NSString).deletingLastPathComponent
-            while !p.isEmpty, changedFolders.insert(p).inserted { p = (p as NSString).deletingLastPathComponent }
-        }
+    /// Shows which files have changed, and what is inside these folders now.
+    func updateChanges(_ folders: Set<String>) {
         updating = true
         for f in folders { if let n = loadedNode(f), n.children != nil, n.reload(root: rootPath) { outline.reloadItem(n === rootNode ? nil : n, reloadChildren: true) } }
         // Reloading a folder drops its selection. Restore it, unless the file is in a folder the user closed.
-        if let openFile, let n = loadedNode(openFile), n !== rootNode {
+        if let current = desk.current, let n = loadedNode(current), n !== rootNode {
             let row = outline.row(forItem: n)
             if row >= 0, outline.selectedRow != row { outline.selectRowIndexes([row], byExtendingSelection: false) }
         }
@@ -224,11 +206,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         table.reloadData()
         selectInTable()
         updating = false
-        onTab?()
         updateEmpty()
     }
-
-    private var openFile: String?
 
     private func loadedNode(_ rel: String) -> Node? {
         var n = rootNode
@@ -242,7 +221,6 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         updating = true
         defer { updating = false }
         guard let rel else {
-            openFile = nil
             outline.deselectAll(nil)
             table.deselectAll(nil)
             return
@@ -256,7 +234,6 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         }
         let row = n === rootNode ? -1 : outline.row(forItem: n)
         if row >= 0 { outline.selectRowIndexes([row], byExtendingSelection: false); outline.scrollRowToVisible(row) }
-        openFile = rel
         if let i = ordered.firstIndex(of: rel), i >= plainCount, !isGroupOpen { showsGenerated = true; table.reloadData() }
         selectInTable()
         if table.selectedRow >= 0 { table.scrollRowToVisible(table.selectedRow) }
@@ -283,8 +260,8 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         c.imageView?.image = n.isDirectory ? FileIcon.folder(n.name, isOpen: o.isItemExpanded(n)) : FileIcon.file(n.name)
         c.textField?.stringValue = n.name.visible
         c.toolTip = n.rel.visible
-        if let change = changes[n.rel] { style(c, change) }
-        else if n.isDirectory, changedFolders.contains(n.rel) {
+        if let change = desk.changes[n.rel] { style(c, change) }
+        else if n.isDirectory, desk.list.folders.contains(n.rel) {
             c.textField?.textColor = Theme.modified
             c.badge.stringValue = "•"
             c.badge.textColor = Theme.modified
@@ -318,23 +295,24 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
 
     func outlineViewSelectionDidChange(_ n: Notification) {
         guard !updating, let node = outline.item(atRow: outline.selectedRow) as? Node, !node.isDirectory else { return }
-        onOpen?(node.rel)
+        desk.open(node.rel)
     }
 
     @objc private func outlineClicked() {
         guard let node = outline.item(atRow: outline.clickedRow) as? Node else { return }
-        if !node.isDirectory { if node.rel != openFile { onOpen?(node.rel) }; return } // Selected, but not open any more.
+        if !node.isDirectory { if node.rel != desk.current { desk.open(node.rel) }; return } // Selected, but not open any more.
         if outline.isItemExpanded(node) { outline.animator().collapseItem(node) } else { outline.animator().expandItem(node) }
     }
 
     @objc private func tableClicked() {
         if hasGroup, table.clickedRow == plainCount { toggleGenerated(); return }
-        if let rel = file(atRow: table.clickedRow), rel != openFile { onOpen?(rel) }
+        if let rel = file(atRow: table.clickedRow), rel != desk.current { desk.open(rel) }
     }
 
+    /// Keeps the tab of a file.
     @objc private func doubleClicked(_ t: NSTableView) {
-        if t === table { if let rel = file(atRow: t.clickedRow) { onKeep?(rel) } }
-        else if let node = outline.item(atRow: outline.clickedRow) as? Node, !node.isDirectory { onKeep?(node.rel) }
+        if t === table { if let rel = file(atRow: t.clickedRow) { desk.keep(rel) } }
+        else if let node = outline.item(atRow: outline.clickedRow) as? Node, !node.isDirectory { desk.keep(node.rel) }
     }
 
     // MARK: Changes
@@ -349,7 +327,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         return ordered.indices.contains(i) ? ordered[i] : nil
     }
     private func selectInTable() {
-        let i = openFile.flatMap(ordered.firstIndex).map { $0 < plainCount ? $0 : isGroupOpen ? $0 + 1 : -1 } ?? -1
+        let i = desk.current.flatMap(ordered.firstIndex).map { $0 < plainCount ? $0 : isGroupOpen ? $0 + 1 : -1 } ?? -1
         if i >= 0 { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
     }
     func toggleGenerated() {
@@ -359,15 +337,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         selectInTable()
         updating = false
     }
-    func setCount(_ c: LineCount, for rel: String) {
-        guard changes[rel] != nil else { return }
-        counts[rel] = c
-        if let i = ordered.firstIndex(of: rel) { let row = i < plainCount ? i : i + 1; if row < table.numberOfRows { table.reloadData(forRowIndexes: [row], columnIndexes: [0]) } }
-    }
-    func forgetCounts() {
-        counts = [:]
-        let visible = table.rows(in: table.visibleRect)
-        if visible.length > 0 { table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
+    /// The lines of this file were counted. Without one, all numbers have to be counted again.
+    func showCount(of rel: String?) {
+        var rows = IndexSet()
+        if let rel { if let i = ordered.firstIndex(of: rel) { let row = i < plainCount ? i : i + 1; if row < table.numberOfRows { rows = [row] } } }
+        else { let visible = table.rows(in: table.visibleRect); rows = IndexSet(integersIn: visible.location..<NSMaxRange(visible)) }
+        if !rows.isEmpty { table.reloadData(forRowIndexes: rows, columnIndexes: [0]) }
     }
 
     func tableView(_ t: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { PanelRow() }
@@ -386,12 +361,12 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             return c
         }
         c.imageView?.image = FileIcon.file(rel)
-        let folder = (rel as NSString).deletingLastPathComponent
-        c.textField?.stringValue = ((rel as NSString).lastPathComponent + (folder.isEmpty ? "" : "  \(folder)")).visible
+        let folder = rel.parentFolder
+        c.textField?.stringValue = (rel.lastPart + (folder.isEmpty ? "" : "  \(folder)")).visible
         c.toolTip = rel.visible
-        if let change = changes[rel] {
+        if let change = desk.changes[rel] {
             style(c, change)
-            let count = counts[rel]
+            let count = desk.counts[rel]
             if let added = count?.added, let removed = count?.removed, added + removed > 0 {
                 func short(_ n: Int) -> String { n < 1000 ? "\(n)" : n < 10_000 ? String(format: "%.1fk", Double(n / 100) / 10) : "\(n / 1000)k" }
                 let s = NSMutableAttributedString()
@@ -400,17 +375,16 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
                 if removed > 0 { add("−\(short(removed)) ", Theme.removed, .regular) }
                 add(" " + c.badge.stringValue, Theme.color(change.kind), .bold)
                 c.badge.attributedStringValue = s
-                c.badge.setAccessibilityLabel("\(Theme.label(change)), \(added) added, \(removed) removed")
+                c.badge.setAccessibilityLabel("\(change.label), \(added) added, \(removed) removed")
             }
-            if count?.change != change { onCount?(rel) }
+            if count?.change != change { desk.countLines(rel) }
         }
         return c
     }
 
     func tableViewSelectionDidChange(_ n: Notification) {
         guard !updating, let rel = file(atRow: table.selectedRow) else { return }
-        openFile = rel
-        onOpen?(rel)
+        desk.open(rel)
     }
 
     private func cell(_ t: NSTableView) -> RowCell {
@@ -423,7 +397,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
         c.textField?.textColor = Theme.color(kind)
         c.badge.stringValue = change.movedFrom == nil ? Theme.badge(kind) : "R"
         c.badge.textColor = Theme.color(kind)
-        c.badge.setAccessibilityLabel(Theme.label(change))
-        if change.movedFrom != nil { c.toolTip = (c.toolTip ?? "") + "\n" + Theme.label(change) }
+        c.badge.setAccessibilityLabel(change.label)
+        if change.movedFrom != nil { c.toolTip = (c.toolTip ?? "") + "\n" + change.label }
     }
 }

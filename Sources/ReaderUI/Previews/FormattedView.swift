@@ -1,4 +1,5 @@
 import AppKit
+import ReaderCore
 
 /// Formatted text at a readable width. Diagrams are drawn after it is on screen.
 final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
@@ -175,7 +176,7 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
         text.setSelectedRange(NSRange(location: at, length: 0))
         if line.length > 1 { text.showFindIndicator(for: NSRange(location: line.location, length: line.length - 1)) }
     }
-    var headings: [MarkdownPage.Heading]? { page.headings }
+    var headings: [Heading]? { page.headings }
 
     /// The selection, or else the paragraph that was clicked. If that isn't on screen, the first one that is.
     func selectedLines() -> (lines: ClosedRange<Int>, view: NSView, place: NSRect)? {

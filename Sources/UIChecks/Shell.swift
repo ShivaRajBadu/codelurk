@@ -82,5 +82,9 @@ func checkShell() {
         if let other = keys[k] { clash.append("\(other) / \(i.title)") }; keys[k] = i.title
     } }
     check(clash.isEmpty, "no shortcut is used twice \(clash)")
+    let actions = Set(app.mainMenu!.items.flatMap { $0.submenu!.items }.compactMap { $0.action.map(NSStringFromSelector) })
+    // Hidden characters have a button instead, as long as there are any.
+    let missing = Command.allCases.filter { !(actions.contains($0.rawValue) || $0 == .goToHidden) || !reader.responds(to: NSSelectorFromString($0.rawValue)) }
+    check(missing.isEmpty, "every command is in the menus, and the window knows it \(missing)")
     closeProject()
 }

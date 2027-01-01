@@ -8,6 +8,7 @@ let timed: [(name: String, run: () -> Void)] = [("languages-speed", checkLanguag
 let parts: [(name: String, run: () -> Void)] = [
     ("core", checkCore), ("texts", checkTexts), ("programs", checkPrograms), ("answers", checkAnswers), ("changes", checkChanges), ("markdown-text", checkMarkdownText), ("watching", checkWatching), ("saving", checkSaving), ("folds", checkFolds), ("reading", checkReading),
     ("languages", checkLanguages), ("partial", checkPartialRead), ("outside", checkOutside), ("kept", checkKept), ("releases", checkReleases), ("memory", { checkMemory(random: CommandLine.arguments.contains("--random")) }),
+    ("session", checkSession), ("finding-things", checkFindingThings), ("ways-to-show", checkWaysToShow), ("messages", checkMessages),
 ] + gitParts + timed
 
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.

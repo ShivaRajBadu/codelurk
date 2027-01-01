@@ -6,7 +6,7 @@ import ReaderCore
 func checkSides() {
     openProject()
     // Side by side
-    if reader.sideBySide { reader.toggleSideBySide() }
+    if reader.desk.options.sideBySide { reader.toggleSideBySide() }
     let longFile = (1...300).map { "line \($0)" }
     write("long.txt", longFile.joined(separator: "\n") + "\n"); wait(nil) { reader.changes["long.txt"] != nil }; reader.markAllRead(); wait(nil) { reader.changes.isEmpty }
     var longEdit = longFile; longEdit.removeSubrange(100..<110); longEdit.insert(contentsOf: ["new a", "new b", "new c"], at: 50); longEdit[200] = "changed"

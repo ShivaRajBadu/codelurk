@@ -36,7 +36,7 @@ func checkCommits() {
     pick("Since branch"); wait("everything since the branch started") { settled() && shown() == ["app.ts": "modified", "lib/new.ts": "modified < lib/old.ts", "gone.ts": "deleted", "page.html": "modified", "fresh.ts": "added"] }
     check(reader.status.stringValue.hasPrefix("Modified  +3 −2") && reader.status.stringValue.hasSuffix("since main") && reader.markButton.isHidden, "the header says so: \(reader.status.stringValue)")
     openAndWait("lib/new.ts"); check(reader.status.stringValue.hasPrefix("Moved from lib/old.ts  +1 −1") && text.rows.map(\.kind).filter { $0 != .same } == [.removed, .added], "a moved file is compared with the old one")
-    list.showTab(1); shot("g1-branch"); shot("g1-branch-dark", dark: true)
+    list.showTab(.changes); shot("g1-branch"); shot("g1-branch-dark", dark: true)
 
     // One commit
     reader.showComparisons(); check(reader.quickOpen.results == titles, "the same choices by keyboard"); shotBox("g2-choices"); choose("one commit")
@@ -120,7 +120,7 @@ func checkLines() {
     openAndWait("old.ts"); reader.keep("old.ts")
     write("sub/new.ts", "1\n2\n3\nfour\n"); unlink(dir + "/old.ts")
     wait("an open file that moves stays open") { reader.current == "sub/new.ts" && !reader.isLoading && reader.tabs.map(\.path) == ["sub/new.ts"] && reader.status.stringValue == "Moved from old.ts  +1 −1" }
-    check(list.ordered == ["sub/new.ts"], "it is one change"); list.showTab(1); shot("g6-moved"); shot("g6-moved-dark", dark: true)
+    check(list.ordered == ["sub/new.ts"], "it is one change"); list.showTab(.changes); shot("g6-moved"); shot("g6-moved-dark", dark: true)
     reader.markRead(); wait("and is read as one") { reader.changes.isEmpty }
     reader.toggleCompare(); wait("the same since the last commit") { settled() && shown() == ["sub/new.ts": "modified < old.ts"] }; reader.toggleCompare()
 

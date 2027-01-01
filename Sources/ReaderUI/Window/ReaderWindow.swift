@@ -5,71 +5,27 @@ private final class BackgroundView: NSView {
     override func draw(_ dirty: NSRect) { Theme.background.setFill(); dirty.fill() }
 }
 
-/// One window, showing one folder. Opening files and laying out the window are here.
-/// Each group of commands has its own file: ReaderWindow+Compare, +History, +Steps, +Tabs, +Previews, +Navigate and +Review.
-final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDelegate {
-    let sidebar = Sidebar()
-    let code = CodeView()
-    private(set) lazy var quickOpen = QuickOpen()
+/// One window, showing one folder. What it does and when is decided by its `Desk`. Here is how that looks on a Mac.
+/// The actions of menus, pages instead of code, comments and both versions side by side have files of their own.
+final class ReaderWindow: NSWindowController, NSWindowDelegate {
+    let desk: Desk, code: CodeView
+    let sidebar: Sidebar
+    private(set) lazy var quickOpen = QuickOpen(desk.quick)
     var onClose: ((ReaderWindow) -> Void)?
-    private(set) var workspace: Workspace?
-
-    // What is open
-    var current: String?
-    var isLoading = false
-    var generation = 0
-    var loadingPosition: Sheet.Position?
-    var tabs: [Tab] = []
-    struct Place { let path: String; let line: Int32 }
-    var back: [Place] = [], forward: [Place] = []
-    /// Files switched by hand between preview and source.
-    var previewChoice: [String: Bool] = [:]
-
-    // What has changed
-    /// Changes since whatever is being compared with.
-    var changes: [String: Change] = [:]
-    /// Changes since each file was last read, kept while comparing with something else.
-    var unread: [String: Change] = [:]
-    var shownChange: Change?
-    /// Unchanged lines of the open file that were asked for, while only the changed parts show.
-    var shownParts: [ClosedRange<Int32>] = []
-    /// What is collapsed in each file.
-    var folds: [String: Set<Fold>] = [:]
-    /// The unread change of the open file when it was loaded.
-    var shownUnread: Change?
-    /// What `changes` are since, and what was asked for, which differs while git is still looking.
-    var comparison = Comparison.lastRead, wanted = Comparison.lastRead
-    var difference: Git.Difference?
-    var gitProblem: Git.Problem?
-    var compareRemark = ""
-    /// Opened as soon as the comparison is ready.
-    var fileToOpen: (path: String, position: Sheet.Position)?
-    let gitChanges = GitQuestion(), gitPlace = GitQuestion()
-    let lineCounter = LineCounter()
-    var isCheckingGit: Bool { gitChanges.isWaiting }
-    /// The branch, and what it can be compared with. Nil without a repository.
-    var place: Git.Place?
-    private(set) var follow = false
-    private var lastFollowed = Date.distantPast
-    private(set) var showChanges = true
+    /// Opens another folder in its own window.
+    var onOpenFolder: ((URL) -> Void)?
 
     // Side by side
-    var sideBySide: Bool { Settings.sideBySide.value }
     /// The earlier version, made the first time side by side is used.
     var oldCode: CodeView?
     var codeLeading: NSLayoutConstraint!
     var splitConstraints: [NSLayoutConstraint] = []
     var isSyncing = false
 
-    // Comments and searches
-    var review: [AgentNote] = [] { didSet { if let root = workspace?.root { SavedReviews.set(review, for: root) } } }
+    // Boxes beside the code
     var note: NotePopover?
-    var definitionJob: FileSearch?
-    /// Who changed a line, and a link that is being made.
+    /// Who changed a line.
     var blame: BlamePopover?
-    var lineJob: Git.Job?
-    /// Opens another folder in its own window.
-    var onOpenFolder: ((URL) -> Void)?
 
     // Around the code
     let tabBar = TabBar()
@@ -78,13 +34,9 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     let split = NSSplitViewController(), activity = ActivityBar()
     private(set) lazy var titleBar = TitleBar(self)
     private(set) lazy var statusBar = StatusBar(self)
-    /// Where the cursor is in the open file, as folders, a file and a function.
-    private(set) var crumbs: [String] = []
+    /// What `path` shows: folders, a file and a function.
+    private var shownCrumbs: [String] = []
     let status = NSTextField(labelWithString: "")
-    var notice: String?
-    private var noticeID = 0, laterNotices: [String] = []
-    /// How long a message can be read.
-    static var noticeTime = 4.0
     /// Says how many characters of the open file can’t be seen, and goes from one to the next.
     let hiddenButton = NSButton(title: "", target: nil, action: nil)
     let formatButton = FlatButton("Show Preview")
@@ -92,15 +44,15 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     /// In place of the code while no file is open.
     let welcome = WelcomeView()
 
-    // The tour
-    enum Use { case nextChange, comment, markRead, typing }
     private(set) var tour: Tour?
-    /// Tells the tour, if there is one.
-    func used(_ what: Use) { tour?.used(what) }
 
     init() {
+        desk = Desk(Settings.options)
+        code = CodeView(desk.sheet)
+        sidebar = Sidebar(desk)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
         super.init(window: window)
+        desk.view = self
         window.title = "CodeLurk"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -115,7 +67,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         layOut(window)
         connect()
         code.show(message: "Open a folder to start reading.")
-        updateHeader()
+        update()
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -128,6 +80,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         status.font = .systemFont(ofSize: 12)
         status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
+        status.maximumNumberOfLines = 1
         status.setContentCompressionResistancePriority(.init(400), for: .horizontal)
         hiddenButton.isBordered = false
         hiddenButton.font = .systemFont(ofSize: 12, weight: .medium)
@@ -187,69 +140,44 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         welcome.tourButton.target = self
         welcome.tourButton.action = #selector(startTour)
         welcome.onOpen = { [weak self] in self?.onOpenFolder?($0) }
+        desk.onUse = { [weak self] in self?.tour?.used($0) }
         code.textView.onType = { [weak self] in
             guard let self else { return }
-            if self.tour?.isOver != false { self.notify(["Nope. Your AI writes, you lurk.", "Nice try. This is a reading app.", "Not a single key does anything here. Press ⌘E to comment."].randomElement()!) }
-            self.used(.typing)
+            if tour?.isOver != false { desk.typed() }
+            tour?.used(.typing)
         }
         for (button, action) in [(markButton, #selector(markRead)), (formatButton, #selector(togglePreview)), (hiddenButton, #selector(goToHidden))] { button.target = self; button.action = action }
         activity.onChoose = { [weak self] tab in
             guard let self else { return }
             // As in other apps, the icon of the list on screen hides it.
-            if self.sidebar.tab == tab, !self.isSidebarHidden { self.toggleSidebar(nil) } else if tab == 2 { self.showSearch() } else { self.revealSidebar(tab: tab) }
+            if sidebar.tab == tab, !isSidebarHidden { toggleSidebar(nil) } else if tab == .search { showSearch() } else { show(tab) }
         }
         activity.onGear = { let menu = MainMenu.gear; menu.popUp(positioning: menu.items.last, at: NSPoint(x: $0.bounds.maxX + 6, y: $0.bounds.midY), in: $0) }
-        sidebar.onTab = { [weak self] in self?.updateBars() }
         code.onPlace = { [weak self] in self?.updatePlace() }
-        sidebar.onOpen = { [weak self] in self?.open($0) }
-        sidebar.onKeep = { [weak self] in self?.keep($0) }
-        sidebar.onCompare = { [weak self] in self?.chooseComparison($0) }
-        sidebar.onCount = { [weak self] in self?.countLines($0) }
-        sidebar.search.onOpen = { [weak self] m, query in self?.openOnDisk(m.path, line: m.line, text: query) }
-        sidebar.search.provider = { [weak self] use in
-            guard let ws = self?.workspace else { return }
-            ws.files { files, partial in use(ws.root, files, partial) }
-        }
-        tabBar.onSelect = { [weak self] in self?.open($0) }
-        tabBar.onKeep = { [weak self] in self?.keep($0) }
-        tabBar.onClose = { [weak self] in self?.close($0) }
+        tabBar.onSelect = { [weak self] in self?.desk.open($0) }
+        tabBar.onKeep = { [weak self] in self?.desk.keep($0) }
+        tabBar.onClose = { [weak self] in self?.desk.close($0) }
         code.host.onLink = { [weak self] in self?.follow(link: $0) }
         NotificationCenter.default.addObserver(self, selector: #selector(settingChanged), name: Settings.changed, object: nil)
-        code.textView.onNameClick = { [weak self] name, uses in uses ? self?.findUses(of: name) : self?.goToDefinition(of: name) }
-        code.gutter.onFold = { [weak self] in self?.toggle($0) }
-        code.textView.onGap = { [weak self] in self?.showGap($0) }
+        code.textView.onNameClick = { [weak self] name, uses in uses ? self?.desk.findUses(of: name) : self?.desk.goToDefinition(of: name) }
+        code.gutter.onFold = { [weak self] in self?.desk.toggle($0) }
+        code.textView.onGap = { [weak self] in self?.desk.showGap($0) }
         code.textView.onCopy = { [weak self] in self?.copy($0) }
     }
 
     /// Settings apply to every window at once.
     @objc private func settingChanged(_ n: Notification) {
-        switch n.object as? String {
-        case Settings.fontSize.key:
-            code.updateFontSize()
-            oldCode?.updateFontSize()
-            reload()
-        case Settings.ignoreSpaces.key: forgetCounts(); reload()
-        case Settings.onlyChanges.key: shownParts = []; reload()
-        case Settings.sideBySide.key: reload(); updateBars()
-        case Settings.codeMap.key: code.updateMap(); updateBars()
-        case Settings.wrapCode.key, Settings.wrapText.key: code.updateWrapping(); oldCode?.updateWrapping()
-        default: break
-        }
+        if n.object as? String == Settings.codeMap.key { code.updateMap(); updateBars() } else { desk.apply(Settings.options) }
     }
 
     // In full screen the empty bar would cover ours.
     func windowWillEnterFullScreen(_ n: Notification) { window?.toolbar?.isVisible = false }
     func windowDidExitFullScreen(_ n: Notification) { window?.toolbar?.isVisible = true }
-    func windowDidBecomeKey(_ n: Notification) { gitChanged() }
+    func windowDidBecomeKey(_ n: Notification) { desk.gitChanged() }
 
-    /// Lets go of everything the window holds, so closing one of several gives its memory back.
     func windowWillClose(_ n: Notification) {
-        workspace?.stop()
-        definitionJob?.cancel()
-        for q in [gitChanges, gitPlace] { q.cancel() }
-        generation += 1
+        desk.close()
         note?.popover.close()
-        endLineJob()
         endTour()
         onClose?(self)
     }
@@ -259,7 +187,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
     /// Opens Kevin's practice folder here if the window is free, and otherwise in a window of its own.
     @objc func startTour() {
         if tour != nil { return }
-        if workspace != nil { onNewTour?(); return }
+        if desk.workspace != nil { onNewTour?(); return }
         guard let t = Tour(self) else { return }
         news = nil
         tour = t
@@ -283,7 +211,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         didSet {
             oldValue?.close()
             guard let news else { return }
-            if tour?.isOver == false { notify(news.card.title.stringValue); self.news = nil } else { place(news.card) }
+            if tour?.isOver == false { desk.notify(news.card.title.stringValue); self.news = nil } else { place(news.card) }
         }
     }
     /// The one that says why nothing can be seen of the folder.
@@ -301,273 +229,68 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
 
     /// - Parameter wasOpen: The person had it open before, so they may expect to see what changed since then.
     func openFolder(_ path: String, thenFile file: String? = nil, wasOpen: Bool = false) {
-        workspace?.stop()
+        desk.workspace?.stop()
         if let tour, tour.folder != path { endTour() }
-        let ws = Workspace(root: path, remembers: !Tour.isPractice(path))
-        workspace = ws
-        changes = [:]
-        unread = [:]
-        current = nil
-        compare(with: .lastRead)
-        place = nil
-        window?.subtitle = ""
-        gitPlace.cancel()
-        definitionJob?.cancel()
-        note?.popover.close()
-        review = SavedReviews.notes(for: ws.root)
-        tabs = []
-        previewChoice = [:]
-        back = []
-        forward = []
-        lastFollowed = Date()
-        window?.title = ws.root.lastComponent.visible
-        titleBar.search.title = ws.root.lastComponent.visible
-        window?.representedURL = URL(fileURLWithPath: ws.root)
-        sidebar.setRoot(ws.root)
-        sidebar.search.reset()
-        code.host.root = ws.root
-        showNothing()
-        updateCompare()
-        gitChanged()
-        ws.onChange = { [weak self, weak ws] changes, folders in
-            guard let self, let ws, ws === self.workspace else { return }
-            self.received(changes, folders)
-        }
-        say(nil)
-        ws.onTrouble = { [weak self, weak ws] trouble in
-            guard let self, let ws, ws === self.workspace else { return }
-            self.say(trouble)
-        }
-        ws.onReturn = { [weak self, weak ws] changed in
-            guard let self, let ws, ws === self.workspace, changed > 0 else { return }
-            let files = changed == 1 ? "1 changed file" : "\(changed.formatted()) changed files"
-            self.endNotice(self.commentsLeft) // They are in here too.
-            self.notify("Welcome back. \(files)\(self.review.isEmpty ? "" : " and \(self.comments)") \(changed == 1 && self.review.isEmpty ? "is" : "are") waiting for you", canWait: true)
-        }
-        ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
-        ws.onEditElsewhere = { [weak self, weak ws] in if let self, let ws, ws === self.workspace, !self.isOneCommit { self.reload() } }
-        ws.start { [weak self, weak ws] in
-            guard let self, let ws, ws === self.workspace, !ws.isReturn else { return }
-            if ws.isInUse { self.notify("Another CodeLurk has this folder open, so I won’t remember what you read here", canWait: true); self.updateCompare() }
-            else if wasOpen, ws.isNew { self.notify("I don’t know what you’ve read here before. From now on I remember", canWait: true) }
-            // An edit while the folder was still being copied is in the copy too. What was on screen is what was read.
-            guard !self.isLoading, !self.isOneCommit, let current = self.current, case .content(let shown) = self.code.document.marking,
-                  FileManager.default.contents(atPath: ws.root + "/" + current) != shown else { return }
-            ws.markRead(current, shown: shown)
-        }
-        if let file { open(file) }
-        if !review.isEmpty { notify(commentsLeft) }
+        desk.open(folder: path, thenFile: file, remembers: !Tour.isPractice(path), wasOpen: wasOpen)
     }
-    private var commentsLeft: String { "\(comments) \(review.count == 1 ? "is" : "are") still here. Press ⇧⌘E to copy" }
-    private var comments: String { review.count == 1 ? "1 comment" : "\(review.count) comments" }
-
-    private func received(_ new: [String: Change], _ folders: Set<String>) {
-        // A page may use the style sheet, script or picture that was just edited.
-        if Set(new.keys).union(unread.keys).contains(where: { new[$0] != unread[$0] && $0 != current && PreviewFiles.isPagePart($0) }) { code.preview?.filesChanged() }
-        unread = new
-        if comparison == .lastRead { changes = new }
-        sidebar.update(changes: changes, folders: folders)
-        if !isOneCommit { refreshGit() }
-        if comparison == .lastRead { followMoves() }
-        if follow, !isOneCommit, let newest = new.filter({ $0.value.kind != .deleted }).max(by: { $0.value.date < $1.value.date })?.key, new[newest]!.date > lastFollowed {
-            lastFollowed = new[newest]!.date
-            open(newest, position: .firstChange)
-            return
-        }
-        if let current, changes[current] != shownChange { open(current, position: .keep) }
-        updateHeader()
-    }
-
-    // MARK: File
-
-    func open(_ rel: String, position requested: Sheet.Position? = nil, remember: Bool = true) {
-        guard let workspace else { return }
-        let change = changes[rel]
-        let tab = tabs.first { $0.path == rel && $0.wasLeft }, isSame = rel == current
-        // Back where you were, unless it has changed since.
-        let usual: Sheet.Position = change?.kind == .modified && tab?.seen != change ? .firstChange : tab.map { .restore(line: $0.line) } ?? .top
-        var position = requested ?? (isSame ? .keep : usual)
-        // A line number only means something in the source.
-        if case .match = position { previewChoice[rel] = false }
-        showInTab(rel)
-        // A live edit that lands mid-load must not lose the place this load was heading for.
-        if case .keep = position {} else if remember { rememberPlace() }
-        if case .keep = position, isLoading, rel == current, let loadingPosition { position = loadingPosition }
-        loadingPosition = position
-        if !isSame { notice = nil; shownParts = [] }
-        current = rel
-        workspace.follow(rel)
-        shownChange = change
-        shownUnread = unread[rel]
-        generation += 1
-        endLineJob()
-        isLoading = true
-        let target = position, id = generation
-        var request = DocumentRequest(root: workspace.root, rel: rel)
-        request.change = change
-        request.showChanges = showChanges
-        request.sideBySide = sideBySide
-        request.ignoreSpaces = Settings.ignoreSpaces.value
-        request.onlyChanges = Settings.onlyChanges.value
-        request.parts = shownParts
-        request.folds = folds[rel] ?? []
-        switch position {
-        case .match(let line, _), .restore(let line): request.wanted = line
-        case .part: request.parts = [0 ... .max]; request.folds = []
-        default: break
-        }
-        if code.isFinding { request.parts = [0 ... .max]; request.folds = [] } // A search that goes on must see the whole file.
-        if isSame, case .content(let d) = code.document.marking { request.shown = d }
-        request.renderer = PageRenderer(size: isPreviewed(rel) ? code.fontSize + 1 : nil, width: code.bounds.width - (NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0))
-        versions(rel) { [weak self] earlier, later in
-            request.earlier = earlier
-            request.later = later
-            DispatchQueue.global(qos: .userInitiated).async {
-                let doc = Document.load(request)
-                // A link to a heading of a file that opens as source.
-                var target = target
-                if case .part(let name) = target, doc.preview == nil, let line = Self.line(ofPart: name, in: doc) { target = .match(line: line, text: "") }
-                DispatchQueue.main.async {
-                    // A newer request replaces this one, so fast clicking never shows the wrong file.
-                    guard let self, id == self.generation else { return }
-                    self.isLoading = false
-                    self.shownParts = doc.parts
-                    self.folds[rel] = doc.folds.isEmpty ? nil : doc.folds
-                    self.showOld(doc)
-                    self.code.show(doc, position: target)
-                    self.sync(from: self.code)
-                    self.updateHeader()
-                }
-            }
-        }
-        if !isSame { sidebar.reveal(rel) } // An edit must not open folders that were closed by hand.
-        updateHeader()
-    }
-
-    /// Notes where the reader is, for going back.
-    func rememberPlace() {
-        guard let current else { return }
-        let here = Place(path: current, line: code.topLine)
-        if back.last?.path != here.path || back.last?.line != here.line { back.append(here) }
-        if back.count > 200 { back.removeFirst() }
-        forward = []
-    }
-
-    private static func line(ofPart name: String, in doc: Document) -> Int32? {
-        guard case .content(let data) = doc.marking, doc.isProse, let text = SourceText(data: data), text.units.count <= Document.maxHighlightUnits else { return nil }
-        var names = HeadingNames()
-        return Symbol.list(text, Language.forFile("x.md")!).first { names.name(for: $0.name) == name.lowercased() }?.line
-    }
-
-    /// The version a file is compared with, and the one to show if that isn't the file on disk. On any queue. Nothing for a file without changes.
-    func versions(_ rel: String, _ done: @escaping (_ earlier: Workspace.Baseline?, _ later: FileContents?) -> Void) {
-        guard let workspace, let change = changes[rel] else { done(nil, nil); return } // Opens at once, even while a big folder is being indexed.
-        var st = stat()
-        if !isOneCommit, stat(workspace.root + "/" + rel, &st) == 0, st.st_size > Document.maxOpenSize { done(nil, nil); return } // Won't be shown anyway.
-        if comparison == .lastRead { workspace.baseline(rel) { done($0, nil) }; return }
-        let root = workspace.root
-        DispatchQueue.global(qos: .userInitiated).async { done(Git.earlier(root: root, change), Git.later(root: root, rel, change)) }
-    }
-
-    /// Back to no file, with a hint about what to do.
-    func showNothing() {
-        generation += 1
-        isLoading = false
-        current = nil
-        workspace?.follow(nil)
-        sidebar.reveal(nil)
-        notice = nil
-        shownChange = nil
-        endLineJob()
-        showOld(Document())
-        code.show(message: "Choose a file on the left, or press ⌘P to find one by name.")
-        updateHeader()
-    }
-
-    func reload() { if let current { open(current, position: .keep) } }
 
     // MARK: Header
 
-    func updateHeader() {
-        defer { if let notice { status.stringValue = notice } }
+    /// Shows what the desk says around the code.
+    func update() {
+        let current = desk.current, kind = current.flatMap(pageKind)
         welcome.isHidden = current != nil
         code.isHidden = current == nil
-        if current == nil { welcome.update(hasFolder: workspace != nil) }
-        tabBar.update(tabs, current: current, changes: changes)
-        tabHeight.constant = tabs.isEmpty ? 0 : TabBar.height
+        if current == nil { welcome.update(hasFolder: desk.workspace != nil) }
+        tabBar.update(desk)
+        tabHeight.constant = desk.tabs.isEmpty ? 0 : TabBar.height
+        tabBar.isHidden = desk.tabs.isEmpty
         updateBars()
         updatePlace()
-        tabBar.isHidden = tabs.isEmpty
-        let type = current.flatMap(PreviewType.forFile)
-        formatButton.isHidden = type?.hasSource != true
-        formatButton.title = current.map(isPreviewed) == true ? "Show Source" : type?.action ?? ""
+        formatButton.isHidden = kind?.hasSource != true
+        formatButton.title = current.map(desk.isPreviewed) == true ? "Show Source" : kind?.action ?? ""
         path.toolTip = current?.visible
-        let hidden = isLoading ? 0 : code.document.text.hiddenCount
-        hiddenButton.isHidden = hidden == 0
-        hiddenButton.title = "\(hidden.formatted()) hidden \(hidden == 1 ? "character" : "characters")"
-        guard let current, let change = changes[current] else {
-            if current != nil, case .only(let c) = comparison { status.stringValue = "Not changed in \(c.short). This is the current file" } else { status.stringValue = "" }
-            status.toolTip = nil
-            markButton.isHidden = true
-            return
-        }
-        var s = Theme.label(change)
-        let doc = code.document
-        if !isLoading, doc.added + doc.removed > 0 { s += "  +\(doc.added) −\(doc.removed)" }
-        else if !isLoading, showChanges, change.kind == .modified, change.movedFrom == nil, doc.hiddenChanges == 0, !doc.rows.isEmpty { s += doc.isCompared ? "  no lines changed" : "  no earlier version to compare with" }
-        if !isLoading, doc.hiddenChanges > 0 { s += "  \(doc.hiddenChanges.formatted()) whitespace \(doc.hiddenChanges == 1 ? "change" : "changes") hidden" }
-        if let i = sidebar.ordered.firstIndex(of: current), sidebar.ordered.count > 1 { s += "  \((i + 1).formatted()) of \(sidebar.ordered.count.formatted())" }
-        if comparison != .lastRead { s += "  " + comparisonName }
-        let words = NSMutableAttributedString(string: s.visible, attributes: [.font: status.font!, .foregroundColor: Theme.quietText])
-        if !isLoading, doc.added + doc.removed > 0 {
-            for (part, color) in [("+\(doc.added)", Theme.added), ("−\(doc.removed)", Theme.removed)] { let place = (words.string as NSString).range(of: part); if place.location != NSNotFound { words.addAttribute(.foregroundColor, value: color, range: place) } }
-        }
-        status.setSingleLine(words, truncating: .byTruncatingTail)
-        status.toolTip = s.visible
-        markButton.isHidden = comparison != .lastRead
-        markButton.isEnabled = !isLoading
+        let hidden = desk.hiddenWords
+        hiddenButton.isHidden = hidden == nil
+        hiddenButton.title = hidden ?? ""
+        markButton.isHidden = !desk.can(.markRead)
+        markButton.isEnabled = !desk.isLoading
+        let about = desk.about, colors: [Desk.Tone: NSColor] = [.quiet: Theme.quietText, .added: Theme.added, .removed: Theme.removed], words = NSMutableAttributedString()
+        for (text, tone) in about { words.append(NSAttributedString(string: text, attributes: [.font: status.font!, .foregroundColor: colors[tone]!])) }
+        status.toolTip = words.length > 0 ? words.string : nil
+        if let notice = desk.notice { status.stringValue = notice } else { status.setSingleLine(words, truncating: .byTruncatingTail) }
     }
 
     var isSidebarHidden: Bool { split.splitViewItems.first?.isCollapsed ?? true }
-    @objc func toggleSidebar(_ sender: Any?) {
-        split.splitViewItems[0].isCollapsed.toggle()
-        updateBars()
-    }
-    @objc func toggleCodeMap() { Settings.codeMap.value.toggle() }
 
     /// The bars around the code.
     func updateBars() {
-        activity.show(isSidebarHidden ? nil : sidebar.tab, changes: changes.count)
-        titleBar.back.isEnabled = !back.isEmpty
-        titleBar.forward.isEnabled = !forward.isEmpty
-        titleBar.search.isEnabled = workspace != nil
+        let changes = desk.changes.count, hasFolder = desk.workspace != nil
+        activity.show(isSidebarHidden ? nil : sidebar.tab, changes: changes)
+        titleBar.back.isEnabled = desk.can(.goBack)
+        titleBar.forward.isEnabled = desk.can(.goForward)
+        titleBar.search.isEnabled = hasFolder
         titleBar.side.isChosen = !isSidebarHidden
-        titleBar.split.isChosen = sideBySide
+        titleBar.split.isChosen = desk.isOn(.toggleSideBySide)
         titleBar.map.isChosen = Settings.codeMap.value
-        statusBar.branch.title = (place?.branch ?? place?.commit ?? "").visible.shortened(40)
-        statusBar.branch.isHidden = place == nil
-        statusBar.changes.title = changes.isEmpty ? "No changes" : "\(changes.count.formatted()) changed \(changes.count == 1 ? "file" : "files")"
-        statusBar.changes.isHidden = workspace == nil
-        statusBar.live.isHidden = workspace == nil
-        statusBar.live.isChosen = follow
+        let branch = (desk.place?.branch ?? desk.place?.commit ?? "").visible
+        if window?.subtitle != branch { window?.subtitle = branch }
+        statusBar.branch.title = branch.shortened(40)
+        statusBar.branch.isHidden = desk.place == nil
+        statusBar.changes.title = changes == 0 ? "No changes" : "\(changes.formatted()) changed \(changes == 1 ? "file" : "files")"
+        for v in [statusBar.changes, statusBar.live] { v.isHidden = !hasFolder }
+        statusBar.live.isChosen = desk.isOn(.toggleFollow)
     }
 
     /// Where the reader is in the file: above the code and at the bottom of the window.
     func updatePlace() {
-        let doc = code.document, text = code.textView, hasCode = current != nil && !text.rows.isEmpty && !code.isPreviewing
-        let row = hasCode ? text.showsCursorLine ? text.row(at: text.head) : text.rowRange(in: code.scroll.contentView.bounds).lowerBound : 0
-        let line = hasCode && row < text.rows.count && text.rows[row].isCurrent ? text.rows[row].line : nil
-        statusBar.place.isHidden = !hasCode
-        statusBar.place.title = !hasCode ? "" : !text.showsCursorLine ? "\(Int(doc.rows.last { $0.isCurrent }?.line ?? 0) + 1) lines" : line.map { "Ln \($0 + 1), Col \(text.head - text.characters(ofRow: row).location + 1)" } ?? "Removed line"
-        statusBar.indent.stringValue = !hasCode ? "" : doc.indentation.map { $0.usesTabs ? "Tabs" : "Spaces: \($0.width)" } ?? ""
-        statusBar.ending.stringValue = hasCode ? doc.lineEnding ?? "" : ""
-        statusBar.language.stringValue = current == nil ? "" : doc.languageName ?? (hasCode ? "Plain text" : "")
-        for l in [statusBar.indent, statusBar.ending, statusBar.language] { l.isHidden = l.stringValue.isEmpty }
-        let part = isLoading ? nil : line.flatMap { doc.folding?.around($0)?.fold.name.visible.shortened(60) }
-        let new = (current?.split(separator: "/").map { String($0).visible } ?? []) + (part.map { [$0] } ?? [])
-        if new == crumbs { return }
-        crumbs = new
-        guard let current else { path.stringValue = ""; return }
+        let w = desk.whereabouts, new = desk.crumbs
+        statusBar.place.title = w.line
+        statusBar.place.isHidden = w.line.isEmpty
+        for (label, text) in [(statusBar.indent, w.indent), (statusBar.ending, w.ending), (statusBar.language, w.language)] { label.stringValue = text; label.isHidden = text.isEmpty }
+        if new == shownCrumbs { return }
+        shownCrumbs = new
+        guard let current = desk.current else { path.stringValue = ""; return }
         let s = NSMutableAttributedString(), file = current.split(separator: "/").count - 1
         for (i, name) in new.enumerated() {
             if i > 0 { s.append(NSAttributedString(string: "  ›  ", attributes: [.foregroundColor: Theme.quietText, .font: path.font!])) }
@@ -581,89 +304,8 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         path.setAccessibilityLabel(new.joined(separator: ", "))
     }
 
-    /// Shows a short message next to the file name, then puts the usual text back.
-    /// - Parameters:
-    ///   - canWait: It isn't about something the person just did, so it doesn't push another message away.
-    ///   - stays: Until `endNotice`, or until another message comes.
-    func notify(_ text: String, canWait: Bool = false, stays: Bool = false) {
-        if canWait, notice != nil { laterNotices.append(text); return }
-        notice = text.visible
-        noticeID += 1
-        updateHeader()
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-        if stays { return }
-        let id = noticeID
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noticeTime) { [weak self] in if let self, id == self.noticeID { self.nextNotice() } }
-    }
-    private func nextNotice() {
-        notice = nil
-        updateHeader()
-        if !laterNotices.isEmpty { notify(laterNotices.removeFirst()) }
-    }
-    /// Takes this message away, if it is still there.
-    func endNotice(_ text: String) {
-        if notice == text || notice == nil { nextNotice() }
-    }
-
-    // MARK: Commands
-
-    /// Marks what is on screen as read, and goes on to the next file that isn't.
-    @objc func markRead() {
-        guard let current, changes[current] != nil, !isLoading, comparison == .lastRead else { return }
-        defer { used(.markRead) }
-        let next = nextUnread(after: current)
-        switch code.document.marking {
-        case .content(let d): workspace?.markRead(current, shown: d)
-        case .deleted: workspace?.markRead(current, shown: nil)
-        case .fromDisk: workspace?.markReadFromDisk(current)
-        }
-        if let next { open(next, position: .firstChange) } else { notify("Everything is read") }
-    }
-    @objc func markAllRead() { workspace?.markAllRead() }
-    @objc func toggleChanges() { showChanges.toggle(); reload() }
-    @objc func toggleFollow() { follow.toggle(); lastFollowed = Date(); updateBars() }
-
-    @objc func showFiles() { revealSidebar(tab: 0) }
-    @objc func showChanged() { revealSidebar(tab: 1) }
-    func revealSidebar(tab: Int) {
-        if isSidebarHidden { split.splitViewItems[0].isCollapsed = false }
-        sidebar.showTab(tab)
-    }
-
-    @objc func biggerText() { setTextSize(code.fontSize + 1) }
-    @objc func smallerText() { setTextSize(code.fontSize - 1) }
-    @objc func defaultText() { setTextSize(Settings.fontSize.initial) }
-    private func setTextSize(_ size: CGFloat) { Settings.fontSize.value = min(32, max(9, size)) }
-
-    @objc func copyPath() { if let current { copy(current); notify("Path copied") } }
     /// Replaced in tests, so they never open the real browser.
     var openExternally: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Replaced in tests, so they never touch the real clipboard.
     var pasteboard = NSPasteboard.general
-    func copy(_ text: String) {
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-    }
-
-    @objc func revealInFinder() {
-        guard let workspace else { return }
-        let url = URL(fileURLWithPath: workspace.root + (current.map { "/" + $0 } ?? ""))
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
-    /// Whether a menu command applies now. Each group of commands answers for its own, and nil means it isn't one of them.
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        for answer in [validateFolding, validateCompare, validateHistory, validateSteps, validateTabs, validatePreviews, validateNavigate, validateReview] { if let ok = answer(item) { return ok } }
-        switch item.action {
-        case #selector(markRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
-        case #selector(markChangeRead): return comparison == .lastRead && current.map { changes[$0] != nil } ?? false
-        case #selector(markAllRead): return !unread.isEmpty
-        case #selector(toggleChanges): item.state = showChanges ? .on : .off; return true
-        case #selector(toggleCodeMap): item.state = Settings.codeMap.value ? .on : .off; return true
-        case #selector(toggleFollow): item.state = follow ? .on : .off; return workspace != nil
-        case #selector(copyPath): return current != nil
-        case #selector(revealInFinder): return workspace != nil
-        default: return true
-        }
-    }
 }

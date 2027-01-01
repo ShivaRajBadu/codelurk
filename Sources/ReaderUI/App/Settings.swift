@@ -1,4 +1,5 @@
 import AppKit
+import ReaderCore
 
 /// A choice the person made, kept between launches.
 struct Setting<Value> {
@@ -22,7 +23,7 @@ enum Settings {
 
     static let fontSize = Setting(key: "fontSize", initial: 13.0)
     /// The text size, whatever is stored.
-    static var textSize: CGFloat { min(32, max(9, fontSize.value)) }
+    static var textSize: Double { min(Options.textSizes.upperBound, max(Options.textSizes.lowerBound, fontSize.value)) }
     static let wrapCode = Setting(key: "wrapCode", initial: false)
     static let wrapText = Setting(key: "wrapText", initial: true)
     /// Lines that differ only in spaces and tabs count as unchanged.
@@ -60,4 +61,20 @@ enum Settings {
     static let recentFolders = Setting(key: "recentFolders", initial: [String]())
     /// See `SavedReviews`.
     static let reviews = Setting(key: "reviews", initial: [String: Data]())
+
+    /// What decides how code is shown.
+    static var options: Options {
+        get {
+            var o = Options()
+            (o.ignoresSpaces, o.onlyChanges, o.sideBySide) = (ignoreSpaces.value, onlyChanges.value, sideBySide.value)
+            (o.wrapsCode, o.wrapsText, o.textSize) = (wrapCode.value, wrapText.value, textSize)
+            return o
+        }
+        set {
+            for (s, new) in [(ignoreSpaces, newValue.ignoresSpaces), (onlyChanges, newValue.onlyChanges), (sideBySide, newValue.sideBySide), (wrapCode, newValue.wrapsCode), (wrapText, newValue.wrapsText)] where s.value != new { s.value = new }
+            if fontSize.value != newValue.textSize { fontSize.value = newValue.textSize }
+        }
+    }
+    /// Tells the engine where comments are kept.
+    static func keepReviews() { SavedReviews.store = ({ reviews.value }, { reviews.value = $0 }) }
 }

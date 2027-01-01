@@ -364,7 +364,7 @@ private func checkFetching() {
 private func checkUpdateNews(_ world: Updater.World, latest: (String?, String) -> Void, urgent: (String, String) -> Void, make: () -> Void) {
     for p in ["one", "two"] { write("updates/\(p)/a.txt", "a\n") }
     let saw = Settings.sawTour.value; Settings.sawTour.value = true; Settings.updatesItself.value = ""; Settings.timesAsked.value = 0; Settings.toldVersion.value = ""; Settings.failedUpdate.value = ""; Settings.lastUpdateCheck.value = 0; make()
-    ReaderWindow.noticeTime = 0.3; defer { ReaderWindow.noticeTime = 4 }
+    Desk.noticeTime = 0.3; defer { Desk.noticeTime = 4 }
     var world = world, quits = 0, asked = 0; let get = world.get; world.quit = { quits += 1 }; world.get = { asked += 1; get($0, $1, $2, $3) }
     let app = AppDelegate(); app.open(URL(fileURLWithPath: dir + "/updates/one")); let r = app.readers[0], w = r.window!; w.orderBack(nil); w.setContentSize(NSSize(width: 1100, height: 700))
     var pages: [URL] = []; r.openExternally = { pages.append($0) }

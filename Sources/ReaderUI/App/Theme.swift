@@ -39,8 +39,8 @@ final class LabelCell: NSTableCellView {
 }
 
 extension String {
-    /// For names and words that come from the opened folder, or from git: hidden characters in them can be seen.
-    var visible: String { HiddenCharacters.safe(self) }
+    /// The name at the end of a path. Of the whole disk, that is "/".
+    var lastComponent: String { (self as NSString).lastPathComponent }
 }
 
 enum Theme {
@@ -103,9 +103,5 @@ enum Theme {
     }
     static func badge(_ kind: Change.Kind) -> String {
         switch kind { case .added: return "A"; case .modified: return "M"; case .deleted: return "D" }
-    }
-    static func label(_ change: Change) -> String {
-        if let old = change.movedFrom { return "Moved from \(old.visible)" }
-        switch change.kind { case .added: return "New file"; case .modified: return "Modified"; case .deleted: return "Deleted" }
     }
 }
