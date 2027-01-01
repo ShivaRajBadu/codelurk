@@ -1,9 +1,9 @@
 import AppKit
+import ReaderCore
 
 /// A thin strip beside the scroll bar with marks for places in the whole file. Clicking a mark goes there.
 final class MarkStrip: NSView {
-    enum Kind: UInt8 { case added = 1, removed = 2 }
-    struct Mark: Equatable { var rows: Range<Int>; let kind: Kind }
+    typealias Mark = Document.Mark
     static let width: CGFloat = 9
 
     var marks: [Mark] = [] { didSet { drawn = nil; needsDisplay = true } }

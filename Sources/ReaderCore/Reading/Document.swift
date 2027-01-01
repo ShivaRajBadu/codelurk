@@ -1,90 +1,98 @@
-import AppKit
-import ReaderCore
-
 /// What to load, and how to show it.
-struct DocumentRequest {
+public struct DocumentRequest {
     /// The opened folder, and the file's path inside it.
-    let root: String, rel: String
-    var change: Change?
+    public let root: String, rel: String
+    public var change: Change?
     /// The version to compare with.
-    var earlier: Workspace.Baseline?
+    public var earlier: Workspace.Baseline?
     /// What to show, if that isn't the file on disk.
-    var later: FileContents?
-    var showChanges = true
-    var sideBySide = false
-    var ignoreSpaces = false
+    public var later: FileContents?
+    public var showChanges = true, sideBySide = false, ignoreSpaces = false
     /// Leave out unchanged lines, except these. They are numbered as on screen now.
-    var onlyChanges = false
-    var parts: [ClosedRange<Int32>] = []
+    public var onlyChanges = false, parts: [ClosedRange<Int32>] = []
     /// What is collapsed, numbered as on screen now.
-    var folds: Set<Fold> = []
+    public var folds: Set<Fold> = []
     /// A line to go to, numbered as in the file.
-    var wanted: Int32?
-    /// The size of ordinary text in a preview. Nil shows the source.
-    var previewSize: CGFloat?
-    /// The width there is for a preview.
-    var previewWidth: CGFloat = 800
+    public var wanted: Int32?
     /// The contents on screen now, if the same file is loaded again.
-    var shown: Data?
+    public var shown: Data?
+    /// For files that this system can show other than as text.
+    public var renderer: Renderer?
+    public init(root: String, rel: String) { (self.root, self.rel) = (root, rel) }
+}
+
+/// Shows files other than as text, in whatever way a system has for that. Works on any queue.
+public protocol Renderer {
+    /// A picture, and its size in pixels. Nil if the file isn't one.
+    func picture(_ file: DocumentRequest, _ data: Data) -> (picture: Any, width: Int, height: Int)?
+    /// A formatted page, if one is wanted. The text is nil for files that aren't text.
+    func page(_ file: DocumentRequest, _ data: Data, _ text: SourceText?) -> Any?
 }
 
 /// Everything needed to display one file. Built off the main thread.
-struct Document {
-    enum Marking { case content(Data), deleted, fromDisk }
+public struct Document {
+    public enum Marking { case content(Data), deleted, fromDisk }
+    /// Rows next to each other that were changed in the same way.
+    public struct Mark: Equatable {
+        public enum Kind: UInt8 { case added = 1, removed = 2 }
+        public internal(set) var rows: Range<Int>
+        public let kind: Kind
+    }
 
-    var rows: [Row] = []
-    var text = CodeText()
-    var message: String?
-    var image: NSImage?
-    var preview: LoadedPreview?
+    public var rows: [Row] = [], text = CodeText()
+    public internal(set) var message: String?
+    /// What the system's `Renderer` made.
+    public internal(set) var picture: Any?, page: Any?
     /// The earlier version, when shown side by side.
-    var oldRows: [Row] = []
-    var oldText = CodeText()
+    public internal(set) var oldRows: [Row] = []
+    public internal(set) var oldText = CodeText()
     /// Text for people, such as Markdown, rather than code.
-    var isProse = false
+    public var isProse = false
     /// Whether there was an earlier version to compare it with.
-    var isCompared = false
-    var added = 0
-    var removed = 0
+    public internal(set) var isCompared = false
+    public internal(set) var added = 0
+    public internal(set) var removed = 0
     /// Lines that differ from the earlier version only in spaces, and are shown as unchanged.
-    var hiddenChanges = 0
+    public internal(set) var hiddenChanges = 0
     /// The last row only says how many more there are.
-    var isCut = false
+    public internal(set) var isCut = false
     /// The lines that each row in place of others stands for.
-    var gaps: [ClosedRange<Int32>] = []
+    public internal(set) var gaps: [ClosedRange<Int32>] = []
     private var gapTitles: [String] = []
     /// The rows in place of others that have changes behind them.
-    var changedGaps: Set<Int> = []
+    public internal(set) var changedGaps: Set<Int> = []
     /// What can be collapsed, and what is.
-    var folding: Folding?
-    var folds: Set<Fold> = []
+    public internal(set) var folding: Folding?
+    public internal(set) var folds: Set<Fold> = []
     /// Unchanged lines that are shown because someone asked for them.
-    var parts: [ClosedRange<Int32>] = []
+    public internal(set) var parts: [ClosedRange<Int32>] = []
     /// Where the changes are. Worked out here, since looking at every row takes too long for the window in a long file.
-    private(set) var marks: [MarkStrip.Mark] = []
-    var indentation: Indentation?
+    public private(set) var marks: [Mark] = []
+    public var indentation: Indentation?
     /// How the file ends its lines, if it has more than one.
-    var lineEnding: String?
-    var languageName: String?
-    var marking = Marking.fromDisk
+    public internal(set) var lineEnding: String?
+    public internal(set) var languageName: String?
+    public internal(set) var marking = Marking.fromDisk
     /// Where each line of the text that was on screen is now. Empty if none has moved.
-    var moved: [Int32] = []
-    func newLine(of line: Int32) -> Int32 { moved.isEmpty ? line : moved[min(Int(line), moved.count - 1)] }
+    public internal(set) var moved: [Int32] = []
+    public func newLine(of line: Int32) -> Int32 { moved.isEmpty ? line : moved[min(Int(line), moved.count - 1)] }
 
-    static let maxOpenSize = 20_000_000
-    static let maxHighlightUnits = 1_500_000
+    public static let maxOpenSize = 20_000_000
+    public static let maxHighlightUnits = 1_500_000
     /// Very long lines, as in minified files, take long to draw.
-    static let maxLineUnits = 20_000
+    public static let maxLineUnits = 20_000
     /// More rows than this can't be placed exactly on screen.
-    static let maxRows = 500_000
+    public static let maxRows = 500_000
 
-    static func load(_ request: DocumentRequest) -> Document {
-        let path = request.root + "/" + request.rel, name = request.rel.lastComponent, change = request.change
+    public init() {}
+
+    public static func load(_ request: DocumentRequest) -> Document {
+        let path = request.root + "/" + request.rel, name = request.rel.lastPart, change = request.change
         var doc = Document()
         var old: SourceText?
         if case .content(let d)? = request.earlier { old = SourceText(data: d) }
         let byName = Language.forFile(name)
-        doc.isProse = byName?.isProse == true || ["txt", "text"].contains((name as NSString).pathExtension.lowercased())
+        doc.isProse = byName?.isProse == true || ["txt", "text"].contains(name.fileEnding)
 
         var st = stat(), data = Data()
         var isGone = false
@@ -114,18 +122,15 @@ struct Document {
             data = found
         }
         doc.marking = .content(data)
-        let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
-        if Picture.extensions.contains((name as NSString).pathExtension.lowercased()), let (image, pixels) = Picture.decode(data) {
-            doc.image = image
-            doc.message = "\(Int(pixels.width)) × \(Int(pixels.height)) pixels, \(size)"
+        if let (picture, width, height) = request.renderer?.picture(request, data) {
+            doc.picture = picture
+            doc.message = "\(width) × \(height) pixels, \(data.count.sizeForPeople)"
             return doc
         }
         let text = SourceText(data: data)
-        if let previewSize = request.previewSize, !data.isEmpty {
-            doc.preview = PreviewType.load(PreviewInput(root: request.root, rel: request.rel, data: data, text: text, size: previewSize, width: request.previewWidth))
-        }
+        if !data.isEmpty { doc.page = request.renderer?.page(request, data, text) }
         guard let new = text else {
-            if doc.preview == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
+            if doc.page == nil { doc.message = "This is a binary file, so it can’t be shown as text." }
             return doc
         }
         let language = Language.forFile(name, text: new)
@@ -154,13 +159,13 @@ struct Document {
             return first...max(first, doc.newLine(of: p.upperBound))
         }
         // A formatted page always shows everything, and comments on it need all its lines.
-        let hides = request.onlyChanges && doc.added + doc.removed > 0 && doc.preview == nil
+        let hides = request.onlyChanges && doc.added + doc.removed > 0 && doc.page == nil
         let symbols = language.flatMap { new.units.count <= maxHighlightUnits ? Symbol.list(new, $0) : nil } ?? []
         let folding = Folding(symbols, new)
         doc.folding = folding
         doc.folds = folding.find(request.folds, line: doc.newLine)
         if let line = request.wanted { doc.folds = doc.folds.filter { f in !folding.parts.contains { $0.fold == f && $0.lines.contains(line) } } }
-        let folds = doc.preview == nil ? doc.folds : []
+        let folds = doc.page == nil ? doc.folds : []
         // Characters that can't be seen must not be left out without a word.
         let kept = hides || !folds.isEmpty ? HiddenCharacters.lines(new) : []
         /// All rows that go away, for either reason.
@@ -205,8 +210,8 @@ struct Document {
             let kind = rows[i].kind
             if kind == .same || kind == .gap && !changedGaps.contains(i) { continue }
             // Beside the earlier version, an empty row stands for a removed line.
-            let mark: MarkStrip.Kind = kind == .added || kind == .gap ? .added : .removed
-            if let last = marks.last, last.kind == mark, last.rows.upperBound == i { marks[marks.count - 1].rows = last.rows.lowerBound..<i + 1 } else { marks.append(.init(rows: i..<i + 1, kind: mark)) }
+            let mark: Mark.Kind = kind == .added || kind == .gap ? .added : .removed
+            if let last = marks.last, last.kind == mark, last.rows.upperBound == i { marks[marks.count - 1].rows = last.rows.lowerBound..<i + 1 } else { marks.append(Mark(rows: i..<i + 1, kind: mark)) }
         }
     }
 
@@ -214,9 +219,12 @@ struct Document {
     /// - Parameter both: The rows with what changed on either side.
     private mutating func hide(_ ranges: [Range<Int>], in rows: inout [Row], _ both: [Row], _ symbols: [Symbol]) {
         guard !ranges.isEmpty else { return }
-        var closed = IndexSet()
-        for p in folding?.parts ?? [] where folds.contains(p.fold) { closed.insert(integersIn: Int(p.lines.lowerBound)...Int(p.lines.upperBound)) }
-        var out: [Row] = [], at = 0, next = 0
+        // The lines that are collapsed, in order and never touching each other.
+        var closed: [ClosedRange<Int32>] = []
+        for p in folding?.parts ?? [] where folds.contains(p.fold) {
+            if let last = closed.last, p.lines.lowerBound <= last.upperBound + 1 { closed[closed.count - 1] = last.lowerBound...max(last.upperBound, p.lines.upperBound) } else { closed.append(p.lines) }
+        }
+        var out: [Row] = [], at = 0, next = 0, fold = 0
         for r in ranges {
             out += rows[at..<r.lowerBound]
             let lines = rows[r].filter(\.isCurrent), changed = both[r].filter(\.isChange).count
@@ -225,9 +233,10 @@ struct Document {
             if changed > 0 { changedGaps.insert(out.count) }
             out.append(Row(kind: .gap, line: first))
             gaps.append(first...(lines.last?.line ?? first))
-            let isFold = closed.intersects(integersIn: Int(first)...Int(gaps.last!.upperBound))
-            var title = "⋯  \(r.count.formatted()) \(changed > 0 ? "" : isFold ? "" : "unchanged ")\(r.count == 1 ? "line" : "lines")"
-            if changed > 0 { title += ", \(changed.formatted()) changed" }
+            while fold < closed.count, closed[fold].upperBound < first { fold += 1 }
+            let isFold = fold < closed.count && closed[fold].lowerBound <= gaps.last!.upperBound
+            var title = "⋯  \(r.count.forPeople) \(changed > 0 ? "" : isFold ? "" : "unchanged ")\(r.count == 1 ? "line" : "lines")"
+            if changed > 0 { title += ", \(changed.forPeople) changed" }
             if !isFold, let after = rows[r.upperBound...].first(where: \.isCurrent) {
                 while next < symbols.count, symbols[next].line < after.line { next += 1 }
                 if let around = symbols[..<next].suffix(500).last(where: { $0.lastLine >= after.line }) { title += "  \(around.name)" }
@@ -238,7 +247,7 @@ struct Document {
         rows = out + rows[at...]
     }
 
-    private static func tooLarge(_ size: Int) -> String { "This file is too large to show (\(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)))." }
+    private static func tooLarge(_ size: Int) -> String { "This file is too large to show (\(size.sizeForPeople))." }
 
     /// Joins the text of all rows, and moves the colours and the marked words along. `rest` is the number of rows left out at the end.
     private mutating func compose(new: SourceText, old: SourceText?, language: Language?, words: [Range<Int>] = [], oldWords: [Range<Int>] = [], rest: Int = 0) {
@@ -255,14 +264,14 @@ struct Document {
            starts.indices.allSatisfy({ ($0 + 1 < starts.count ? starts[$0 + 1] : new.units.count) - starts[$0] <= Self.maxLineUnits }) {
             var units = new.units
             if units.last == 10 { units.removeLast() }
-            text = CodeText(units: units, tokens: newTokens, starts: starts.map(Int32.init), words: words.map { NSRange($0) }, depths: newDepths)
+            text = CodeText(units: units, tokens: newTokens, starts: starts.map(Int32.init), words: words, depths: newDepths)
             return
         }
         var units: [UInt16] = []
         units.reserveCapacity(new.units.count + 64)
         var spans: [Token] = []
         spans.reserveCapacity(newTokens.count)
-        var marked: [NSRange] = []
+        var marked: [Range<Int>] = []
         // Rows visit each version's lines in order, so one cursor per version is enough.
         var newCursor = 0, oldCursor = 0, newWord = 0, oldWord = 0
 
@@ -281,7 +290,7 @@ struct Document {
             }
             while word < words.count, words[word].lowerBound < r.upperBound {
                 let place = words[word]
-                if place.lowerBound >= r.lowerBound { marked.append(NSRange(location: place.lowerBound + shift, length: place.count)) }
+                if place.lowerBound >= r.lowerBound { marked.append(place.lowerBound + shift..<place.upperBound + shift) }
                 word += 1
             }
             if end < r.upperBound { units.append(contentsOf: Array("  … \(r.upperBound - end) more characters".utf16)) }
@@ -309,7 +318,7 @@ struct Document {
             rows.append(Row(kind: .filler, line: 0))
             units.append(10)
             places.append(Int32(units.count))
-            units += Array("… \(rest.formatted()) more \(rest == 1 ? "line isn’t" : "lines aren’t") shown".utf16)
+            units += Array("… \(rest.forPeople) more \(rest == 1 ? "line isn’t" : "lines aren’t") shown".utf16)
         }
         text = CodeText(units: units, tokens: spans, starts: places, words: marked, depths: depths)
     }

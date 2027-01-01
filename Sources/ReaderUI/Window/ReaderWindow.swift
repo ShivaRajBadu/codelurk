@@ -418,8 +418,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
         }
         if code.isFinding { request.parts = [0 ... .max]; request.folds = [] } // A search that goes on must see the whole file.
         if isSame, case .content(let d) = code.document.marking { request.shown = d }
-        request.previewSize = isPreviewed(rel) ? code.fontSize + 1 : nil
-        request.previewWidth = code.bounds.width - (NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0)
+        request.renderer = PageRenderer(size: isPreviewed(rel) ? code.fontSize + 1 : nil, width: code.bounds.width - (NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0))
         versions(rel) { [weak self] earlier, later in
             request.earlier = earlier
             request.later = later

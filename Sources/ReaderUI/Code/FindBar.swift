@@ -7,15 +7,13 @@ final class FindBar: NSView, NSSearchFieldDelegate {
     let field = NSSearchField()
     let count = NSTextField(labelWithString: "")
     private weak var text: CodeTextView?
+    private let finding: Finding
     var onClose: (() -> Void)?
-    /// Where the search started, so typing more of a word doesn't move further down the file.
-    private var origin = 0
-    private var request = 0
     static let height: CGFloat = 34
-    static let maxMatches = 50_000
 
     init(_ text: CodeTextView) {
         self.text = text
+        finding = Finding(text.sheet)
         super.init(frame: .zero)
         field.placeholderString = "Find in this file"
         field.toolTip = "Ignores case unless you type a capital letter"
@@ -50,75 +48,39 @@ final class FindBar: NSView, NSSearchFieldDelegate {
 
     /// Puts the cursor in the field, starting from the selected words if there are any.
     func begin() {
-        guard let text else { return }
-        let s = text.selectedRange(), words = s.length > 0 && s.length <= 200 ? text.substring(s) : ""
-        origin = s.location
-        if !words.isEmpty, !words.contains(where: \.isNewline) { field.stringValue = words }
+        if let words = finding.begin() { field.stringValue = words }
         window?.makeFirstResponder(field)
         field.selectText(nil)
         search(jump: false)
     }
 
-    /// Looks for the text again. Off the main thread, since a file can be large. Without `jump` the view stays where it is.
+    /// Looks for the text again. Without `jump` the view stays where it is.
     func search(jump: Bool) {
-        guard let text else { return }
-        request += 1
-        let id = request, units = text.text.units, words = field.stringValue
-        if words.isEmpty { show([], jump: false); return }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let found = Self.matches(of: words, in: units)
-            DispatchQueue.main.async { if let self, id == self.request { self.show(found, jump: jump) } }
+        finding.search(field.stringValue) { [weak self] first in
+            self?.text?.needsDisplay = true
+            if jump, let first { self?.go(to: first) }
+            self?.update()
         }
     }
 
-    static func matches(of words: String, in units: [UInt16]) -> [NSRange] {
-        units.withUnsafeBufferPointer { p in
-            guard let base = p.baseAddress else { return [] }
-            let s = NSString(charactersNoCopy: UnsafeMutablePointer(mutating: base), length: units.count, freeWhenDone: false)
-            let options: NSString.CompareOptions = words.contains { $0.isUppercase } ? [.literal] : [.literal, .caseInsensitive]
-            var out: [NSRange] = [], from = 0
-            while out.count < maxMatches {
-                let r = s.range(of: words, options: options, range: NSRange(location: from, length: s.length - from))
-                if r.length == 0 { break }
-                out.append(r)
-                from = NSMaxRange(r)
-            }
-            return out
-        }
-    }
-
-    private func show(_ found: [NSRange], jump: Bool) {
+    private func go(to match: Range<Int>) {
         guard let text else { return }
-        text.matches = found
-        if jump, let first = found.first(where: { $0.location >= origin }) ?? found.first { go(to: first) }
-        update()
+        text.setSelectedRange(NSRange(match))
+        text.scrollRangeToVisible(NSRange(match), margin: text.visibleRect.height / 4)
     }
-    private func go(to match: NSRange) {
-        guard let text else { return }
-        text.setSelectedRange(match)
-        text.scrollRangeToVisible(match, margin: text.visibleRect.height / 4)
-    }
-
-    private func update() {
-        guard let text else { return }
-        let all = text.matches, here = text.selectedRange()
-        let total = all.count >= Self.maxMatches ? "\(all.count.formatted())+" : all.count.formatted()
-        count.stringValue = field.stringValue.isEmpty ? "" : all.isEmpty ? "No matches" : (all.firstIndex(of: here).map { "\(($0 + 1).formatted()) of " } ?? "") + total + (all.contains(here) ? "" : all.count == 1 ? " match" : " matches")
-    }
+    private func update() { count.stringValue = finding.count }
 
     @objc func next() { step(forward: true) }
     @objc func previous() { step(forward: false) }
-    /// Goes on from the cursor, and from the other end after the last match.
     private func step(forward: Bool) {
-        guard let text, !text.matches.isEmpty else { NSSound.beep(); return }
-        let here = text.selectedRange(), all = text.matches
-        go(to: forward ? all.first { $0.location > here.location || ($0.location == here.location && here.length == 0) } ?? all[0] : all.last { $0.location < here.location } ?? all[all.count - 1])
+        guard let match = finding.next(forward) else { NSSound.beep(); return }
+        go(to: match)
         update()
     }
 
     @objc func close() {
-        request += 1
-        text?.matches = []
+        finding.end()
+        text?.needsDisplay = true
         onClose?()
     }
 

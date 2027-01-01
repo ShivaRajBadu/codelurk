@@ -134,4 +134,10 @@ extension String {
     var parentFolder: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[..<$0]) } ?? "" }
     /// "main.ts" for "src/app/main.ts".
     var lastPart: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[utf8.index(after: $0)...]) } ?? self }
+    /// "ts" for "src/app/main.ts", in small letters. Nothing for ".env" and "Makefile".
+    var fileEnding: String {
+        let name = lastPart
+        guard let dot = name.utf8.lastIndex(of: UInt8(ascii: ".")), dot > name.startIndex else { return "" }
+        return name[name.utf8.index(after: dot)...].lowercased()
+    }
 }

@@ -35,7 +35,7 @@ func checkChangeList() {
     check(reader.changes["a.txt"] != nil, "until the last one, the file stays in the list")
     write("a.txt", lines([10: "ten", 150: "x\r\ny", 290: "", 200: "later"])); wait(nil) { !reader.isLoading && code.hunks.count == 2 }; check(true, "a later edit is still noticed")
     try! whole.write(to: URL(fileURLWithPath: dir + "/a.txt")); marked(1, "and forgotten when undone")
-    _ = code.jumpToChange(forward: false); _ = code.jumpToChange(forward: true); if code.changeAtCursor == nil { text.setSelectedRange(text.characters(ofRow: code.hunks[0])); text.showsCursorLine = true }
+    _ = code.jumpToChange(forward: false); _ = code.jumpToChange(forward: true); if code.sheet.changeAtCursor == nil { text.setSelectedRange(text.characters(ofRow: code.hunks[0])); text.showsCursorLine = true }
     reader.markChangeRead(); wait("the last change takes the file off the list") { reader.changes["a.txt"] == nil }
     check(fm.contents(atPath: dir + "/a.txt") == whole, "and the file itself was never touched")
     wait(nil) { !reader.isLoading }; check(reader.current == reader.sidebar.ordered.first, "then the next file opens (\(reader.current ?? ""))")

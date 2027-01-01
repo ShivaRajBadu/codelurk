@@ -80,7 +80,7 @@ extension ReaderWindow {
     @objc func markChangeRead() {
         guard let current, changes[current] != nil, !isLoading, comparison == .lastRead, let workspace else { return }
         guard case .content(let shown) = code.document.marking, !code.isPreviewing, changes[current]?.kind == .modified, changes[current]?.movedFrom == nil else { markRead(); return }
-        guard let place = code.changeAtCursor else { notify("Click the change first"); return }
+        guard let place = code.sheet.changeAtCursor else { notify("Click the change first"); return }
         let id = generation
         workspace.markChangeRead(current, line: Int(place.line), isOld: place.kind == .removed, shown: shown, ignoringSpaces: Settings.ignoreSpaces.value) { [weak self] result in
             guard let self else { return }

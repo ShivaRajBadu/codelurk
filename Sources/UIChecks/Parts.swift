@@ -42,7 +42,7 @@ func checkParts() {
     openAndWait("same.swift"); openAndWait("a.swift"); reader.goTo(line: 999); loaded("going to a hidden line shows it") { shows(1000) }
     check(!shows(990) && text.row(at: text.selectedRange().location) == text.row(ofLine: 999), "with a few around it, and goes there")
     let row = gaps()[0]; text.setSelectedRange(NSRange(location: text.characters(ofRow: row).location, length: 0)); text.showsCursorLine = true
-    check(code.selectedLines() == nil && code.changeAtCursor == nil, "the row itself is neither a line nor a change")
+    check(code.selectedLines() == nil && code.sheet.changeAtCursor == nil, "the row itself is neither a line nor a change")
     text.setSelectedRange(NSUnionRange(text.characters(ofRow: row - 1 < 0 ? row : row - 1), text.characters(ofRow: row + 1)))
     if let s = code.selectedLines() { check(!s.removed && s.code.contains("unchanged lines") && s.last == Int(text.rows[row + 1].line) + 1, "a comment across it says that lines are left out") } else { check(false, "a comment across it") }
     let find = NSMenuItem(); find.tag = NSTextFinder.Action.showFindInterface.rawValue

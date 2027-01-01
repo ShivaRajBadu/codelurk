@@ -37,13 +37,13 @@ final class CodeMap: NSView {
         Theme.background.setFill()
         bounds.fill()
         guard let t = textView, let context = NSGraphicsContext.current?.cgContext else { return }
-        let rows = visibleRows, top = 4 - offset, h = Self.rowHeight, unit = (bounds.width - 8) / CGFloat(Self.columns)
+        let rows = visibleRows, all = t.rows, text = t.text, top = 4 - offset, h = Self.rowHeight, unit = (bounds.width - 8) / CGFloat(Self.columns)
         var plain: [CGRect] = [], colored: [TokenKind: [CGRect]] = [:]
         for i in rows {
-            let y = top + CGFloat(i) * h, row = t.rows[i]
+            let y = top + CGFloat(i) * h, row = all[i]
             if row.kind == .added || row.kind == .removed { (row.kind == .added ? Theme.addedRow : Theme.removedRow).setFill(); NSRect(x: 0, y: y, width: bounds.width, height: h).fill(using: .sourceOver) }
             let r = t.characters(ofRow: i), end = min(NSMaxRange(r), r.location + Self.columns)
-            var k = t.firstToken(endingAfter: r.location), column = 0, at = r.location
+            var k = t.sheet.firstToken(endingAfter: r.location), column = 0, at = r.location
             /// Adds a word, or a part of one with its own colour.
             func add(_ from: Int, _ to: Int, _ kind: TokenKind?) {
                 let box = CGRect(x: 4 + CGFloat(from) * unit, y: y, width: CGFloat(to - from) * unit, height: h - 0.6)
@@ -51,9 +51,9 @@ final class CodeMap: NSView {
             }
             var start: Int?, kind: TokenKind?
             while at < end, column < Self.columns {
-                let c = t.text.units[at]
-                while k < t.text.tokens.count, Int(t.text.tokens[k].start + t.text.tokens[k].length) <= at { k += 1 }
-                let now = k < t.text.tokens.count && Int(t.text.tokens[k].start) <= at ? t.text.tokens[k].kind : nil, isSpace = c == 32 || c == 9
+                let c = text.units[at]
+                while k < text.tokens.count, Int(text.tokens[k].start + text.tokens[k].length) <= at { k += 1 }
+                let now = k < text.tokens.count && Int(text.tokens[k].start) <= at ? text.tokens[k].kind : nil, isSpace = c == 32 || c == 9
                 if let s = start, isSpace || now != kind { add(s, column, kind); start = nil }
                 if !isSpace, start == nil { start = column; kind = now }
                 column += c == 9 ? Indentation.tab : 1

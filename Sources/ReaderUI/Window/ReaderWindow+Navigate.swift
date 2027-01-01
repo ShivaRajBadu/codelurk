@@ -34,7 +34,7 @@ extension ReaderWindow {
     @objc func goToHidden() {
         // A preview doesn't show them, so this goes to the source.
         if code.isPreviewing, let current, let first = code.document.text.hidden.first {
-            open(current, position: .match(line: code.document.rows[code.textView.row(at: first.location)].line, text: ""))
+            open(current, position: .match(line: code.document.rows[code.sheet.row(at: first.lowerBound)].line, text: ""))
             return
         }
         code.textView.goToNextHidden()
@@ -56,7 +56,7 @@ extension ReaderWindow {
         open(current, position: .match(line: line, text: ""))
     }
 
-    var nameAtCursor: String? { code.textView.name(at: code.textView.selectedRange().location) }
+    var nameAtCursor: String? { code.sheet.name(at: code.sheet.selection.lowerBound) }
     @objc func goToDefinitionAtCursor() { if let n = nameAtCursor { goToDefinition(of: n) } else { notify("Click a name first") } }
     @objc func findUsesAtCursor() { if let n = nameAtCursor { findUses(of: n) } else { notify("Click a name first") } }
 

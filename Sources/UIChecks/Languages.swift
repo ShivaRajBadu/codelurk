@@ -17,7 +17,7 @@ func checkLanguages() {
 
     // Shown, with nothing else moved
     openAndWait("evil.swift")
-    let real = evil.joined(separator: "\n"), units = Array(real.utf16), hidden = text.text.hidden, button = reader.hiddenButton
+    let real = evil.joined(separator: "\n"), units = Array(real.utf16), hidden = text.text.hidden.map { NSRange($0) }, button = reader.hiddenButton
     check(Array(text.string.utf16) == units && text.text.shown.count == units.count, "the text itself stays as it is")
     let shown = String(decoding: text.text.shown, as: UTF16.self)
     check(shown.contains("let ad▯min = \"user⇄ ⇄// only admins⇄ ⇄\"") && shown.contains("\tif x▯y { ␛[31m }") && shown.contains("क्\u{200D}ष 👨‍👩‍👧 ❤️"), "hidden characters have signs, and ordinary text is left alone")
@@ -27,7 +27,7 @@ func checkLanguages() {
         let r = text.characters(ofRow: row)
         var i = r.location, last: CGFloat = 0
         while i < NSMaxRange(r) {
-            let next = text.character(from: i, true), place = text.rects(for: NSRange(location: i, length: next - i))
+            let next = text.sheet.character(from: i, true), place = text.rects(for: NSRange(location: i, length: next - i))
             if place.count != 1 || place[0].width <= 1 { wrong.append("\(row):\(i - r.location) has no width") }
             else if !(i...next).contains(text.index(at: NSPoint(x: place[0].midX, y: place[0].midY))) || place[0].minX < last - 0.1 { wrong.append("\(row):\(i - r.location) is elsewhere") }
             last = place.first?.minX ?? last
@@ -36,16 +36,16 @@ func checkLanguages() {
     }
     check(wrong.isEmpty, "every sign takes room, and a click lands on it, left to right \(wrong)")
     let override = (real as NSString).range(of: "\u{202E}", options: .literal).location
-    check(text.character(from: override, true) == override + 1 && text.character(from: override + 1, false) == override, "the arrow keys stop at each")
+    check(text.sheet.character(from: override, true) == override + 1 && text.sheet.character(from: override + 1, false) == override, "the arrow keys stop at each")
     let tags = hidden.first { $0.length == 10 } ?? hidden[0]
-    check(tags.length == 10 && text.character(from: tags.location, true) == tags.location + 2, "a sign of two halves is one step")
+    check(tags.length == 10 && text.sheet.character(from: tags.location, true) == tags.location + 2, "a sign of two halves is one step")
 
     // Copying and finding use what is really there
     text.setSelectedRange(text.characters(ofRow: 1)); text.copy(nil)
     check(Array(copied().utf16) == Array(evil[1].utf16), "copying gives the real text")
     let i = (real as NSString).range(of: "min =", options: .literal).location
-    check(text.name(at: i) == "ad\u{200B}min", "a name with something hidden is another name")
-    check(FindBar.matches(of: "admin", in: text.text.units).map(\.location) == [(real as NSString).range(of: "admins", options: .literal).location] && FindBar.matches(of: "ad\u{200B}min", in: text.text.units).count == 1 && FindBar.matches(of: "\u{202E}", in: text.text.units).count == 1, "finding looks at the real text")
+    check(text.sheet.name(at: i) == "ad\u{200B}min", "a name with something hidden is another name")
+    check(Sheet.matches(of: "admin", in: text.text.units).map(\.lowerBound) == [(real as NSString).range(of: "admins", options: .literal).location] && Sheet.matches(of: "ad\u{200B}min", in: text.text.units).count == 1 && Sheet.matches(of: "\u{202E}", in: text.text.units).count == 1, "finding looks at the real text")
 
     // Going from one to the next
     text.setSelectedRange(NSRange(location: 0, length: 0))

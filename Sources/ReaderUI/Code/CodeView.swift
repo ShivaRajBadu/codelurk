@@ -12,7 +12,8 @@ final class CodeView: NSView {
     private var messageCenter: NSLayoutConstraint!
     private var messageBottom: NSLayoutConstraint!
     private(set) var fontSize: CGFloat
-    private(set) var document = Document()
+    var sheet: Sheet { textView.sheet }
+    var document: Document { sheet.document }
     private(set) lazy var findBar = FindBar(textView)
     private var barHeight: NSLayoutConstraint!
     private let barPlace = NSView()
@@ -122,11 +123,10 @@ final class CodeView: NSView {
         messageBottom.isActive = image != nil
     }
 
-    func show(message text: String, image: NSImage? = nil) {
+    func show(message text: String, image: NSImage? = nil, document: Document = Document()) {
         removePreview()
         show(image: image)
-        document = Document()
-        textView.show([], CodeText())
+        textView.show(document)
         message.stringValue = text
         message.isHidden = false
         barHeight.constant = 0
@@ -147,31 +147,26 @@ final class CodeView: NSView {
 
     func show(_ doc: Document, position: Position) {
         defer { nextAnchor = nil }
-        if let m = doc.message { show(message: m, image: doc.image); document = doc; return }
+        if let m = doc.message { show(message: m, image: doc.image, document: doc); return }
         show(image: nil)
         let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: self) == true && !isFinding
         var anchor: (line: Int32, offset: CGFloat)?, isSameFile = false
-        var selection: (from: Spot, to: Spot, isJump: Bool)?
+        var selection: Sheet.Kept?
         if case .keep = position {
             isSameFile = true
             anchor = (nextAnchor ?? preview?.topLine.map { (Int32($0), 0) } ?? topAnchorLine()).map { (doc.newLine(of: $0.line), $0.offset) }
-            let s = textView.selectedRange()
-            if textView.showsCursorLine, let from = spot(at: s.location, doc), let to = spot(at: NSMaxRange(s), doc) { selection = (from, to, selectedRow != nil) }
+            selection = sheet.kept(for: doc)
         }
         let before = preview
         show(preview: doc.preview, isSameFile: isSameFile)
         let x = scroll.contentView.bounds.minX
-        document = doc
         message.isHidden = !doc.rows.isEmpty || preview != nil
         message.stringValue = message.isHidden ? "" : "This file is empty."
         // Under a preview the source is hidden, or the keyboard and VoiceOver would still reach it.
         scroll.isHidden = doc.rows.isEmpty || preview != nil
         gutter.isHidden = scroll.isHidden
         gutter.show(doc)
-        selectedRow = nil
-        textView.isProse = doc.isProse
-        textView.guides = doc.isProse ? 0 : doc.indentation?.width ?? 0
-        textView.show(doc.rows, doc.text)
+        textView.show(doc)
         marks.marks = showsMarks ? doc.marks : []
         marks.isHidden = scroll.isHidden || marks.marks.isEmpty
         marksWidth.constant = marks.isHidden ? 0 : MarkStrip.width
@@ -185,11 +180,10 @@ final class CodeView: NSView {
         switch position {
         case .top, .part: scroll(toRow: 0, offset: 0)
         case .firstChange, .lastChange:
-            let all = hunks
-            var row = all.first
-            if case .lastChange = position { row = all.last }
+            var row = hunks.first
+            if case .lastChange = position { row = hunks.last }
             scroll(toRow: row ?? 0, offset: row == nil ? 0 : scroll.contentView.bounds.height / 4)
-            selectedRow = row // Next Change goes on from here.
+            sheet.jumped = row
         case .match(let line, let query):
             // The file may have been edited since the search, so the line can be gone.
             guard let row = textView.row(ofLine: line) ?? doc.rows.indices.last else { break }
@@ -200,10 +194,7 @@ final class CodeView: NSView {
         case .keep:
             if let anchor, let row = textView.row(ofLine: anchor.line) { scroll(toRow: row, offset: anchor.offset, x: x) }
         }
-        if let selection, let from = index(of: selection.from), let to = index(of: selection.to) {
-            textView.setSelectedRange(NSRange(location: min(from, to), length: abs(to - from)))
-            if selection.isJump { selectedRow = textView.row(at: from) }
-        }
+        if let selection { sheet.restore(selection); textView.selectionChanged() }
         if let preview {
             switch position {
             case .restore(let line), .match(let line, _): _ = preview.show(line: Int(line), isJump: false)
@@ -219,18 +210,6 @@ final class CodeView: NSView {
         if isFinding { findBar.search(jump: false) }
     }
 
-    /// A place in the text that can be found again after an edit.
-    private struct Spot { let kind: Row.Kind, line: Int32, column: Int }
-    private func spot(at index: Int, _ new: Document) -> Spot? {
-        guard !textView.rows.isEmpty else { return nil }
-        let i = textView.row(at: index), row = textView.rows[i]
-        return row.kind == .filler || row.kind == .gap ? nil : Spot(kind: row.isCurrent ? .same : .removed, line: row.isCurrent ? new.newLine(of: row.line) : row.line, column: index - textView.characters(ofRow: i).location)
-    }
-    private func index(of s: Spot) -> Int? {
-        guard let i = s.kind == .same ? textView.row(ofLine: s.line) : textView.rows.firstIndex(where: { $0.kind == .removed && $0.line == s.line }) else { return nil }
-        let r = textView.characters(ofRow: i)
-        return r.location + min(s.column, r.length)
-    }
     /// The part of a preview that takes the keyboard.
     private static func focusable(_ v: NSView) -> NSView? {
         if v.isHidden { return nil }
@@ -259,43 +238,10 @@ final class CodeView: NSView {
     var topLine: Int32 { preview?.topLine.map(Int32.init) ?? topAnchorLine()?.line ?? 0 }
 
     /// The selected lines, or the line with the cursor, as they are numbered in the current file.
-    /// The earlier version, beside the current one, gives the rows of that one: both have equally many.
-    func selectedLines(beside right: [Row]? = nil) -> (first: Int, last: Int, code: String, removed: Bool)? {
-        let rows = textView.rows, range = textView.selectedRange()
-        guard !rows.isEmpty, document.message == nil else { return nil }
-        if let preview {
-            guard let lines = preview.selectedLines()?.lines, let a = textView.row(ofLine: Int32(lines.lowerBound)) else { return nil }
-            let shown = rows[a...].prefix { !$0.isCurrent || $0.line <= lines.upperBound }.indices.filter { rows[$0].isCurrent }
-            return (lines.lowerBound + 1, lines.lowerBound + max(1, shown.count), shown.map { textView.substring(textView.characters(ofRow: $0)) }.joined(separator: "\n"), false)
-        }
-        // Without a cursor, what counts is the first line on screen.
-        let visible = textView.rowRange(in: scroll.contentView.bounds)
-        let a = textView.showsCursorLine ? textView.row(at: range.location) : visible.first { rows[$0].isCurrent } ?? visible.lowerBound
-        // Dragging to the start of the next line doesn't include that line.
-        let b = range.length == 0 ? a : textView.row(at: NSMaxRange(range) - 1)
-        func code(_ some: [Int]) -> String { some.map { textView.substring(textView.characters(ofRow: $0)) }.joined(separator: "\n") }
-        if let other = right {
-            guard other.count == rows.count else { return nil }
-            let some = (a...b).filter { rows[$0].kind != .filler && rows[$0].kind != .gap }
-            if let first = some.first, let last = some.last, some.allSatisfy({ rows[$0].kind == .same }) { return (Int(other[first].line) + 1, Int(other[last].line) + 1, code(some), false) }
-            let near = other[...a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
-            return some.isEmpty ? nil : (near, near, code(some), true)
-        }
-        let current = (a...b).filter { rows[$0].isCurrent }
-        if let first = current.first, let last = current.last { return (Int(rows[first].line) + 1, Int(rows[last].line) + 1, code((a...b).filter { rows[$0].isCurrent || rows[$0].kind == .gap }), false) }
-        let removed = (a...b).filter { rows[$0].kind == .removed }
-        if removed.isEmpty { return nil } // Only a row in place of hidden lines.
-        let near = rows[..<a].last { $0.isCurrent }.map { Int($0.line) + 1 } ?? 1
-        return (near, near, code(removed), true)
-    }
-
-    /// The changed row at the cursor, or the one that was jumped to last.
-    var changeAtCursor: Row? {
-        guard let i = textView.showsCursorLine ? textView.row(at: textView.selectedRange().location) : selectedRow, textView.rows.indices.contains(i) else { return nil }
-        let row = textView.rows[i]
-        // Beside the earlier version, an empty row stands for the removed line next to it.
-        if row.kind == .filler { return document.oldRows.indices.contains(i) && document.oldRows[i].kind == .removed ? document.oldRows[i] : nil }
-        return row.isChange ? row : nil
+    /// The earlier version, beside the current one, gives the rows of that one.
+    func selectedLines(beside right: [Row]? = nil) -> Sheet.Lines? {
+        if let preview { return preview.selectedLines().flatMap { sheet.lines($0.lines) } }
+        return sheet.selectedLines(visible: textView.rowsOnScreen, beside: right)
     }
 
     /// Where the selection is on screen, for placing a popover.
@@ -308,20 +254,11 @@ final class CodeView: NSView {
         return visible.isEmpty ? NSRect(x: textView.visibleRect.minX + 40, y: textView.visibleRect.midY, width: 1, height: 1) : visible
     }
 
-    /// First row of each block of changed lines.
-    var hunks: [Int] {
-        let all = document.marks
-        return all.indices.filter { $0 == 0 || all[$0 - 1].rows.upperBound < all[$0].rows.lowerBound }.map { all[$0].rows.lowerBound }
-    }
-
+    var hunks: [Int] { sheet.hunks }
     /// Goes to the next or previous change. Returns false if there are no more in this file.
     func jumpToChange(forward: Bool) -> Bool {
-        if scroll.isHidden { return false }
-        let all = hunks, quarter = scroll.contentView.bounds.height / 4
-        // After scrolling away by hand, continue from what is on screen instead of the last jump.
-        let caret = selectedRow.flatMap { textView.rowRange(in: scroll.contentView.bounds).contains($0) ? $0 : nil }
-        let here = caret ?? textView.row(atY: scroll.contentView.bounds.minY + quarter)
-        guard let target = forward ? all.first(where: { $0 > here }) : all.last(where: { $0 < here }) else { return false }
+        let quarter = scroll.contentView.bounds.height / 4, place = textView.row(atY: scroll.contentView.bounds.minY + quarter)
+        guard !scroll.isHidden, let target = sheet.nextChange(forward, visible: textView.rowsOnScreen, place: place) else { return false }
         scroll(toRow: target, offset: quarter)
         selectRow(target)
         return true
@@ -390,21 +327,10 @@ final class CodeView: NSView {
         preview = nil
     }
 
-    private var selectedRow: Int?
-    private func selectRow(_ row: Int, text: String? = nil) {
-        selectedRow = row
-        let line = textView.characters(ofRow: row)
-        if let text {
-            let found = (textView.substring(line) as NSString).range(of: text, options: text.contains { $0.isUppercase } ? [] : .caseInsensitive)
-            if found.location != NSNotFound {
-                let place = NSRange(location: line.location + found.location, length: found.length)
-                textView.setSelectedRange(place)
-                textView.scrollRangeToVisible(place) // The match may be far to the right.
-                textView.flash(place)
-                return
-            }
-        }
-        textView.setSelectedRange(NSRange(location: line.location, length: 0))
-        textView.flash(line)
+    private func selectRow(_ row: Int, text: String = "") {
+        let found = sheet.jump(to: row, words: text), place = NSRange(found.place)
+        textView.selectionChanged()
+        if found.isWords { textView.scrollRangeToVisible(place) } // They may be far to the right.
+        textView.flash(place)
     }
 }

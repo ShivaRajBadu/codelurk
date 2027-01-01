@@ -35,15 +35,15 @@ func checkLook() {
 
     // Brackets
     openAndWait("src/app.ts")
-    func pairs(_ row: Int) -> [Int] { let r = text.characters(ofRow: row); return text.brackets(from: r.location, to: NSMaxRange(r)).map(\.depth) }
+    func pairs(_ row: Int) -> [Int] { let r = text.characters(ofRow: row); return text.sheet.brackets(from: r.location, to: NSMaxRange(r)).map(\.depth) }
     check(pairs(2) == [0, 1, 1, 0, 0] && pairs(3) == [1, 1, 1], "pairs of brackets know how deep they are \(pairs(2)) \(pairs(3))")
     check(pairs(5) == [2, 3, 3, 2] && pairs(6) == [1] && pairs(7) == [0], "brackets in text don't count \(pairs(5))")
     write("src/app.ts", "import { a } from './a'\n\nexport function run(list: number[]) {\n  if (list) {\n\n    console.log(\"(\", [n])\n  }\n}\n\nexport function stop() {\n  return 1\n}\n"); wait(nil) { !reader.isLoading && text.rows.contains { $0.kind == .removed } }
     let old = text.rows.firstIndex { $0.kind == .removed }!; check(pairs(old) == [1, 1, 1] && pairs(old + 1) == [1, 1, 1] && pairs(text.rows.count - 1) == [0], "removed lines count for themselves")
 
     // Indentation
-    let empty = text.rows.firstIndex { $0.isCurrent && $0.line == 4 }!; check(text.guideColumns(ofRow: empty) == [0] && text.guideColumns(ofRow: empty + 1) == [0, 2] && text.guideColumns(ofRow: 0).isEmpty, "lines show the indentation, also through empty rows \(text.guideColumns(ofRow: empty))")
-    openAndWait("a.txt"); check(text.guides == 0, "but not in ordinary text")
+    let empty = text.rows.firstIndex { $0.isCurrent && $0.line == 4 }!; check(text.sheet.guideColumns(ofRow: empty) == [0] && text.sheet.guideColumns(ofRow: empty + 1) == [0, 2] && text.sheet.guideColumns(ofRow: 0).isEmpty, "lines show the indentation, also through empty rows \(text.sheet.guideColumns(ofRow: empty))")
+    openAndWait("a.txt"); check(text.sheet.guides == 0, "but not in ordinary text")
 
     // The map
     openAndWait("long.ts"); let map = code.map

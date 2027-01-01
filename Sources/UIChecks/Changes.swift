@@ -42,7 +42,7 @@ func checkChanges() {
     write("load.py", before + "\n"); openTestFolder()
     write("load.py", after + "\n"); wait(nil) { reader.changes["load.py"] != nil }
     /// The marked words on removed or added rows, from top to bottom.
-    func words(_ t: CodeTextView, _ kind: Row.Kind) -> [String] { t.text.words.filter { t.rows[t.row(at: $0.location)].kind == kind }.map(t.substring) }
+    func words(_ t: CodeTextView, _ kind: Row.Kind) -> [String] { t.text.words.filter { t.rows[t.row(at: $0.lowerBound)].kind == kind }.map(t.sheet.string) }
     openAndWait("load.py")
     let removed = ["3", "read", "name", "👩‍👩‍👧", "name", "संसार", "红"], added = ["5, wait=0.5", "fetch", "person", "👩‍👩‍👦", "person", "नेपाल", "蓝"]
     check(words(text, .removed) == removed && words(text, .added) == added, "changed words are marked")

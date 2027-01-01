@@ -51,7 +51,7 @@ func checkText() {
     mouse(.leftMouseDown, at: at("tab"), clicks: 3); check(selected() == odd[1] + "\n", "a triple click selects the row"); mouse(.leftMouseUp, at: 0)
     mouse(.leftMouseDown, at: at("plain")); mouse(.leftMouseUp, at: 0); check(selected().isEmpty, "a click lets go of the selection")
     mouse(.leftMouseDown, at: at("(text"), .shift); check(selected() == "plain", "a click with Shift selects up to it"); mouse(.leftMouseUp, at: 0)
-    check(text.name(at: at("answer") == NSNotFound ? at("indented") + 13 : 0) == "indented_name" && text.name(at: at(", 42") + 3) == nil, "names, but not numbers")
+    check(text.sheet.name(at: at("answer") == NSNotFound ? at("indented") + 13 : 0) == "indented_name" && text.sheet.name(at: at(", 42") + 3) == nil, "names, but not numbers")
 
     // Copying
     text.setSelectedRange(all.range(of: "b 👩‍👩‍👧 e", options: .literal)); text.copy(nil)
@@ -119,17 +119,17 @@ func checkText() {
     let find = { (tag: NSTextFinder.Action) in let i = NSMenuItem(); i.tag = tag.rawValue; reader.findInFile(i) }
     openAndWait("short.swift"); write("many.txt", (1...3000).map { "line \($0) Needle needle\n" }.joined()); spin(0.3); openAndWait("many.txt")
     let bar = code.findBar
-    func look(for s: String) { bar.field.stringValue = s; bar.search(jump: true); wait(nil) { bar.count.stringValue != "…" && (s.isEmpty || !text.matches.isEmpty || bar.count.stringValue == "No matches") }; spin(0.05) }
+    func look(for s: String) { bar.field.stringValue = s; bar.search(jump: true); wait(nil) { bar.count.stringValue != "…" && (s.isEmpty || !text.sheet.matches.isEmpty || bar.count.stringValue == "No matches") }; spin(0.05) }
     find(.showFindInterface); check(code.isFinding, "the find bar opens")
-    look(for: "needle"); check(text.matches.count == 6000 && bar.count.stringValue == "1 of 6,000" && selected() == "Needle", "all matches are found, whatever the case (\(bar.count.stringValue))")
+    look(for: "needle"); check(text.sheet.matches.count == 6000 && bar.count.stringValue == "1 of 6,000" && selected() == "Needle", "all matches are found, whatever the case (\(bar.count.stringValue))")
     shot("30-find"); shot("30-find-dark", dark: true)
-    look(for: "Needle"); check(text.matches.count == 3000, "a capital letter makes case matter")
+    look(for: "Needle"); check(text.sheet.matches.count == 3000, "a capital letter makes case matter")
     find(.nextMatch); check(bar.count.stringValue == "2 of 3,000", "next match"); find(.previousMatch); find(.previousMatch)
     check(bar.count.stringValue == "3,000 of 3,000" && text.visibleRect.maxY > text.y(ofRow: 2999), "going back from the first reaches the last, and shows it")
-    look(for: "nothing like this"); check(bar.count.stringValue == "No matches" && text.matches.isEmpty, "no matches")
+    look(for: "nothing like this"); check(bar.count.stringValue == "No matches" && text.sheet.matches.isEmpty, "no matches")
     look(for: "line 2999"); write("many.txt", "new top\n" + (1...3000).map { "line \($0) Needle needle\n" }.joined())
-    wait("a live edit keeps the search") { text.rows.count == 3001 && text.matches.first.map { text.row(at: $0.location) } == 2999 }
-    bar.close(); check(!code.isFinding && text.matches.isEmpty, "the find bar closes")
+    wait("a live edit keeps the search") { text.rows.count == 3001 && text.sheet.matches.first.map { text.row(at: $0.lowerBound) } == 2999 }
+    bar.close(); check(!code.isFinding && text.sheet.matches.isEmpty, "the find bar closes")
 
     // VoiceOver
     openAndWait("odd.txt"); text.setSelectedRange(all.range(of: "ASCII"))

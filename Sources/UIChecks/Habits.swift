@@ -27,7 +27,7 @@ func checkHabits() {
     check(top() == "line 601 of the file", "and so does its tab, if nothing new has changed (\(top()))")
     let before = reader.changes["long.txt"]
     write("long.txt", more + lines(1...50) + lines(100...1000) + "a new end\n"); openAndWait("other.txt"); wait(nil) { reader.changes["long.txt"] != before }
-    openAndWait("long.txt"); text.show(text.rows, text.text); scrollTo("line 700 of")
+    openAndWait("long.txt"); text.show(code.document); scrollTo("line 700 of")
     check(code.selectedLines()?.code == "line 700 of the file", "without a cursor, a comment is about the first line on screen")
     Settings.sideBySide.value = true; wait(nil) { !reader.isLoading && reader.oldCode?.isHidden == false }
     let left = reader.oldCode!; select("line 60 of", in: left.textView); let gone = left.selectedLines(beside: text.rows)
