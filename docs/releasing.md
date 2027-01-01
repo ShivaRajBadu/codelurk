@@ -50,6 +50,8 @@ Copies out there can't be changed any more, only replaced. So these have to stay
 - **The form of `update.txt`.** The first line is a signature, and the rest is JSON with an entry for each system. Copies only look
   at the entry for their own, and skip what they don't know. So there is room for more. How `contents` is counted
   (`Release.sum(of:)`) belongs to it.
+  `install.sh` reads the same file. It is the line for Terminal in the README, and always the one that is on `main`. It looks at
+  `version`, `needs`, `size`, `sha256` and `url`.
 - **The answer to `--can-you-start`.** Copies ask a new version that before they make room for it.
 - **The way back.** The old version leaves itself in `~/Library/Caches/CodeLurk/before`, with a note for the new one
   (`WayBack.swift`). If the new one ends twice right after its start, the old one returns. It then has to get along with the settings

@@ -9,7 +9,7 @@
 CodeLurk is a free, open-source **code viewer and diff viewer for Mac**, made for reading what AI writes.<br>
 It shows what Claude Code, Codex, Cursor or any other agent changed, while it’s still typing.
 
-<a href="https://github.com/ShivaRajBadu/codelurk/releases/latest"><img src="docs/images/download.webp" height="52" alt="Download CodeLurk for Mac"></a>
+<a href="#install"><img src="docs/images/download.webp" height="52" alt="Download CodeLurk for Mac"></a>
 
 <sub>macOS 13 or later · Apple silicon and Intel · 2.7 MB · no account · no telemetry</sub>
 
@@ -203,21 +203,35 @@ Already know him? He’s waiting under **Help > Meet Kevin**.
 
 ## Install
 
-1. Download `CodeLurk-0.3.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
-2. Drag CodeLurk to Applications.
-3. Open it, and choose between your editors and us. **The first time, macOS will say that it can’t check the app**, because CodeLurk
-   isn’t registered with Apple yet. Close that message, go to **System Settings > Privacy & Security**, scroll down and choose
-   **Open Anyway**.
+Paste this into Terminal:
 
-You only do this once. CodeLurk asks if it may keep itself up to date. If you say yes, it gets each new version by itself (about
-3 MB), and that moves in when you quit. Updates are signed, so nobody else can slip you one. And if one crashes twice when you open
+```sh
+curl -fsSL https://raw.githubusercontent.com/ShivaRajBadu/codelurk/main/install.sh | sh
+```
+
+It gets the newest CodeLurk (about 3 MB), puts it in Applications and opens it. No password, and no warning from macOS. Look at
+[what it does](install.sh) first, if you like.
+
+<details>
+<summary><b>Or by hand</b></summary>
+
+1. Download `CodeLurk-0.3.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
+2. Drag CodeLurk to Applications, and open it there.
+3. **macOS will say “CodeLurk” Not Opened**, because it isn’t registered with Apple. That costs 99 dollars a year, and CodeLurk is free.
+   Choose **Done**, go to **System Settings > Privacy & Security**, scroll down to **Security** and choose **Open Anyway**. You only
+   do this once.
+
+</details>
+
+Then choose between your editors and us. CodeLurk asks if it may keep itself up to date. If you say yes, it gets each new version by
+itself, and that moves in when you quit. Updates are signed, so nobody else can slip you one. And if one crashes twice when you open
 it, the old one is back at the third try.
 
 > [!IMPORTANT]
 > **Do you have 0.1.0 or 0.2.0?** **CodeLurk > About CodeLurk** tells you. Please replace it now, by hand and for the last time. Those
 > versions have [a bug that can delete files](https://github.com/ShivaRajBadu/codelurk/releases/tag/v0.3.0), and they can’t update
-> themselves. Read what is still waiting and copy the comments you still need (⇧⌘E), because they forget both. Then quit, put the old
-> CodeLurk in the Trash, and follow the three steps above. Your settings stay.
+> themselves. Read what is still waiting and copy the comments you still need (⇧⌘E), because they forget both. Then quit, and paste the
+> line above. The new one takes the place of the old one, and your settings stay.
 
 ### Open folders from Terminal
 

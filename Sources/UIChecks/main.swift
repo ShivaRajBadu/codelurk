@@ -31,6 +31,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("sizes", checkSizes),
     ("updates", checkUpdates),
     ("signing", checkSigning),
+    ("installing", checkInstalling),
     ("return", checkReturn),
     ("starts", checkStarts),
 ]
