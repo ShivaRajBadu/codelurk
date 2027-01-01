@@ -604,7 +604,7 @@ private func checkTraps() {
         put(repo + "/.git/config", "[diff \"odd\"]\n\ttextconv = touch '\(mark)'; cat\n", append: true)
     }
     trap("a program that checks signatures", plain: ["log"], ours: everything) { repo, mark in
-        put(repo + "/.git/sign", "#!/bin/sh\necho '[GNUPG:] SIG_CREATED ' >&2; echo '-----BEGIN PGP SIGNATURE-----'; echo x; echo '-----END PGP SIGNATURE-----'\n"); put(repo + "/.git/verify", "#!/bin/sh\ntouch '\(mark)'\n")
+        put(repo + "/.git/sign", "#!/bin/sh\ncat > /dev/null; echo '[GNUPG:] SIG_CREATED ' >&2; echo '-----BEGIN PGP SIGNATURE-----'; echo x; echo '-----END PGP SIGNATURE-----'\n"); put(repo + "/.git/verify", "#!/bin/sh\ntouch '\(mark)'\n")
         sh(repo, "chmod +x .git/sign .git/verify; " + two + "git add -A; git -c user.name=t -c user.email=t@example.invalid -c gpg.program=.git/sign commit -qS -m signed")
         put(repo + "/.git/config", "[log]\n\tshowSignature = true\n[gpg]\n\tprogram = \(repo)/.git/verify\n", append: true)
     }
