@@ -37,20 +37,22 @@ final class LineCounter {
 
     func forget() { id += 1; waiting = []; isBusy = false }
 
-    /// - Parameter count: Counts one file, on any queue, and calls back on the one that answers arrive on.
-    func ask(_ rel: String, _ count: @escaping (String, @escaping () -> Void) -> Void) {
+    /// - Parameter count: Counts one file, on any queue, and calls back on the one that answers arrive on. What it gets then says
+    ///   whether the number still counts.
+    func ask(_ rel: String, _ count: @escaping (String, @escaping () -> Bool) -> Void) {
         if waiting.contains(rel) { return }
         waiting.append(rel)
         next(count)
     }
-    private func next(_ count: @escaping (String, @escaping () -> Void) -> Void) {
+    private func next(_ count: @escaping (String, @escaping () -> Bool) -> Void) {
         guard !isBusy, !waiting.isEmpty else { return }
         isBusy = true
         let id = id
         count(waiting.removeFirst()) { [weak self] in
-            guard let self, id == self.id else { return }
+            guard let self, id == self.id else { return false }
             isBusy = false
             next(count)
+            return true
         }
     }
 

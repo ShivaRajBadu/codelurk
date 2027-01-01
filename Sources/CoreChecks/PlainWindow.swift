@@ -15,6 +15,8 @@ final class PlainWindow: DeskView {
     /// The words that searching began with. The inner value is nil if there were none.
     private(set) var typed: String??
     private(set) var folders: [String] = [], revealed: String?, updates = 0, isClosed = false
+    /// The files whose changed lines were counted.
+    private(set) var counted: [String] = []
     /// All windows hear about a new setting.
     private static var all: [Weak] = []
     private struct Weak { weak var window: PlainWindow? }
@@ -46,7 +48,7 @@ final class PlainWindow: DeskView {
     func opened(_ root: String) { folders.append(root); message = "" }
     func update() { updates += 1 }
     func updateChanges(_ folders: Set<String>) {}
-    func counted(_ rel: String?) {}
+    func counted(_ rel: String?) { if let rel { counted.append(rel) } else { counted = [] } }
     func updateComparisons() {}
     func reveal(_ rel: String?) { revealed = rel }
     func show(_ new: SideList) { list = new }
@@ -81,6 +83,12 @@ final class PlainWindow: DeskView {
         desk.quick.find(words)
         check(desk.quick.choose(0, typed: words), "“\(words)” can be chosen")
         loaded()
+    }
+    /// How many lines changed in a file, as the list of changes says.
+    func count(_ rel: String) -> String {
+        desk.countLines(rel)
+        until { counted.contains(rel) }
+        return desk.counts[rel].map { "+\($0.added ?? -1) −\($0.removed ?? -1)" } ?? "not counted"
     }
     /// The choices on screen.
     var choices: [String] { desk.quick.shown.indices.map { desk.quick.row($0).title } }

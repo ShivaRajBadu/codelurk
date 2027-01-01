@@ -66,9 +66,9 @@ extension Desk {
     /// Counts the changed lines of a file that came into view in the list.
     public func countLines(_ rel: String) {
         lineCounter.ask(rel) { [weak self] rel, done in
-            guard let self, let change = changes[rel], let root else { done(); return }
+            guard let self, let change = changes[rel], let root else { _ = done(); return }
             let ignoringSpaces = options.ignoresSpaces
-            func finish(_ c: LineCount) { Answers.queue.async { [weak self] in if let self, changes[rel] != nil { counts[rel] = c; view?.counted(rel) }; done() } }
+            func finish(_ c: LineCount) { Answers.queue.async { [weak self] in if done(), let self, changes[rel] != nil { counts[rel] = c; view?.counted(rel) } } }
             var st = stat()
             if !isOneCommit, stat(root + "/" + rel, &st) == 0, st.st_size > LineCounter.maxSize { finish(LineCount(change: change)); return }
             versions(rel) { earlier, later in
