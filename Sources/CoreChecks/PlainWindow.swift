@@ -87,7 +87,7 @@ final class PlainWindow: DeskView {
     /// How many lines changed in a file, as the list of changes says.
     func count(_ rel: String) -> String {
         desk.countLines(rel)
-        until { counted.contains(rel) }
+        guard until({ counted.contains(rel) }) else { return "nobody was told" }
         return desk.counts[rel].map { "+\($0.added ?? -1) −\($0.removed ?? -1)" } ?? "not counted"
     }
     /// The choices on screen.

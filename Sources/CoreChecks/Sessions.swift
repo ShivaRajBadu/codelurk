@@ -155,7 +155,8 @@ func checkWaysToShow() {
         check(rows() == 198 && height(105) == 8 && d.sheet.rows[106].kind == .gap, "a function collapses where it is on screen (\(height(105)))"); w.perform(.collapseAll); check(rows() == 120 && height(105) == 8, "all others do, too (\(height(105)))")
         let row = d.sheet.row(ofLine: 105)! + 1; d.showGap(row); w.loaded(); check(rows() == 122 && height(106) == 9 && d.sheet.rows[row].line == 106, "lines come back where the row in between was (\(height(106)))"); w.perform(.expandAll)
         for row in [107, 26] { w.scroll(to: Double(row) - 9); let at = d.sheet.characters(ofRow: row).lowerBound; d.sheet.select(from: at, to: at); w.perform(.collapse) }; check(rows() == 196, "one collapses after the other (\(rows()))")
-        w.perform(.expand); check(rows() == 198 && d.sheet.rows.filter { $0.kind == .gap }.map(\.line) == [106], "and opens alone (\(rows()))"); w.perform(.expandAll)
+        w.perform(.expand); check(rows() == 198 && d.sheet.rows.filter { $0.kind == .gap }.map(\.line) == [106], "and opens alone (\(rows()))")
+        let first = d.sheet.rows.firstIndex { $0.kind == .gap }!; w.scroll(to: Double(first)); d.showGap(first); w.loaded(); check(rows() == 200 && height(106) == 0, "lines behind the first row on screen open below it, not above (\(height(106)))")
 
         put(dir + "/long.js", edited([30: "// new"])); put(dir + "/spaces.js", "let a  =  1\nlet b = 3\n"); until { d.changes.count == 2 }
         w.open("long.js"); check(rows() == 61, "a changed line shows beside the old one (\(rows()))"); w.perform(.toggleChanges); check(rows() == 60 && !d.isOn(.toggleChanges), "or only the new one (\(rows()))"); w.perform(.toggleChanges)
