@@ -6,6 +6,8 @@ final class News: NSObject {
     typealias Answer = (title: String, action: () -> Void)
     let card: EyesCard
     private let answers: [Answer?]
+    /// The person put it away without an answer.
+    var onCancel: (() -> Void)?
 
     /// - Parameter link: Words that can be clicked without closing the card.
     init(_ title: String, _ text: String, mood: Eyes.Mood = .calm, _ main: Answer, _ other: Answer? = nil, link: Answer? = nil) {
@@ -17,7 +19,7 @@ final class News: NSObject {
         card.skip.isHidden = link == nil
         card.eyes.mood = mood
         card.say(title, text, main.title, other?.title)
-        card.onCancel = { [weak self] in self?.close() }
+        card.onCancel = { [weak self] in self?.close(); self?.onCancel?() }
     }
     @objc private func answer(_ b: NSButton) {
         if b !== card.skip { close() }

@@ -180,6 +180,13 @@ func checkReading() {
 
     reader.markAllRead(); wait("mark all as read") { reader.changes.isEmpty }
 
+    // What a link shows is another file. An edit there isn't a change here, but it's what is on screen. CLAUDE.md often is such a link.
+    try! fm.createSymbolicLink(atPath: dir + "/linked.txt", withDestinationPath: "crlf.txt"); try! fm.createSymbolicLink(atPath: dir + "/linked", withDestinationPath: "src/deep/er")
+    for (link, file) in [("linked.txt", "crlf.txt"), ("linked/util.py", "src/deep/er/util.py")] {
+        openAndWait(link); spin(0.3); write(file, "edited\n"); wait("an edit shows through a link, also in \(link)") { text.string.hasPrefix("edited") }
+        let pen = FileHandle(forWritingAtPath: dir + "/" + file)!; pen.seekToEndOfFile(); pen.write(Data("twice\n".utf8)); pen.closeFile(); wait("and the next one") { text.string.hasPrefix("edited\ntwice") }
+    }
+
     reader.workspace!.stop(wait: true)
     try? fm.removeItem(atPath: dir)
 }

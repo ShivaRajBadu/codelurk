@@ -30,16 +30,22 @@ gh auth status > /dev/null 2>&1 || stop "The GitHub CLI isn't signed in."
 echo "New since ${last#v}:"
 git log --no-merges --format='  %s' "$last..HEAD"
 
-mkdir -p dist
-scripts/test.sh > dist/test.txt 2>&1 || { grep '^FAIL\|^SOMETHING\|DOESN\|error:' dist/test.txt >&2 || true; stop "Not every check passed. See dist/test.txt"; }
+mkdir -p dist; touch dist/began
+scripts/test.sh > dist/test.txt 2>&1 || { grep '^FAIL\|^SOMETHING\|DOESN\|error:' dist/test.txt >&2 || tail -n 5 dist/test.txt >&2; stop "Not every check passed. See dist/test.txt"; }
 tail -n 2 dist/test.txt
 scripts/package.sh
-is_clean && [ "$(git rev-parse HEAD)" = "$commit" ] || stop "Something was changed in here meanwhile, and may be in the app."
+# Also what was changed and changed back.
+touched=$(find Package.swift VERSION Resources Sources scripts -type f ! -name .DS_Store -newer dist/began)
+is_clean && [ "$(git rev-parse HEAD)" = "$commit" ] && [ -z "$touched" ] || stop "Something was changed in here meanwhile, and may be in the app. $touched"
 scripts/try-update.sh
-# The one before has to be able to read this one. (0.2.0 and 0.1.0 can't update themselves.)
-case $last in v0.2.0) before= ;; *)
-  before=dist/before/CodeLurk.app; rm -rf dist/before*
-  curl -fsSL -o dist/before.zip "$site/download/$last/CodeLurk-${last#v}-update.zip"; ditto -x -k dist/before.zip dist/before ;;
+# The one that people have now has to be able to read this one. That isn't always the last one, for a bad one was taken back.
+# (0.1.0 and 0.2.0 can't update themselves. Without any release that is offered, the address leads to the list of them.)
+have=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$site/latest"); have=${have##*/} before=
+case $have in
+  releases | v0.1.0 | v0.2.0) echo "Nobody has one yet that updates itself." ;;
+  v[0-9]*) before=dist/before/CodeLurk.app; rm -rf dist/before*
+    curl -fsSL -o dist/before.zip "$site/download/$have/CodeLurk-${have#v}-update.zip"; ditto -x -k dist/before.zip dist/before ;;
+  *) stop "What do people have now? GitHub says $have." ;;
 esac
 
 trap 'echo "$tag may be public, but only as a pre-release, so nobody is offered it. Look at $site, and delete it with: gh release delete $tag --repo $repo --cleanup-tag" >&2' EXIT

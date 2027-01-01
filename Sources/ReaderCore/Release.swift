@@ -39,6 +39,8 @@ public struct Release {
     public let contents: String
     /// The oldest version of the system that it runs on.
     public let needs: Version?
+    /// Those who have an older one than this shouldn't wait, because something in theirs can do harm.
+    public let urgentBefore: Version?
 
     /// Whether this is, byte for byte, the download that the release means.
     public func matches(_ data: Data) -> Bool { data.count == size && Self.sum(data) == sha256 }
@@ -55,7 +57,7 @@ public struct Release {
     public static let maxFileSize = 65_536, maxDownloadSize = 100_000_000, maxNews = 160
 
     private struct Text: Decodable {
-        struct Entry: Decodable { let version: String, date: String?, news: String?, page: URL, url: String, size: Int, sha256: String, contents: String, needs: String? }
+        struct Entry: Decodable { let version: String, date: String?, news: String?, page: URL, url: String, size: Int, sha256: String, contents: String, needs: String?, urgentBefore: String? }
         /// Nil if it can't be read, which is no problem as long as it is for another system.
         struct Maybe: Decodable { let entry: Entry?; init(from d: Decoder) { entry = try? Entry(from: d) } }
         let app: String, files: [String: Maybe]
@@ -77,6 +79,7 @@ public struct Release {
         let needs = e.needs.flatMap(Version.init)
         if needs == nil, e.needs != nil { throw Problem.unclear }
         (self.version, page, self.url, size, sha256, contents, self.needs) = (version, e.page, url, e.size, e.sha256, e.contents, needs)
+        urgentBefore = e.urgentBefore.flatMap(Version.init)
         date = e.date
         news = e.news.flatMap { $0.isEmpty ? nil : String($0.prefix(Self.maxNews)) }
     }

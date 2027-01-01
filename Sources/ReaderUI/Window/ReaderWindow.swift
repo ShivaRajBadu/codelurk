@@ -345,6 +345,7 @@ final class ReaderWindow: NSWindowController, NSMenuItemValidation, NSWindowDele
             self.notify("Welcome back. \(files)\(self.review.isEmpty ? "" : " and \(self.comments)") \(changed == 1 && self.review.isEmpty ? "is" : "are") waiting for you", canWait: true)
         }
         ws.onGitChange = { [weak self, weak ws] in if let self, let ws, ws === self.workspace { self.gitChanged() } }
+        ws.onEditElsewhere = { [weak self, weak ws] in if let self, let ws, ws === self.workspace, !self.isOneCommit { self.reload() } }
         ws.start { [weak self, weak ws] in
             guard let self, let ws, ws === self.workspace, !ws.isReturn else { return }
             if ws.isInUse { self.notify("Another CodeLurk has this folder open, so I won’t remember what you read here", canWait: true); self.updateCompare() }

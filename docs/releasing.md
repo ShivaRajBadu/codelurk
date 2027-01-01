@@ -3,6 +3,10 @@
 1. In `VERSION`, raise the number in the first line, and say in the second line what is new, in at most 160 letters. Copies show
    that line to people before they update. Raise the number in the README's download link too. After 0.3.0 comes 0.3.1, 0.4.0 or
    1.0.0.
+
+   **If it repairs something that does harm,** such as files that get lost, add its number as a third line, and leave that line there
+   from then on. Copies that are older than this number show a card every day until they are up to date, instead of one line once.
+   Nobody should see that card for anything less.
 2. Write the notes for the release into a file outside this repository, commit everything else, and push it to `main`.
 3. Run `scripts/release.sh "<title>" <file with the notes>`, and leave this folder alone until it is done. It stops as soon as
    something isn't right.
@@ -10,8 +14,8 @@
    - It shows what is new since the last release, and runs `scripts/test.sh` and `scripts/package.sh`.
    - `scripts/try-update.sh` tries a whole update with the new app, still under another name: on quitting, with Restart Now, and
      with a version that crashes, so that the one before has to come back.
-   - It publishes the release as a pre-release, which nobody is offered. Then the app of the release before updates itself with it,
-     and has to turn into exactly the app in `dist`.
+   - It publishes the release as a pre-release, which nobody is offered. Then the version that people have now updates itself with
+     it, and has to turn into exactly the app in `dist`.
    - Only then does it make the release the latest one, and tries the same with the address that everybody's copy asks.
 
    It needs the [GitHub CLI](https://cli.github.com), signed in to the account that owns this repository.
@@ -48,7 +52,11 @@ Copies out there can't be changed any more, only replaced. So these have to stay
 - **The answer to `--can-you-start`.** Copies ask a new version that before they make room for it.
 - **The way back.** The old version leaves itself in `~/Library/Caches/CodeLurk/before`, with a note for the new one
   (`WayBack.swift`). If the new one ends twice right after its start, the old one returns. It then has to get along with the settings
-  that the new one has written.
+  that the new one has written. It is the new one that does this, so every version has to begin with `Starts.begin()` and
+  `WayBack.isTaken`, before anything that could go wrong.
+- **People with an older macOS.** When a version needs a newer one than before, they only hear that it is out. To keep offering them
+  the last one that runs there, leave that one in the entries `mac-arm64` and `mac-x64`, and give the later ones entries with other
+  names, which that last one already has to ask for first.
 - **The name and the ID** of the app. Copies refuse anything else.
 - **The first version that is signed with an Apple developer account:** macOS 14.0 to 14.3 may refuse to let an app replace another
   one that it has just started. Copies start the new version once to see whether it can. That is fine as long as neither has such a

@@ -13,8 +13,8 @@ enum WayBack {
     }
     /// Replaced in checks.
     static var place = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("CodeLurk/before").path
-    /// How often a start may go wrong, and after how many seconds it has gone well.
-    static let tries = 2, patience = 10.0
+    /// After how many seconds a start has gone well.
+    static let patience = 10.0
 
     private static func note(for app: URL) -> Note? {
         let note = FileManager.default.contents(atPath: place + "/note.json").flatMap { try? JSONDecoder().decode(Note.self, from: $0) }
@@ -22,27 +22,30 @@ enum WayBack {
     }
 
     /// Done by the old version, once the new one has taken its place.
-    /// - Parameter old: Where the old one is now, in a folder of its own on the same disk.
+    /// - Parameter old: Where the old one is now, in a folder of its own. If that is on another disk, it is copied from there.
     static func keep(_ old: URL, _ version: Version, contents: String, of app: URL, for new: Version) {
         Workspace.putAway(place)
-        guard rename(old.deletingLastPathComponent().path, place) == 0 else { return }
+        let folder = old.deletingLastPathComponent().path
+        guard rename(folder, place) == 0 || (try? FileManager.default.copyItem(atPath: folder, toPath: place)) != nil else { Workspace.putAway(place); return }
         try? JSONEncoder().encode(Note(app: app.path, new: new.description, old: version.description, contents: contents)).write(to: URL(fileURLWithPath: place + "/note.json"))
     }
 
-    /// The first thing that a version does. True if the one before is back in place and opens next, so that this one has to go.
+    /// What a version does first. True if the one before is back in place and opens next, so that this one has to go.
     static func isTaken(_ world: Updater.World) -> Bool {
         guard let note = note(for: world.app) else { return false }
         if note.new != world.version.description { leave(world.app); return false } // The person has put another one there.
-        let list = place + "/starts", starts = ((try? String(contentsOfFile: list, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { pid_t($0) }
-        // Those that ended without a word. One that quits as usual, or has run for a while, takes all this away.
-        if starts.filter({ kill($0, 0) != 0 && errno == ESRCH }).count < tries {
-            try? (starts + [getpid()]).map { "\($0)\n" }.joined().write(toFile: list, atomically: true, encoding: .utf8)
-            return false
-        }
-        defer { leave(world.app) }
+        // One that has run for a while takes the note away. So these all ended soon.
+        if Starts.bad < Starts.limit { return false }
+        // If two start at the same moment, only one does this, and the other one goes as well.
+        if rename(place + "/note.json", place + "/taken.json") != 0 { return errno == ENOENT }
+        defer { Workspace.putAway(place) }
         let all = (try? FileManager.default.contentsOfDirectory(atPath: place)) ?? []
-        guard let name = all.first(where: { $0.hasSuffix(".app") }), case let app = URL(fileURLWithPath: place + "/" + name), let old = Version(note.old),
-              AppSwap.isReal(app, id: world.id, version: old, contents: note.contents), AppSwap.obstacle(at: world.app) == nil, world.swap(app, world.app) else { return false }
+        guard let name = all.first(where: { $0.hasSuffix(".app") }), case let kept = URL(fileURLWithPath: place + "/" + name), let old = Version(note.old),
+              AppSwap.isReal(kept, id: world.id, version: old, contents: note.contents), AppSwap.obstacle(at: world.app) == nil, let app = AppSwap.beside(world.app, kept) else { return false }
+        defer { if app != kept { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) } }
+        guard world.swap(app, world.app) else { return false }
+        AppSwap.tellSystem(world.app)
+        Starts.end()
         FailedUpdate.note(world.version, isBroken: true, isFinal: true, at: world.now())
         // The old one looks again, and says what happened.
         Settings.toldVersion.value = ""
@@ -68,12 +71,14 @@ struct FailedUpdate: Equatable {
         guard parts.count == 4, let times = Int(parts[2]), let date = Double(parts[3]) else { return nil }
         return FailedUpdate(version: parts[0], isBroken: parts[1] == "broken", times: times, date: date)
     }
-    /// - Parameter isFinal: Nothing tries it again, unless someone asks.
+    /// - Parameter isFinal: It had moved in, and then the one before came back. So one more try makes no sense.
     static func note(_ version: Version, isBroken: Bool, isFinal: Bool = false, at now: Date) {
         let before = last.flatMap { $0.version == version.description && $0.isBroken == isBroken ? $0.times : nil } ?? 0
         Settings.failedUpdate.value = "\(version) \(isBroken ? "broken" : "refused") \(isFinal ? tries : before + 1) \(Int(now.timeIntervalSince1970))"
     }
     static func forget() { Settings.failedUpdate.value = "" }
 
-    func mayTryAgain(_ now: Date) -> Bool { times < Self.tries && !(0..<Self.day).contains(now.timeIntervalSince1970 - date) }
+    /// Nothing tries it again, unless someone asks.
+    var isFinal: Bool { times >= Self.tries }
+    func mayTryAgain(_ now: Date) -> Bool { !isFinal && !(0..<Self.day).contains(now.timeIntervalSince1970 - date) }
 }

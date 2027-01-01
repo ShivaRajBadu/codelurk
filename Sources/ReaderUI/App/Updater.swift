@@ -16,8 +16,10 @@ final class Updater {
     enum Reason: Equatable {
         /// The app runs from where it can't be replaced, such as the disk image it came in, or Downloads.
         case readOnly
-        /// The app belongs to someone else on this Mac, or macOS said no.
+        /// The app belongs to someone else on this Mac, or macOS always says no.
         case notAllowed
+        /// macOS said no, which may pass. It tries again on another day.
+        case notNow
         case needs(Version)
         /// It couldn't be unpacked. Most likely the disk is full.
         case noRoom
@@ -25,7 +27,7 @@ final class Updater {
         case broken
 
         /// Whether the person can do something about it.
-        var isForPerson: Bool { self == .readOnly || self == .notAllowed || self == .noRoom }
+        var isForPerson: Bool { [.readOnly, .notAllowed, .notNow, .noRoom].contains(self) }
     }
 
     /// What it needs from the world. Replaced in checks.
@@ -63,6 +65,8 @@ final class Updater {
     var onChange: ((Bool) -> Void)?
     /// What the last proper answer was about.
     private(set) var found: Release?
+    /// Something in this version can do harm, and the new one repairs it.
+    var isUrgent: Bool { found?.urgentBefore.map { world.version < $0 } ?? false }
     /// The new version, until it is put in place.
     private(set) var waiting: AppSwap.Waiting?
     /// Someone who doesn't want updates looked for one, and then said yes to it.
@@ -97,6 +101,8 @@ final class Updater {
         if isAsked { self.isAsked = true; state = .looking; onChange?(true) }
         if isBusy { return }
         isBusy = true
+        // As if there was no answer. So if the answer makes it crash, that doesn't happen at every start.
+        if !isAsked { Settings.lastUpdateCheck.value = world.now().timeIntervalSince1970 - Self.day + Self.retry }
         let round = round
         world.get(world.address, Release.maxFileSize, !isAsked) { [weak self] in if let self, self.round == round { self.received($0) } }
     }
@@ -124,10 +130,10 @@ final class Updater {
         guard new > world.version else { isNewest(release); return }
         found = release
         // It may be weeks until the app quits. Something newer still takes the place of what is waiting.
-        if let waiting, !(new > waiting.version) { done(.ready(waiting.version)); return }
+        if let waiting, !(new > waiting.version), waiting.contents == release.contents { done(.ready(waiting.version)); return }
         if let needs = release.needs, needs > world.system { done(.manual(new, .needs(needs))); return }
         if let reason = AppSwap.obstacle(at: world.app) { done(.manual(new, reason)); return }
-        if let f = FailedUpdate.last, f.version == new.description, !isAsked, !f.mayTryAgain(world.now()) { done(.manual(new, f.isBroken ? .broken : .notAllowed)); return }
+        if let f = FailedUpdate.last, f.version == new.description, !isAsked, !f.mayTryAgain(world.now()) { done(.manual(new, f.isBroken ? .broken : f.isFinal ? .notAllowed : .notNow)); return }
         // Someone who only opens the app for a few seconds each time shouldn't download it every time.
         Settings.lastUpdateCheck.value = world.now().timeIntervalSince1970 - Self.day + Self.retry
         let round = round
@@ -179,6 +185,22 @@ final class Updater {
         onChange?(wasAsked)
     }
 
+    /// An app that always crashes never gets to where a new version moves in, and maybe not even to looking for one. So after
+    /// two bad ends it does both before anything else, for a few seconds and once in an hour at most. True if a new one is in
+    /// place and opens next.
+    static func rescue(_ world: World, patience: Double = 15) -> Bool {
+        let now = world.now().timeIntervalSince1970
+        guard Starts.bad >= Starts.limit, Settings.updatesItself.value == "yes", !(0..<3_600).contains(now - Settings.lastRescue.value) else { return false }
+        Settings.lastRescue.value = now
+        Settings.store.synchronize()
+        let u = Updater(world), end = Date() + patience
+        u.look(isAsked: false)
+        while u.isBusy, Date() < end { RunLoop.main.run(mode: .default, before: Date() + 0.05) }
+        if u.install() { world.reopen(world.app); return true }
+        if case .manual = u.state { Settings.lastUpdateCheck.value = 0 } // It says so as soon as there is a window.
+        return false
+    }
+
     /// Quits, and opens the new version.
     func restart() {
         restarts = true
@@ -187,16 +209,21 @@ final class Updater {
         DispatchQueue.main.async { [weak self] in self?.restarts = false } // Something kept it open.
     }
 
-    /// The last thing the app does. True if the new version is in place.
+    /// What the app does when it quits. True if the new version is in place.
     @discardableResult
     func install() -> Bool {
-        let hadOne = waiting != nil && (isWanted || Settings.updatesItself.value == "yes"), ok = hadOne && moveIn()
+        // One that didn't run here before only gets in with a clear yes.
+        let failed = FailedUpdate.last, isSuspect = failed.map { $0.isBroken && $0.isFinal && $0.version == waiting?.version.description } ?? false
+        let hadOne = waiting != nil && (isWanted || Settings.updatesItself.value == "yes" && !isSuspect), ok = hadOne && moveIn()
         // The next start looks again, and says what is wrong. Otherwise nobody would know that it didn't work.
         if hadOne, !ok {
             Settings.lastUpdateCheck.value = 0
-            // Once. And someone without updates finds it on the gear.
-            if Settings.updatesItself.value == "yes", FailedUpdate.last.map({ $0.times < 2 }) ?? true { Settings.toldVersion.value = "" }
+            // The first time, and once it has given up. And someone without updates finds it on the gear.
+            if Settings.updatesItself.value == "yes", FailedUpdate.last?.times != 2 { Settings.toldVersion.value = "" }
         }
+        // Something stopped them halfway, and even the old one couldn't go back. Then this is the only copy there is.
+        if let waiting, !FileManager.default.fileExists(atPath: world.app.path), let mine = waiting.others.first(where: { AppSwap.version(of: $0, id: world.id) == world.version }),
+           rename(mine.path, world.app.path) != 0 { self.waiting = nil; return false }
         if let waiting { Workspace.discard(waiting.place.path) }
         Workspace.discardOwnFolders(AppSwap.ownFolders) // Whatever isn't finished.
         waiting = nil
@@ -215,7 +242,9 @@ final class Updater {
         if ok, !isReal(world.app) { ok = false; _ = world.swap(waiting.app, world.app) } // Even in that very moment.
         if !ok { FailedUpdate.note(waiting.version, isBroken: false, at: world.now()); return false }
         FailedUpdate.forget()
+        Starts.end()
         if let old { WayBack.keep(waiting.app, world.version, contents: old, of: world.app, for: waiting.version) }
+        AppSwap.tellSystem(world.app)
         return true
     }
 }

@@ -89,6 +89,11 @@ can change your mind in the menu of the gear, or look yourself with **Check for 
   with the old one. That is a single step, or two where the disk or macOS doesn't allow that, so there is never half an app.
 - The old version stays until the new one has run for ten seconds, or was closed as usual. If the new one ends twice before that,
   because it crashes for example, open CodeLurk once more. Then the old one is back, and tells you why.
+- If CodeLurk crashes twice in a row and may look for updates, it does that first when you open it again, and puts a repaired
+  version in place right away. That happens once in an hour, and takes 15 seconds at most.
+- If it crashes twice in a row within a minute after you open it, it leaves your folders closed the next time, with or without
+  updates. One of them may be the reason.
+- Usually one line tells you once that a new version is ready. Only if yours has a serious bug, a card says so every day.
 - If something goes wrong on the way, it tries again on two other days, and whenever you ask. If it gets no proper answer for a
   month, it says so.
 - If we take a version back, copies that have only fetched it drop it. If yours already runs it, it stays until the next one comes
@@ -96,8 +101,9 @@ can change your mind in the menu of the gear, or look yourself with **Check for 
 - To go back to an older version, switch off **Update Automatically** in the menu of the gear first. Otherwise the new one is back a
   day later. Then quit, put CodeLurk in the Trash, and get the old one from
   [Releases](https://github.com/ShivaRajBadu/codelurk/releases). Just not 0.1.0 or 0.2.0, because those can delete files.
-- It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. In Downloads, Documents
-  and on the Desktop it doesn't try, because macOS would ask you for permission each time. In all these cases it tells you.
+- It can't replace itself while it runs from the disk image, on a disk in a format for Windows, or where you aren't allowed to
+  change apps. In Downloads, Documents and on the Desktop it doesn't try, because macOS would ask you for permission each time. In
+  all these cases it tells you.
 - After an update, macOS may ask again whether CodeLurk may open folders like Documents or Desktop. To macOS each version is a
   different app, as long as we don't have a paid Apple developer account.
 - The first time a new version starts, macOS may ask Apple about it, as it does with every program that is new to your Mac.

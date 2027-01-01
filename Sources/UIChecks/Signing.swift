@@ -36,6 +36,7 @@ func checkSigning() {
     let good = sign(), r = read([main]), zip = fm.contents(atPath: home + "/new.zip")!
     check(good.isOk && r?.version == Version("0.4.0") && r?.matches(zip) == true && r?.contents == Release.sum(of: URL(fileURLWithPath: home + "/new/CodeLurk.app")) && r?.needs == Version("13") && r?.news == "Reads minds." && r?.date == ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: .withFullDate), "what it signs is what copies read \(good.text)")
     check(r?.url.absoluteString == "https://github.com/ShivaRajBadu/codelurk/releases/download/v0.4.0/new.zip" && r?.page.absoluteString == "https://github.com/ShivaRajBadu/codelurk/releases/tag/v0.4.0", "with the way to the release"); check(read(for: "mac-x64", [main])?.contents == r?.contents && read(for: "linux-x64", [main]) == nil && read([spare]) == nil, "for both kinds of Macs, and nothing else")
+    check(r?.urgentBefore == nil && sign(news: "Reads minds.\n0.3.1").isOk && read([main])?.urgentBefore == Version("0.3.1") && read([main])?.news == "Reads minds.", "a third line in VERSION says for which copies it can’t wait")
     check(sign(by: spare).isOk && read([spare]) != nil && read([main]) == nil, "the spare key works as well")
     check(sign(program: "intel").isOk && read([main]) == nil && read(for: "mac-x64", [main]) != nil, "a Mac that the app has no program for isn’t offered it")
 
@@ -43,6 +44,7 @@ func checkSigning() {
     func refuses(_ name: String, _ all: [(isOk: Bool, text: String)]) { check(all.allSatisfy { !$0.isOk && !$0.text.isEmpty } && !fm.fileExists(atPath: out), "\(name) (\(all.first!.text.split(separator: "\n").first ?? ""))") }
     refuses("a version that copies can’t read isn’t signed", ["0.4.0-beta", "v0.4.0", "0.4.0 ", "0.4.0\r", "", "0.4.O", "1.0.0.0.1"].map { sign($0) })
     refuses("nor one without a word about what is new", ["", String(repeating: "a", count: 161), "Two\nlines"].map { sign(news: $0) })
+    refuses("nor one that can’t wait for copies that don’t exist yet", ["Mistake\n0.4.1", "Mistake\n0.3.1\n", "Mistake\n", "Mistake\nyes"].map { sign(news: $0) })
     let m = half(main), s = half(spare); refuses("nor a list of keys with something wrong in it", [[m], [m, m], [m, String(s.dropLast())], [m, s + "x"], [m, "\t" + s], [s, s], ["", m], [m, Data((0..<64).map { UInt8($0) }).base64EncodedString()]].map { sign(keys: $0) })
     let given = [main, spare, other].map { sign(keys: [m, $0.rawRepresentation.base64EncodedString()]) }; refuses("nor one that gives a private key away", given); check(given.allSatisfy { $0.text.contains("Make a new one") }, "and it says that this key is lost")
     let ours = try! String(contentsOfFile: repo + "/Resources/update-keys.txt", encoding: .utf8).split(separator: "\n").filter { !$0.hasPrefix("#") }; check(ours.count == 2 && ours.allSatisfy { Data(base64Encoded: String($0.prefix { $0 != " " }))?.count == 64 }, "ours has two public ones"); refuses("nor anything with a key that the app doesn’t know", [sign(by: other)]); refuses("nor an app that doesn’t update itself", [sign(keys: [])])

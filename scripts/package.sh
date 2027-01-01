@@ -21,9 +21,10 @@ for tag in $(git tag -l 'v[0-9]*' --sort=version:refname | grep -vxF "v$version"
   "$inside/sign-update" "$key" Resources/update-keys.txt "$inside/known.txt" || { echo "That goes for $tag." >&2; exit 1; }
 done
 scripts/build-app.sh --release
+chmod -R go+rX dist/CodeLurk.app # A program that was built before may still have other permissions.
 rm -f "dist/$name"* dist/update.txt
 ditto -c -k --keepParent dist/CodeLurk.app "dist/$name-update.zip"
-"$inside/sign-update" "$key" "dist/$name-update.zip" "$inside/update.txt" "$inside/known.txt" "$(sed -n 2p VERSION)"
+"$inside/sign-update" "$key" "dist/$name-update.zip" "$inside/update.txt" "$inside/known.txt" "$(sed -n 2,3p VERSION)"
 mkdir "$inside/image"
 cp -R dist/CodeLurk.app "$inside/image/"
 ln -s /Applications "$inside/image/Applications"

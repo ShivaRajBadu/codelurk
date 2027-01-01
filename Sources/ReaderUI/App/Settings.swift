@@ -46,6 +46,8 @@ enum Settings {
     static let lastUpdateCheck = Setting(key: "lastUpdateCheck", initial: 0.0)
     /// When there last was a proper answer.
     static let lastAnswer = Setting(key: "lastUpdateAnswer", initial: 0.0)
+    /// See `Updater.rescue`.
+    static let lastRescue = Setting(key: "lastRescue", initial: 0.0)
     /// See `FailedUpdate`.
     static let failedUpdate = Setting(key: "failedUpdate", initial: "")
     /// The version that ran last.

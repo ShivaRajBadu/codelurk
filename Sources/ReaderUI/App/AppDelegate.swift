@@ -19,7 +19,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
 
     public static func run() {
         if CommandLine.arguments.contains(Release.canYouStart) { exit(0) }
-        if let world = Updater.World.real(), WayBack.isTaken(world) { exit(0) }
+        Starts.begin()
+        if let world = Updater.World.real(), WayBack.isTaken(world) || Updater.rescue(world) { exit(0) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -59,26 +60,36 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
     }
 
     private func begin() {
-        if !openedFromSystem {
-            if let arg = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("-") && FileManager.default.fileExists(atPath: $0) }) { open(URL(fileURLWithPath: arg)) }
-            else { for path in Settings.openFolders.value { open(URL(fileURLWithPath: path)) } }
-        }
-        if readers.isEmpty {
-            let r = newWindow()
-            r.showWindow(nil)
-            if !Settings.sawTour.value, Settings.recentFolders.value.isEmpty { r.startTour() }
-        }
+        let arg = CommandLine.arguments.dropFirst().first { !$0.hasPrefix("-") && FileManager.default.fileExists(atPath: $0) }
+        if let arg, !openedFromSystem { open(URL(fileURLWithPath: arg)) }
+        openWhatWasOpen(isCareful: Starts.early >= Starts.limit)
         NSApp.activate(ignoringOtherApps: true)
         // macOS may decline to activate the app; its window should still appear.
         reader?.window?.orderFrontRegardless()
         bringIntoView(tries: 4)
         goOn(.real())
     }
+    /// The folders from the last time, unless something else was asked for.
+    /// - Parameter isCareful: It crashed twice right after it had opened them, or during the tour. So now it does neither.
+    func openWhatWasOpen(isCareful: Bool) {
+        if readers.isEmpty, !isCareful { for path in Settings.openFolders.value { open(URL(fileURLWithPath: path)) } }
+        if !readers.isEmpty { return }
+        let r = newWindow()
+        r.showWindow(nil)
+        if isCareful {
+            let had = !Settings.openFolders.value.isEmpty
+            Settings.openFolders.value = []
+            r.news = News("I fell over. Twice.", (had ? "So I left your folders closed this time. You’ll find them in File > Open Recent. " : "") + "If it happens again, we’d like to know.", mood: .wide, ("OK", {}), link: ("Tell us", { [weak r] in r?.openExternally(URL(string: Self.issues)!) }))
+        } else if !Settings.sawTour.value, Settings.recentFolders.value.isEmpty { r.startTour() }
+    }
+    private static let issues = "https://github.com/ShivaRajBadu/codelurk/issues"
+
     /// What can wait until the person has what they came for. By then this version has shown that it runs, and the folders from
     /// the last time are open, so nothing of them goes.
     func goOn(_ world: Updater.World?, after wait: Double = WayBack.patience) {
         startUpdater(world, after: wait)
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.tidyUp() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait * 6) { Starts.ran() }
     }
     private func tidyUp() {
         if let updater { WayBack.leave(updater.world.app) }
@@ -121,9 +132,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate,
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
     public func applicationWillTerminate(_ n: Notification) {
-        for r in readers { r.workspace?.stop(wait: true); r.endTour() }
+        Starts.end()
         if let updater { WayBack.leave(updater.world.app) }
+        // Before the rest, so that a mistake of ours in there can't keep every new version out.
         updater?.install()
+        for r in readers { r.workspace?.stop(wait: true); r.endTour() }
     }
 
     // MARK: Windows

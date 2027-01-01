@@ -12,6 +12,9 @@ enum AppSwap {
         var disk = statfs()
         // macOS runs an app that was never moved from its download folder out of a hidden, read-only place.
         if statfs(app.path, &disk) != 0 || disk.f_flags & UInt32(MNT_RDONLY) != 0 || app.path.contains("/AppTranslocation/") { return .readOnly }
+        // Disks for Windows don't know which files are programs, so there every file is one. What is unpacked on them never
+        // looks like what was signed.
+        if access(app.path + "/Contents/Info.plist", X_OK) == 0 { return .notAllowed }
         return access(app.path, W_OK) == 0 && access(app.deletingLastPathComponent().path, W_OK) == 0 ? nil : .notAllowed
     }
 
@@ -21,6 +24,8 @@ enum AppSwap {
     /// A new version that waits, and what stands for all its files.
     struct Waiting {
         let app: URL, version: Version, contents: String
+        /// Where the other one can be, if the two got stuck while they changed places.
+        var others: [URL] { [AppSwap.aside(app), app] }
         /// The folder that was made for it, which can go with everything in it.
         var place: URL { app.deletingLastPathComponent().deletingLastPathComponent() }
     }
@@ -43,6 +48,17 @@ enum AppSwap {
         try? files.removeItem(at: packed)
         settle(out)
         return Waiting(app: apps[0], version: version, contents: contents)
+    }
+
+    /// The same app on the disk of this one, for only there they can change places.
+    static func beside(_ app: URL, _ other: URL) -> URL? {
+        var a = stat(), b = stat()
+        if stat(app.path, &a) == 0, stat(other.path, &b) == 0, a.st_dev == b.st_dev { return other }
+        guard let place = try? FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true) else { return nil }
+        let copy = place.appendingPathComponent(other.lastPathComponent)
+        if (try? FileManager.default.copyItem(at: other, to: copy)) != nil { return copy }
+        try? FileManager.default.removeItem(at: place)
+        return nil
     }
 
     /// Waits until a folder is really on the disk. Otherwise parts of it could be missing after a power cut.
@@ -71,19 +87,26 @@ enum AppSwap {
         return SecStaticCodeCheckValidity(code, how, nil) == errSecSuccess
     }
 
+    private static func aside(_ new: URL) -> URL { new.deletingLastPathComponent().appendingPathComponent("old") }
     /// Puts each one where the other one is. If that fails, all is as it was.
     static func swap(_ new: URL, with old: URL) -> Bool {
+        let aside = aside(new).path, folder = new.deletingLastPathComponent().path
         // Both change places in one step, so there is never a moment without an app, or with half of one.
         if renamex_np(new.path, old.path, UInt32(RENAME_SWAP)) != 0 {
             // Disks with an older format can't do that, and macOS 15 was seen to refuse it although two steps were fine.
-            let aside = new.deletingLastPathComponent().appendingPathComponent("old").path
             guard rename(old.path, aside) == 0 else { return false }
             guard rename(new.path, old.path) == 0 else { rename(aside, old.path); return false }
             rename(aside, new.path)
         }
-        LSRegisterURL(old as CFURL, true) // So that Finder and the Dock know right away.
+        // If another program looks for an app in that very moment, macOS 26 can keep the wrong one in mind. Then the name leads
+        // everybody to the one that was there before, until that one is renamed, or the folder around a name. Both is done here,
+        // where nobody notices.
+        if rename(folder, folder + "-") == 0 { rename(folder + "-", folder) }
+        if rename(new.path, aside) == 0 { rename(aside, new.path) }
         return true
     }
+    /// So that Finder and the Dock know right away. Only once all is in its place, for now several services look at it.
+    static func tellSystem(_ app: URL) { LSRegisterURL(app as CFURL, true) }
 
     /// Whether the program in there starts on this Mac. The first time, macOS looks at it closely, which takes half a second and
     /// sometimes several. Now nobody has to wait for that any more.

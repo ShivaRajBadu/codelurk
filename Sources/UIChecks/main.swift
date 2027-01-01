@@ -31,9 +31,12 @@ let parts: [(name: String, run: () -> Void)] = [
     ("updates", checkUpdates),
     ("signing", checkSigning),
     ("return", checkReturn),
+    ("starts", checkStarts),
 ]
 let timed: Set = ["text", "large", "steps"]
 setvbuf(stdout, nil, _IOLBF, 0) // So a crash doesn’t lose what was printed before it.
+// A crash in here is ours to see. Otherwise macOS could open a window about it, in the middle of someone's work.
+for s in [SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGFPE, SIGSYS] { signal(s) { _ in kill(getpid(), SIGKILL) } }
 if arguments.contains("--numbers") { takeNumbers(); finish() }
 if arguments.contains("--pictures") { _ = window; takePictures(); finish() } // For the README. Not a check, so it isn’t in the list.
 if arguments.contains("--list") { for p in parts where timed.contains(p.name) || !arguments.contains("--timed") { print(p.name) } } else {

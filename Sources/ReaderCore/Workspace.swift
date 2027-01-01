@@ -33,6 +33,8 @@ public final class Workspace {
 
     /// Called on the main queue after a commit, checkout, staging or push in the opened folder's repository.
     public var onGitChange: (() -> Void)?
+    /// What is on screen was edited in another place, because a link leads there. So it isn't a change here.
+    public var onEditElsewhere: (() -> Void)?
 
     /// Not a background priority: edits must show up promptly while an agent keeps the machine busy.
     let queue = DispatchQueue(label: "codelurk.workspace", qos: .userInitiated)
@@ -464,6 +466,7 @@ public final class Workspace {
         }
         return false
     }
+    private func isElsewhere(_ rel: String) -> Bool { var st = stat(); return lstat(root + "/" + rel, &st) == 0 && st.isLink || isBehindLink(rel) }
 
     // MARK: Copies
 
@@ -681,7 +684,7 @@ public final class Workspace {
             guard let rel = self.followedPath, !self.isStopping else { return }
             let before = self.changes[rel]
             self.evaluate(rel)
-            if self.changes[rel] != before { self.publish([]) }
+            if self.changes[rel] != before { self.publish([]) } else if self.isElsewhere(rel) { DispatchQueue.main.async { [weak self] in self?.onEditElsewhere?() } }
         }
     }
 

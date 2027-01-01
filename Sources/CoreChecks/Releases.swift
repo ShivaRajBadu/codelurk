@@ -31,6 +31,8 @@ func checkReleases() {
     check([#"{}"#, "null", "[1,2]", #""https://example.invalid/b""#, "7", #"{"version":"0.5.0"}"#].allSatisfy { (try? read(file(text(other: $0), by: mine)).get())?.version == v("0.4.0") }, "what it says about other systems makes no difference, in any form")
     check(problem(read(good, for: "windows")) == .notForThis && problem(read(good, for: "else")) == .unclear, "a system that isn’t mentioned has nothing new")
     check((try? read(file(text(words: ""), by: mine)).get()).map { $0.date == nil && $0.news == nil } == true && (try? read(file(text(words: #""news":"","#), by: mine)).get())?.news == nil && (try? read(file(text(words: #""news":"\#(String(repeating: "a", count: 999))","#), by: mine)).get())?.news?.count == Release.maxNews, "words for people can be missing, and never fill the window")
+    func urgent(_ more: String) -> Version?? { (try? read(file(text(words: more), by: mine)).get()).map(\.urgentBefore) }
+    check(urgent(#""urgentBefore":"0.3.5","#) == .some(v("0.3.5")) && urgent("") == .some(nil) && urgent(#""urgentBefore":"now","#) == .some(nil), "it can say who shouldn’t wait")
     check(problem(read(file(text(), by: other))) == .notSigned, "another key doesn’t count")
     check((try? read(file(text(), by: other), keys: [mine, other]).get()) != nil, "unless it was added, so a new key can take over")
     check(problem(read(good, keys: [])) == .notSigned && (try? Release(good, from: URL(string: "https://example.invalid/")!, for: "mac", app: "test.app", keys: [Data(), Data([1, 2, 3])])) == nil, "without a proper key nothing counts")

@@ -58,6 +58,7 @@ let reader: ReaderWindow = {
     _ = app
     Settings.store = TestSettings()
     WayBack.place = dir + "/before"
+    Starts.file = dir + "/starts"
     let r = ReaderWindow()
     r.window!.orderBack(nil)
     r.pasteboard = board
@@ -138,4 +139,28 @@ func finish() -> Never {
     board.releaseGlobally()
     print(failures == 0 ? "\nAll checks passed" : "\n\(failures) failed")
     exit(failures == 0 ? 0 : 1)
+}
+
+/// Checks that the card in the corner fits, also in a small window, and saves pictures of it.
+func checkCard(_ r: ReaderWindow, _ name: String) {
+    let w = r.window!, card = r.news!.card, main = card.superview!, full = w.frame.size; var bad: [String] = []
+    for size in [NSSize(width: 560, height: 320), NSSize(width: 720, height: 420), full] {
+        w.setContentSize(size); w.layoutIfNeeded(); spin(0.02); let all = [card.title, card.text, card.main, card.other, card.skip].filter { !$0.isHidden && !($0 === card.skip && card.skip.superview == nil) }.map { ($0, $0.convert($0.bounds, to: main)) }
+        for (v, f) in all where !main.bounds.contains(f) || !card.frame.contains(f) || (v as? NSTextField).map({ $0.intrinsicContentSize.height > f.height + 1 || $0.cell!.cellSize(forBounds: NSRect(x: 0, y: 0, width: f.width, height: 1000)).height > f.height + 1 }) == true { bad.append("\(Int(size.width)): \(type(of: v)) \(f)") }
+        if !main.bounds.contains(card.frame) || [card.main, card.other, card.skip].contains(where: { !$0.isHidden && $0.convert($0.bounds, to: main).intersects(card.text.convert(card.text.bounds, to: main)) }) || !card.other.isHidden && card.main.frame.intersects(card.other.frame) { bad.append("\(Int(size.width)): \(card.frame) in \(main.bounds)") }
+        if let shots, size.width == 560 { try! draw(w.contentView!.superview!).image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(name)-small.png")) }
+    }
+    check(bad.isEmpty, "the card fits, also in a small window (\(name)) \(bad)"); w.setContentSize(full)
+    guard let shots else { return }
+    for dark in [false, true] { w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua); w.layoutIfNeeded(); spin(0.2); try! draw(w.contentView!.superview!).image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(shots)/\(name)-\(dark ? "dark" : "light").png")) }
+    w.appearance = nil
+}
+
+/// A process that is gone, as after a crash.
+func crashed() -> pid_t { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/true"); try! p.runToEnd(); return p.processIdentifier }
+/// As if the app had crashed before, once for each of these: soon after its start, or later if true. Then it starts again.
+func crashes(_ isLate: [Bool], of app: URL) {
+    try! fm.createDirectory(atPath: (Starts.file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try! isLate.map { let p = crashed(); return "\(p) began \(app.path)\n" + ($0 ? "\(p) ran \(app.path)\n" : "") }.joined().write(toFile: Starts.file, atomically: true, encoding: .utf8)
+    Starts.begin(app)
 }

@@ -16,8 +16,8 @@ extension AppDelegate {
         u.onChange = { [weak self] in self?.updateChanged(isAnswer: $0) }
         u.start(after: wait)
         if sayWhyItIsBack(world.version) { return }
-        // Not in the first minutes, which are Kevin's. And who didn't answer twice doesn't want to be asked.
-        if Settings.updatesItself.value.isEmpty, Settings.timesAsked.value < 2, let reader, reader.tour == nil { ask(reader) }
+        // Not in the first minutes, which are Kevin's, nor over other news. And who didn't answer twice doesn't want to be asked.
+        if Settings.updatesItself.value.isEmpty, Settings.timesAsked.value < 2, let reader, reader.tour == nil, reader.news?.card.superview == nil { ask(reader, for: wait) }
     }
 
     /// A new version crashed twice, so this one took its place again. People hear that at once, also without a connection, or if
@@ -37,10 +37,15 @@ extension AppDelegate {
         if let last, last < version { reader?.notify("Updated to CodeLurk \(version). The gear shows what’s new", canWait: true) }
     }
 
-    private func ask(_ r: ReaderWindow) {
-        Settings.timesAsked.value += 1
-        r.news = News("Shall I keep myself up to date?", "Once a day I’d ask GitHub for a newer CodeLurk, get it (about 3 MB), and let it move in when you quit. Nothing about your code is sent. GitHub sees your IP address, as with any download.",
+    /// - Parameter wait: Who is gone again before that hasn't really been asked.
+    private func ask(_ r: ReaderWindow, for wait: Double) {
+        let news = News("Shall I keep myself up to date?", "Once a day I’d ask GitHub for a newer CodeLurk, get it (about 3 MB), and let it move in when you quit. Nothing about your code is sent. GitHub sees your IP address, as with any download.",
                       ("Yes, Please", { [weak self] in self?.setUpdates(true) }), ("No", { [weak self] in self?.setUpdates(false) }))
+        var isCounted = false
+        let count = { if !isCounted { isCounted = true; Settings.timesAsked.value += 1 } }
+        news.onCancel = count
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: count)
+        r.news = news
     }
     private func setUpdates(_ on: Bool) {
         Settings.updatesItself.value = on ? "yes" : "no"
@@ -68,30 +73,35 @@ extension AppDelegate {
         case .noAnswer: reader.news = News("I couldn’t find out.", "Maybe you’re offline, or GitHub has nothing for me right now.", ("Try Again", { [weak self] in self?.checkForUpdates() }), ("Never Mind", {}))
         case .notGenuine: reader.news = News("That didn’t look right.", "What I got isn’t a real CodeLurk release, so I left it alone. The one you have is fine. Wait a few days before you download one yourself.", mood: .wide, ok)
         case .ready(let v):
-            if isAnswer { offer(v) } else if Settings.toldVersion.value != v.description { reader.notify("CodeLurk \(v) is ready. It moves in when you quit", canWait: true) }
+            if isAnswer || updater.isUrgent { offer(v) } else if Settings.toldVersion.value != v.description { reader.notify("CodeLurk \(v) is ready. It moves in when you quit", canWait: true) }
             Settings.toldVersion.value = v.description
         case .manual(let v, let why):
-            // Said once by itself. After that, only the gear shows it, if there is something to do.
-            if isAnswer || Settings.toldVersion.value != why.about(v) { reader.news = News("CodeLurk \(v) is out.", Self.words(why), mood: .wide, why.isForPerson ? page : ok, why.isForPerson ? ("Later", {}) : nil) }
+            // Said once by itself, or every day if it is urgent. After that, only the gear shows it, if there is something to do.
+            let canDo = why.isForPerson || updater.isUrgent && why != .broken
+            if isAnswer || updater.isUrgent && canDo || Settings.toldVersion.value != why.about(v) { reader.news = News("CodeLurk \(v) is out.", Self.words(why, isUrgent: updater.isUrgent), mood: .wide, canDo ? page : ok, canDo ? ("Later", {}) : nil) }
             Settings.toldVersion.value = why.about(v)
         }
         for r in readers { r.endNotice(Self.looking) }
     }
-    private static func words(_ why: Updater.Reason) -> String {
+    private static let hurry = "Please don’t wait. The one you have has a serious bug."
+    private static func words(_ why: Updater.Reason, isUrgent: Bool) -> String {
+        let end = isUrgent ? " " + hurry : ""
         switch why {
-        case .readOnly: return "I can’t replace myself where I am now. Quit me, drag CodeLurk into Applications, and open it there. From then on I can."
-        case .notAllowed: return "This Mac doesn’t let me replace myself. Get it from the page, quit me, and drag it to Applications. If you can’t, the Applications folder in your home folder will do, and there I can do it myself."
-        case .needs(let system): return "It needs macOS \(system.description.hasSuffix(".0") ? String(system.description.dropLast(2)) : system.description) or later. The one you have keeps working."
-        case .noRoom: return "I couldn’t unpack it. Is your disk full? Make some room and ask me again, or get it from the page."
+        case .readOnly: return "I can’t replace myself where I am now. Quit me, drag CodeLurk into Applications, and open it there. From then on I can." + end
+        case .notAllowed: return "This Mac doesn’t let me replace myself. Get it from the page, quit me, and drag it to Applications. If you can’t, the Applications folder in your home folder will do, and there I can do it myself." + end
+        case .notNow: return "It was ready to move in, but macOS said no. That may pass, so I’ll try again tomorrow. If you don’t want to wait, get it from the page." + end
+        case .needs(let system): return "It needs macOS \(system.description.hasSuffix(".0") ? String(system.description.dropLast(2)) : system.description) or later." + (isUrgent ? end : " The one you have keeps working.")
+        case .noRoom: return "I couldn’t unpack it. Is your disk full? Make some room and ask me again, or get it from the page." + end
         case .broken: return "But it doesn’t start on this Mac. That’s our fault, so I stay as I am and wait for the next one."
         }
     }
 
     private func offer(_ v: Version) {
-        let f = FailedUpdate.last, didCrash = f?.isBroken == true && f?.version == v.description
-        let news = didCrash ? "Last time it didn’t start on this Mac. " : updater?.found.flatMap { $0.version == v ? $0.news : nil }.map { $0.visible + " " } ?? ""
+        let f = FailedUpdate.last, didCrash = f?.isBroken == true && f?.version == v.description, isUrgent = updater?.isUrgent == true && !didCrash
+        let later: News.Answer = ("When I Quit", { [weak self] in self?.updater?.isWanted = true }), now: News.Answer = ("Restart Now", { [weak self] in self?.updater?.restart() })
+        let news = didCrash ? "Last time it didn’t start on this Mac. " : isUrgent ? Self.hurry + " " : updater?.found.flatMap { $0.version == v ? $0.news : nil }.map { $0.visible + " " } ?? ""
         reader?.news = News("CodeLurk \(v) is ready.", news + "It can move in when you quit, or right now. A restart keeps your folders, what you haven’t read yet, and your comments, except those on files such as .env.",
-                            ("When I Quit", { [weak self] in self?.updater?.isWanted = true }), ("Restart Now", { [weak self] in self?.updater?.restart() }), link: ("What’s new?", { [weak self] in self?.showWhatsNew() }))
+                            isUrgent ? now : later, isUrgent ? later : now, link: ("What’s new?", { [weak self] in self?.showWhatsNew() }))
     }
 
     /// "31 January 2027" for "2027-01-31".

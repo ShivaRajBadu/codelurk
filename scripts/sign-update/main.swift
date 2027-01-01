@@ -4,6 +4,7 @@
 //   sign-update <key file> <list of keys> <list of an older release>
 //       only says whether this key may sign, which takes no time
 //   sign-update <key file> <zip> <out file> <list of an older release> <what is new, in a few words> [a folder's address, to try it out]
+//       with a second line in the words: copies older than that number are told that they shouldn't wait
 //
 // See docs/releasing.md.
 import CryptoKit
@@ -43,7 +44,7 @@ if a.count == 3 {
 }
 
 guard let zip = files.contents(atPath: a[1]), !zip.isEmpty else { fail("There is no download at \(a[1]).") }
-let news = a[4]
+let words = a[4].split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init), news = words[0], urgentBefore = words.count == 2 ? words[1] : nil
 guard (1...Release.maxNews).contains(news.count), !news.contains(where: \.isNewline) else { fail("The second line of VERSION says what is new, in at most \(Release.maxNews) letters.") }
 
 // Unpacked the way an installed copy does it.
@@ -54,6 +55,7 @@ guard run("/usr/bin/ditto", ["-x", "-k", "--noqtn", a[1], place.path]), let all 
 guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")), let id = info["CFBundleIdentifier"] as? String, let version = info["CFBundleShortVersionString"] as? String,
       let needs = info["LSMinimumSystemVersion"] as? String, let updates = info["CodeLurkUpdates"] as? [String: Any], let list = updates["keys"] as? [String], updates["address"] is String else { stop("That app doesn’t update itself.") }
 guard Version(version) != nil else { stop("Copies can’t read the version “\(version)”. It may only have numbers with dots between them.") }
+if let urgentBefore, Version(urgentBefore).map({ $0 <= Version(version)! }) != true { stop("The third line of VERSION can only be a number up to \(version). Copies that are older than that are told not to wait.") }
 if let why = problem(list, keyList(a[3])) { stop(why) }
 // It is the one thing that no later version can repair.
 guard a.count == 6 || updates["address"] as? String == "\(site)/latest/download/update.txt" else { stop("That app looks for new versions in the wrong place, so it would never find one.") }
@@ -65,15 +67,16 @@ if kinds.isEmpty { stop("There is no program for any Mac in it.") }
 let program = app.appendingPathComponent("Contents/MacOS/" + (info["CFBundleExecutable"] as? String ?? "?")).path
 for kind in kinds where !run("/usr/bin/arch", [kind == "mac-x64" ? "-x86_64" : "-arm64", program, Release.canYouStart]) { stop("It doesn’t start as \(kind). On a Mac with an Apple chip, trying the Intel one needs Rosetta.") }
 let address = a.count == 6 ? a[5] : "\(site)/download/v\(version)", today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: .withFullDate)
-let entry: [String: Any] = ["version": version, "date": today, "news": news, "page": "\(site)/tag/v\(version)",
+var entry: [String: Any] = ["version": version, "date": today, "news": news, "page": "\(site)/tag/v\(version)",
                             "url": address + "/" + (a[1] as NSString).lastPathComponent, "size": zip.count, "sha256": Release.sum(zip), "contents": contents, "needs": needs]
+entry["urgentBefore"] = urgentBefore
 let body = try JSONSerialization.data(withJSONObject: ["app": id, "files": Dictionary(uniqueKeysWithValues: kinds.map { ($0, entry) })], options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
 let signed = Data((try key.signature(for: body).rawRepresentation.base64EncodedString() + "\n").utf8) + body
 
 for kind in kinds {
     guard let r = try? Release(signed, from: URL(string: address + "/update.txt")!, for: kind, app: id, keys: list.compactMap { Data(base64Encoded: $0) }),
-          r.version == Version(version), r.matches(zip), r.contents == contents, r.needs == Version(needs), r.news == news, r.date == today else { stop("Copies wouldn’t take this release.") }
+          r.version == Version(version), r.matches(zip), r.contents == contents, r.needs == Version(needs), r.news == news, r.date == today, r.urgentBefore == urgentBefore.flatMap(Version.init) else { stop("Copies wouldn’t take this release.") }
 }
 try signed.write(to: URL(fileURLWithPath: a[2]))
 try? files.removeItem(at: place)
-print("Signed \(version) for installed copies on \(kinds.sorted().joined(separator: " and "))")
+print("Signed \(version) for installed copies on \(kinds.sorted().joined(separator: " and "))" + (urgentBefore.map { ". Those older than \($0) are told not to wait" } ?? ""))
