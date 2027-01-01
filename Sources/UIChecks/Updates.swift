@@ -14,7 +14,7 @@ func checkUpdates() {
 
     // Made-up apps. They hold a program that really runs.
     let program = home + "/program"
-    write("updates/program.c", "#include <stdlib.h>\nint main(int n, char **a) { if (n > 1 && BROKEN) abort(); return n > 1 ? 0 : 7; }\n")
+    write("updates/program.c", "#include <signal.h>\nint main(int n, char **a) { if (n > 1 && BROKEN) raise(SIGKILL); return n > 1 ? 0 : 7; }\n")
     for (name, broken) in [(program, "0"), (program + "-broken", "1")] { run("/usr/bin/cc", ["-arch", "arm64", "-arch", "x86_64", "-DBROKEN=" + broken, "-o", name, home + "/program.c"]) }
     func make(_ version: String, id: String = id, at path: String, signed: Bool = true, broken: Bool = false) {
         try? fm.removeItem(atPath: path); try! fm.createDirectory(atPath: path + "/Contents/MacOS", withIntermediateDirectories: true); try! fm.createDirectory(atPath: path + "/Contents/Resources", withIntermediateDirectories: true)

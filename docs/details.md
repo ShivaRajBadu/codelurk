@@ -21,21 +21,25 @@ opens as source.
 When a folder opens for the first time, each file is cloned into `~/Library/Caches/CodeLurk`. On APFS disks clones share
 storage with the original, so they take almost no space. When you mark a file as read, its clone is replaced.
 
-The clones stay when the app closes, so next time it can show what changed since you last read each file. A clone holds on to
-the space of the old version once the file changes or goes, so there are limits:
+The clones stay when the folder closes, so next time it can show what changed since you last read each file. A clone holds on to
+the space of the old version once the file changes or goes, so there are limits to what stays:
 
 - Files over 2 MB aren't kept, and neither is anything above 200 MB in one folder. Changes to those are still listed later, but
   without a comparison.
 - A folder is forgotten a month after you last opened it, or when 20 others came after it. Most go sooner if they are gone from
-  your disk. **File > Open Recent > Clear Menu** forgets all folders that aren't open.
-- If the same folder is open in two copies of the app, only the first one remembers.
+  your disk. CodeLurk sees to that a few seconds after it starts. **File > Open Recent > Clear Menu** forgets all folders that aren't
+  open at once.
+- If the same folder is open in two copies of the app, only the first one remembers, and the other one tells you.
+- In folders with more than 100,000 files, changes made while CodeLurk was closed are only found in the first 100,000.
 
 If a folder can't be read for a while, because it was moved, its disk isn't connected or its permissions changed, CodeLurk says so
 and keeps what it knows. Nothing in it counts as deleted, and when it's back, the list goes on from there.
 
 And in general:
 
-- `.env*`, `.pem`, `.key`, `.p12` and `.pfx` files are never copied. Changes to them are listed without a comparison.
+- Files that usually hold secrets are never copied. Changes to them are listed without a comparison. These are `.env` files of all
+  kinds, keys and certificates such as `.pem`, `.key`, `.p12` and `id_ed25519`, and files such as `.npmrc`, `.netrc`,
+  `credentials.json` and `secrets.yml`. The list is in `Workspace.swift`.
 - Files over 20 MB are listed when they change, but not displayed.
 - Generated folders such as `node_modules`, `dist` and `.git` are not watched. The list is in `Workspace.swift`.
 - Folders named in `.gitignore` are not watched either. Entries with wildcards are not applied.
@@ -66,13 +70,14 @@ Going to a line or searching the file opens what is in the way.
 
 ## Comments
 
-Comments that you added to the review but didn't copy yet are kept for a month, for each folder. Those on files that usually
-hold secrets are gone when the app closes, because they contain lines from them.
+Comments that you added to the review but didn't copy yet are kept for a month, for each folder, with the lines they are about.
+They are in CodeLurk's settings, and **Clear Menu** drops them too, except in folders that are open. Those on files that usually
+hold secrets are gone when the folder closes, because they contain lines from them.
 
 ## Updates
 
-CodeLurk asks once if it may look for new versions. If you say no, it never goes online by itself. You can change your mind in
-the menu of the gear, or look yourself with **Check for Updates…**.
+CodeLurk asks if it may look for new versions. Unless you say yes, it never goes online by itself, and it asks twice at most. You
+can change your mind in the menu of the gear, or look yourself with **Check for Updates…**.
 
 - About once a day it gets one small file from this project's releases on GitHub. It sends no cookies, no version, and nothing
   about you, your Mac or your code. GitHub sees your IP address, as it does with every download, and counts how often a file was
@@ -81,9 +86,25 @@ the menu of the gear, or look yourself with **Check for Updates…**.
   and matches it byte for byte.
 - A new version is fetched in the background, shows that it starts on your Mac, and then waits. When you quit, it changes places
   with the old one. That is a single step, or two where the disk or macOS doesn't allow that, so there is never half an app.
+- The old version stays until the new one has run for ten seconds, or was closed as usual. If the new one ends twice before that,
+  because it crashes for example, the old one comes back by itself and tells you.
+- If something goes wrong on the way, it tries again on two other days, and whenever you ask. If GitHub doesn't answer for a month,
+  it says so.
 - If we take a version back, copies that have only fetched it drop it. So does yours when you turn updates off.
 - It can't replace itself while it runs from the disk image, or where you aren't allowed to change apps. In Downloads, Documents
   and on the Desktop it doesn't try, because macOS would ask you for permission each time. In all these cases it tells you.
 - After an update, macOS may ask again whether CodeLurk may open folders like Documents or Desktop. To macOS each version is a
   different app, as long as we don't have a paid Apple developer account.
+- The first time a new version starts, macOS may ask Apple about it, as it does with every program that is new to your Mac.
 - What you build yourself doesn't look for updates at all.
+
+## Removing it
+
+Quit CodeLurk and put it in the Trash. What it remembers stays, in case you come back. To remove that too, paste this into Terminal:
+
+```sh
+rm -rf ~/Library/Caches/CodeLurk ~/Library/WebKit/io.github.shivarajbadu.codelurk
+defaults delete io.github.shivarajbadu.codelurk
+```
+
+If you have set up the terminal command, `sudo rm /usr/local/bin/lurk` removes it.

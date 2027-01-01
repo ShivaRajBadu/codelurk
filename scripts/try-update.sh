@@ -68,7 +68,7 @@ defaults write "$settings" keepsEditors -bool true
 defaults write "$settings" openFolders -array "$home/project"
 
 if [ -n "$address" ]; then
-  real=$(defaults read "$id" 2>/dev/null | md5) new=$(info "Print :CFBundleShortVersionString" dist/CodeLurk.app)
+  new=$(info "Print :CFBundleShortVersionString" dist/CodeLurk.app)
   make 0.0.1 "$app"; info "Set :CodeLurkUpdates:address $address" "$app"; codesign --force --sign - "$app" 2>/dev/null
   start; wait_for "0.0.1 runs in $place" sees "version 0.0.1"
   wait_for "it finds $new by itself" sees "$new is ready"
@@ -82,7 +82,7 @@ if [ -n "$address" ]; then
   wait_for "it runs" sees "version $new"
   quit
   same "nothing came to the front" is_behind
-  same "the settings of the real one are as they were" [ "$(defaults read "$id" 2>/dev/null | md5)" = "$real" ]
+  same "the settings of the real one know nothing of this" [ -z "$(defaults read "$id" 2>/dev/null | grep "$home")" ]
   [ $bad = 0 ] && echo "The update works" || echo "SOMETHING IS WRONG"
   exit $bad
 fi

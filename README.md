@@ -32,8 +32,8 @@ let your agent work, and read along.
 - **It talks back to your agent.** Comment on lines with ⌘E, then ⇧⌘E copies the whole review with file names and line numbers,
   ready to paste into Claude Code, Codex, Cursor or any other.
 - **It can’t break anything.** There is no way to edit, and it never writes to your folder.
-- **It’s private.** No account and no tracking, and previews can’t reach the network. It goes online for one thing only: to ask
-  GitHub for a newer version of itself, once a day, if you say yes.
+- **It’s private.** No account and no tracking, and previews can’t reach the network. It goes online by itself only if you say
+  yes: once a day it asks GitHub for a newer version.
 
 ## Fast, with numbers
 
@@ -141,8 +141,12 @@ CodeLurk shows and counts them.
    that message, go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
 
 You only do this once. CodeLurk asks if it may keep itself up to date, and then new versions move in by themselves when you quit.
-They’re signed, so nobody else can slip you one. To look right away, choose **CodeLurk > Check for Updates…**. Versions 0.1.0
-and 0.2.0 can’t do this yet: quit them, put them in the Trash, and install this one by hand.
+They’re signed, so nobody else can slip you one, and if one doesn’t start on your Mac, the old one comes back. To look right away,
+choose **CodeLurk > Check for Updates…**.
+
+**Do you have 0.1.0 or 0.2.0?** Please replace it now, by hand and for the last time. Those versions have
+[a bug that can delete files](https://github.com/ShivaRajBadu/codelurk/releases/tag/v0.3.0), and they can’t update themselves. Copy
+the comments you still need (⇧⌘E), quit, put the old CodeLurk in the Trash, and follow the three steps above. Your settings stay.
 
 To open folders from Terminal, choose **CodeLurk > Set Up Terminal Command** and paste the line it copies. Then:
 
@@ -233,7 +237,8 @@ itself, so your own changes are safe. How we make a release is in [docs/releasin
 - Definitions and symbols come from the shape of the code, not from a language server. That needs no setup in any language, but
   it can miss unusual code.
 - If you try to type, the app will tell you no. Politely, most of the time.
-- What you’ve read is remembered for a month after you last opened a folder. **File > Open Recent > Clear Menu** forgets it.
+- What you’ve read is remembered for a month after you last opened a folder. **File > Open Recent > Clear Menu** forgets it, and
+  [this](docs/details.md#removing-it) removes everything.
 - Files that usually hold secrets, such as `.env`, are never copied.
 
 More in [How it works](docs/details.md).
