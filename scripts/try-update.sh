@@ -136,5 +136,14 @@ same "whole" codesign --verify --strict --deep "$app"
 wait_for "it says what happened" sees "doesn’t start on this Mac"
 quit
 same "what was read is remembered" grep -qF "$(basename "$home")" "$home"/user/Library/Caches/CodeLurk/folders/project-*/state.json
+
+# Put there by hand, so there is none to go back to. But a repaired one is out.
+ours 0.0.5 "$app" crash; publish 0.0.6 main
+start; wait_for "0.0.5 always crashes" has_crashed
+start; wait_for "so it does again" has_crashed
+start; wait_for "but then it gets 0.0.6 before anything else, and that opens" sees "version 0.0.6"
+same "behind everything else" is_behind
+same "whole" codesign --verify --strict --deep "$app"
+quit
 [ $bad = 0 ] && echo "Updates work" || echo "SOMETHING IS WRONG"
 exit $bad

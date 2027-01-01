@@ -12,8 +12,8 @@
    something isn't right.
 
    - It shows what is new since the last release, and runs `scripts/test.sh` and `scripts/package.sh`.
-   - `scripts/try-update.sh` tries a whole update with the new app, still under another name: on quitting, with Restart Now, and
-     with a version that crashes, so that the one before has to come back.
+   - `scripts/try-update.sh` tries a whole update with the new app, still under another name: on quitting, with Restart Now, with a
+     version that crashes, so that the one before has to come back, and with one that crashes until it has got its own repair.
    - It publishes the release as a pre-release, which nobody is offered. Then the version that people have now updates itself with
      it, and has to turn into exactly the app in `dist`.
    - Only then does it make the release the latest one, and tries the same with the address that everybody's copy asks.
