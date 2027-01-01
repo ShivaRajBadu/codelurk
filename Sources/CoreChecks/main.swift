@@ -6,7 +6,7 @@ import ReaderCore
 // answers arrive on another queue than the main one.
 let timed: [(name: String, run: () -> Void)] = [("languages-speed", checkLanguageSpeed), ("memory-speed", checkMemorySpeed)]
 let parts: [(name: String, run: () -> Void)] = [
-    ("core", checkCore), ("changes", checkChanges), ("markdown-text", checkMarkdownText), ("watching", checkWatching), ("saving", checkSaving), ("folds", checkFolds),
+    ("core", checkCore), ("texts", checkTexts), ("changes", checkChanges), ("markdown-text", checkMarkdownText), ("watching", checkWatching), ("saving", checkSaving), ("folds", checkFolds),
     ("languages", checkLanguages), ("partial", checkPartialRead), ("outside", checkOutside), ("kept", checkKept), ("releases", checkReleases), ("memory", { checkMemory(random: CommandLine.arguments.contains("--random")) }),
 ] + gitParts + timed
 

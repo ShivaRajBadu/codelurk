@@ -37,26 +37,27 @@ enum Agent {
 
     /// How each one signs. A first name alone isn't enough: people are called Claude, Devin and Jules too.
     private static func signed(_ person: String) -> String? {
-        let all = person.lowercased(), name = String(all.prefix { $0 != "<" })
+        let all = person.lowercased(), name = String(decoding: all.utf8.prefix { $0 != UInt8(ascii: "<") }, as: UTF8.self)
         func has(_ sign: String) -> Bool { all.find(sign) != nil }
-        if has("<noreply@anthropic.com>") || has("<claude@anthropic.com>") || hasWord(all, "claude[bot]") || all == "claude" || all == "claude code" { return "Claude" }
-        if hasWord(all, "copilot") { return "Copilot" }
+        if has("<noreply@anthropic.com>") || has("<claude@anthropic.com>") || word("claude[bot]", in: all) != nil || all == "claude" || all == "claude code" { return "Claude" }
+        if word("copilot", in: all) != nil { return "Copilot" }
         if has("cursoragent") || all == "cursor" || all == "cursor agent" { return "Cursor" }
-        if hasWord(name, "codex") || has("<codex@openai.com>") || has("<noreply@openai.com>") { return "Codex" }
-        if hasWord(name, "gemini") || has("<gemini") && has("@google.com>") { return "Gemini" }
-        if has("devin-ai") || name.hasPrefix("devin ai") && hasWord(name, "devin ai") { return "Devin" }
-        if hasWord(all, "aider") { return "Aider" }
+        if word("codex", in: name) != nil || has("<codex@openai.com>") || has("<noreply@openai.com>") { return "Codex" }
+        if word("gemini", in: name) != nil || has("@google.com>") && all.utf8.split(separator: "<gemini".utf8, omittingEmptySubsequences: false).dropFirst().contains(where: { $0.drop { !"@>".utf8.contains($0) }.starts(with: "@google.com>".utf8) }) { return "Gemini" }
+        if has("devin-ai") || word("devin ai", in: all)?.lowerBound == all.startIndex { return "Devin" }
+        if word("aider", in: all) != nil { return "Aider" }
         return has("google-labs-jules") ? "Jules" : nil
     }
-    /// Whether something stands in a text, but not as a part of a longer word.
-    private static func hasWord(_ text: String, _ word: String) -> Bool {
-        func isLetter(_ c: Unicode.Scalar?) -> Bool { c.map { $0.properties.isAlphabetic || $0.properties.isGraphemeExtend || $0.properties.numericType == .decimal || $0 == "_" } ?? false }
+    /// Where something stands that isn't a part of a longer word.
+    private static func word(_ word: String, in text: String) -> Range<String.Index>? {
+        func isLetter(_ c: Unicode.Scalar?) -> Bool { c.map { $0.properties.isAlphabetic || $0.properties.isGraphemeExtend || $0.properties.numericType == .decimal || $0.properties.generalCategory == .connectorPunctuation } ?? false }
         var from = text.startIndex
         while let r = text.find(word, from: from) {
-            if !isLetter(text[..<r.lowerBound].unicodeScalars.last), !isLetter(text[r.upperBound...].unicodeScalars.first) { return true }
+            let before = text[..<r.lowerBound].unicodeScalars.last { !$0.properties.isGraphemeExtend }
+            if !isLetter(before), !isLetter(text[r.upperBound...].unicodeScalars.first) { return r }
             from = r.upperBound
         }
-        return false
+        return nil
     }
 }
 
