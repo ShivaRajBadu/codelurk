@@ -6,7 +6,7 @@ import Foundation
 private let files = FileManager.default
 
 /// A folder that is open, as in a window.
-private final class Session {
+final class Session {
     let w: Workspace
     private(set) var changes: [String: Change] = [:], returned: Int?, ready = false
     var troubles: [Workspace.Trouble?] = []
@@ -54,7 +54,7 @@ func checkMemory(random: Bool) {
     put("a.txt", "a2\n"); delete("b.txt"); put("new.txt", "new\n"); put(".env", "SECRET=2\n"); move("sub/deep/d.txt", "sub/d moved.txt"); put("sub/c.txt", "c\n"); unlink(p + "/link"); symlink("new.txt", p + "/link")
     s = Session(p); let away = [".env modified", "a.txt modified", "b.txt deleted", "link modified", "new.txt added", "sub/d moved.txt was sub/deep/d.txt"]
     check(s.list == away, "whatever happened while it was closed is there, also a moved file, but not one that was only written again \(s.list)")
-    check(s.returned == 7 && s.before("a.txt") == "a\n" && s.before("b.txt") == "b\n" && s.before("sub/d moved.txt") == long && s.before("new.txt") == nil && s.before(".env") == nil, "with what was read before (\(s.returned ?? -1))"); s.close()
+    check(s.returned == 6 && s.before("a.txt") == "a\n" && s.before("b.txt") == "b\n" && s.before("sub/d moved.txt") == long && s.before("new.txt") == nil && s.before(".env") == nil, "with what was read before (\(s.returned ?? -1))"); s.close()
     s = Session(p); check(s.list == away && s.before("a.txt") == "a\n", "what wasn't read is still there the next time \(s.list)")
     s.w.markRead("a.txt", shown: Data("a2\n".utf8)); s.w.markRead("b.txt", shown: nil); until { s.changes["a.txt"] == nil && s.changes["b.txt"] == nil }; s.close()
     s = Session(p); check(s.list == away.filter { !$0.hasPrefix("a.txt") && !$0.hasPrefix("b.txt") }, "what was read is not \(s.list)"); s.w.markRead(".env", shown: Data("SECRET=2\n".utf8)); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
@@ -75,7 +75,7 @@ func checkMemory(random: Bool) {
     let large = String(repeating: "0123456789\n", count: 200_000); put("large.txt", large); put("other large.txt", large + "x"); s = Session(p); s.w.markAllRead(); until { s.changes.isEmpty }
     put("large.txt", large + "more\n"); until { s.changes["large.txt"] != nil }; 
     // Elsewhere a copy takes as much room as the file, so there are none of large files.
-    let canClone = System.clone(p + "/large.txt", home + "/clone"); check(s.before("large.txt") == (canClone ? large : nil), "while it is open, a large file is compared as well, if the disk can make clones"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
+    let canClone = System.clone(p + "/large.txt", into: AT_FDCWD, as: home + "/clone"); check(s.before("large.txt") == (canClone ? large : nil), "while it is open, a large file is compared as well, if the disk can make clones"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
     until { !kept().contains("large.txt") }; check(!kept().contains { $0.contains("large") } && kept().contains("a.txt"), "but no copy of one stays when it closes \(kept())")
     s = Session(p); check(s.list.isEmpty, "it is still known as read"); put("large.txt", large); until { s.changes["large.txt"] != nil }; check(s.before("large.txt") == (canClone ? large + "more\n" : nil), "and compared again while it is open"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close(); until { !kept().contains("large.txt") }
     put("large.txt", large + "again\n"); s = Session(p); check(s.list == ["large.txt modified"] && s.before("large.txt") == nil, "changed meanwhile, it is listed without a comparison \(s.list)"); s.w.markAllRead(); until { s.changes.isEmpty }; s.close()
@@ -87,7 +87,7 @@ func checkMemory(random: Bool) {
     func crash(_ s: Session, _ during: () -> Void = {}) { try? files.removeItem(atPath: aside); try! files.copyItem(atPath: mine, toPath: aside); s.close(); during(); try! files.removeItem(atPath: mine); try! files.moveItem(atPath: aside, toPath: mine) }
     s = Session(p); put("a.txt", "after\n"); until { s.changes["a.txt"] != nil }; crash(s); s = Session(p); check(s.list == ["a.txt modified"] && s.before("a.txt") == "a3\n", "a crash loses nothing \(s.list)"); s.w.markAllRead(); until { s.changes.isEmpty }; crash(s)
     s = Session(p); check(s.list.isEmpty, "nor does one after reading \(s.list)"); s.close(); unlink(mine + "/state.json"); put("a.txt", "x\n"); s = Session(p); check(s.returned == nil && s.list.isEmpty, "copies that were never finished count for nothing"); s.close()
-    for junk in ["", "{", "[]", #"{"format":2,"root":"\#(p)","isPartial":false,"stamps":{}}"#, #"{"format":1,"root":"/another","isPartial":false,"stamps":{}}"#] { try! junk.write(toFile: mine + "/state.json", atomically: true, encoding: .utf8); s = Session(p); check(s.returned == nil && s.list.isEmpty && s.all.contains("a.txt"), "nor does a damaged note (\(junk.prefix(12)))"); s.close() }
+    for junk in ["", "{", "[]", #"{"format":2,"root":"\#(p)","isPartial":false,"since":1,"stamps":{}}"#, #"{"format":1,"root":"/another","isPartial":false,"since":1,"stamps":{}}"#] { try! junk.write(toFile: mine + "/state.json", atomically: true, encoding: .utf8); s = Session(p); check(s.returned == nil && s.list.isEmpty && s.all.contains("a.txt"), "nor does a damaged note (\(junk.prefix(12)))"); s.close() }
 
     // When it can't be looked at. An administrator, as in many containers, may read everything, so there's no difference for them.
     let isRoot = geteuid() == 0; put("shut/in/a.txt", "a\n"); put("shut/b.txt", "b\n"); put("a.txt", "before\n"); s = Session(p); s.w.markAllRead(); until { s.changes.isEmpty }; put("b.txt", "unread\n"); until { s.changes["b.txt"] != nil }
@@ -113,7 +113,7 @@ func checkMemory(random: Bool) {
     // What nobody needs
     func others() -> [String] { ((try? files.contentsOfDirectory(atPath: place)) ?? []).sorted() }
     let gone = home + "/gone", usb = "/Volumes/codelurk no such disk/project"; try! files.createDirectory(atPath: gone, withIntermediateDirectories: true); Session(gone).close(); try! files.removeItem(atPath: gone)
-    try! files.createDirectory(atPath: place + "/" + FolderMemory.name(usb), withIntermediateDirectories: true); try! JSONEncoder().encode(FolderMemory.State(root: usb, isPartial: false, stamps: [:])).write(to: URL(fileURLWithPath: place + "/" + FolderMemory.name(usb) + "/state.json"))
+    try! files.createDirectory(atPath: place + "/" + FolderMemory.name(usb), withIntermediateDirectories: true); try! JSONEncoder().encode(FolderMemory.State(root: usb, isPartial: false, since: 0, stamps: [:])).write(to: URL(fileURLWithPath: place + "/" + FolderMemory.name(usb) + "/state.json"))
     try! files.createDirectory(atPath: place + "/junk", withIntermediateDirectories: true); check(others().count == 4, "four are there \(others())"); FolderMemory.clean()
     check(others() == [FolderMemory.name(p), FolderMemory.name(usb)].sorted(), "folders that are gone are forgotten, but not those on a disk that isn't connected \(others())")
     FolderMemory.clean(now: Date().addingTimeInterval(29 * 86_400)); check(others().count == 2, "after some weeks they are still there"); s = Session(p); FolderMemory.clean(now: Date().addingTimeInterval(31 * 86_400)); check(others() == [FolderMemory.name(p)], "after a month they go, except one that is open"); FolderMemory.clean(all: true); check(others() == [FolderMemory.name(p)], "which nothing takes away"); s.close(); FolderMemory.clean(all: true); check(others().isEmpty, "until it is closed")

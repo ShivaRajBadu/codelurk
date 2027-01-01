@@ -16,27 +16,45 @@ final class FolderMemory {
     struct State: Codable {
         /// Raised when older versions of the app would get it wrong.
         var format = 1
-        let root: String, isPartial: Bool
+        let root: String
+        /// Whether there were more files than can be known one by one. The others have changed if their date is later than `since`.
+        let isPartial: Bool, since: Double
         /// Files without a copy.
         let stamps: [String: Stamp]
     }
 
     let root: String, path: String
     private let lock: Int32
+    /// Those that this app has open, or is just closing.
+    private static var inUse: Set<String> = []
+    private static let guarding = NSLock()
 
-    /// Nil if another copy of the app has this folder open. Waits a little for a window that is just closing it.
+    /// Nil if another copy of the app has this folder open.
     init?(_ root: String) {
         guard let place = Self.place else { return nil }
         self.root = root
         path = place + "/" + Self.name(root)
-        for _ in 0..<25 {
+        // What is still being removed from the last time can stay. Without its list, that stops, and lets go of the folder.
+        var isClosing = false
+        for i in 0..<1000 {
+            if unlink(path + "/heavy") == 0 { isClosing = true }
             Self.makeFolder(path)
-            if let l = Self.lock(path) { lock = l; return }
+            if let l = Self.lock(path) {
+                lock = l
+                unlink(path + "/heavy")
+                Self.guarding.lock(); Self.inUse.insert(path); Self.guarding.unlock()
+                return
+            }
+            Self.guarding.lock(); if Self.inUse.contains(path) { isClosing = true }; Self.guarding.unlock()
+            if i >= 25, !isClosing { break }
             usleep(20_000)
         }
         return nil
     }
-    deinit { close(lock) }
+    deinit {
+        Self.guarding.lock(); Self.inUse.remove(path); Self.guarding.unlock()
+        close(lock)
+    }
 
     private static func makeFolder(_ path: String) { try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) }
     /// Ends with the app, whatever happens to it.
@@ -69,9 +87,24 @@ final class FolderMemory {
         return s
     }
     @discardableResult
-    func save(isPartial: Bool, stamps: [String: Stamp]) -> Bool {
-        guard let data = try? JSONEncoder().encode(State(root: root, isPartial: isPartial, stamps: stamps)) else { return false }
+    func save(isPartial: Bool, since: Double, stamps: [String: Stamp]) -> Bool {
+        guard let data = try? JSONEncoder().encode(State(root: root, isPartial: isPartial, since: since, stamps: stamps)) else { return false }
         return (try? data.write(to: URL(fileURLWithPath: stateFile), options: .atomic)) != nil
+    }
+    /// The month starts again each time the folder is opened.
+    func renew() { utimes(stateFile, nil) }
+
+    /// Removes copies in a process of its own. It has the lock until it is done, so nobody makes new ones in the meantime. Whoever
+    /// wants to open the folder takes the list away, and then it stops. What is left by then is still good.
+    func remove(_ files: [String]) {
+        let list = path + "/heavy"
+        guard FileManager.default.createFile(atPath: list, contents: Data(files.map { $0 + "\0" }.joined().utf8)) else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", #"xargs -0 -n 500 /bin/sh -c '[ -e "$0" ] || exit 255; exec rm -f -- "$@"' "$1" < "$1"; rm -f -- "$1""#, "sh", list]
+        p.standardInput = FileHandle(fileDescriptor: lock)
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
     }
     /// Starts from nothing.
     func clear() {

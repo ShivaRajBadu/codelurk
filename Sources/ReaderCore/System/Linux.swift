@@ -131,40 +131,29 @@ final class FileWatcher {
 enum System {
     static let gitPlaces = ["/usr/bin/git", "/usr/local/bin/git", "/bin/git", "/home/linuxbrew/.linuxbrew/bin/git", "/run/current-system/sw/bin/git"]
 
-    /// A copy that takes no room. Some file systems can do that, such as Btrfs and XFS, but only for files.
-    static func clone(_ from: String, _ to: String) -> Bool { copy(from, to) { ioctl($1, 0x4004_9409, $0) == 0 } }
+    /// Only files can be copied without taking room here, never whole folders.
+    static func cloneFolder(_ from: String, _ to: String) -> Bool { false }
+    /// Some file systems can do that, such as Btrfs and XFS. Into an open folder in which nothing has this name.
+    static func clone(_ from: String, into folder: Int32, as name: String) -> Bool { make(from, folder, name) { ioctl($1, 0x4004_9409, $0) == 0 } }
 
-    /// A real copy of a file, with its date.
-    static func copy(_ from: String, _ to: String) -> Bool {
-        copy(from, to) { from, to in
-            var buffer = [UInt8](repeating: 0, count: 131_072)
-            while true {
-                let n = read(from, &buffer, buffer.count)
-                if n == 0 { return true }
-                if n < 0 { return false }
-                var done = 0
-                while done < n {
-                    let w = buffer.withUnsafeBytes { write(to, $0.baseAddress! + done, n - done) }
-                    if w <= 0 { return false }
-                    done += w
-                }
+    /// Fills one open file with what is in another.
+    static func pour(_ from: Int32, _ to: Int32) -> Bool {
+        var buffer = [UInt8](repeating: 0, count: 131_072)
+        while true {
+            let n = read(from, &buffer, buffer.count)
+            if n == 0 { return true }
+            if n < 0 { return false }
+            var done = 0
+            while done < n {
+                let w = buffer.withUnsafeBytes { write(to, $0.baseAddress! + done, n - done) }
+                if w <= 0 { return false }
+                done += w
             }
         }
     }
 
-    private static func copy(_ from: String, _ to: String, _ fill: (Int32, Int32) -> Bool) -> Bool {
-        var st = stat()
-        let a = open(from, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-        if a < 0 { return false }
-        defer { close(a) }
-        guard fstat(a, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { return false }
-        let b = open(to, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
-        if b < 0 { return false }
-        let times = [st.st_atim, st.st_mtim], isDone = fill(a, b) && futimens(b, times) == 0
-        close(b)
-        if !isDone { unlink(to) }
-        return isDone
-    }
+    /// Copies don't get the lock of their file here.
+    static func unlock(_ fd: Int32) {}
 
     /// Capitals always count here, so what exists is written the way it was asked for.
     static func spelling(_ path: String, last count: Int) -> String? {
@@ -177,5 +166,9 @@ enum System {
     private static let ignoresBrokenPipes: Void = { signal(SIGPIPE, SIG_IGN) }()
 }
 
-extension stat { var modified: timespec { st_mtim } }
+extension stat {
+    var modified: timespec { st_mtim }
+    /// When anything about it changed last, such as its text, its name or its rights. Nobody can set that to an older date.
+    var changed: timespec { st_ctim }
+}
 #endif

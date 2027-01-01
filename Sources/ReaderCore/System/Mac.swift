@@ -68,10 +68,14 @@ enum System {
     /// Calling /usr/bin/git on a Mac without developer tools pops up an installer, so look for a real one.
     static let gitPlaces = ["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"]
 
-    /// A copy that takes no room, for a file or a whole folder. Only works on one APFS disk.
-    static func clone(_ from: String, _ to: String) -> Bool { clonefile(from, to, UInt32(CLONE_NOFOLLOW)) == 0 }
-    /// A real copy of a file, with its date.
-    static func copy(_ from: String, _ to: String) -> Bool { copyfile(from, to, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_STAT)) == 0 }
+    /// A copy of a whole folder that takes no room. Only works on one APFS disk.
+    static func cloneFolder(_ from: String, _ to: String) -> Bool { clonefile(from, to, UInt32(CLONE_NOFOLLOW)) == 0 }
+    /// The same for a file, into an open folder in which nothing has this name.
+    static func clone(_ from: String, into folder: Int32, as name: String) -> Bool { clonefileat(AT_FDCWD, from, folder, name, UInt32(CLONE_NOFOLLOW)) == 0 }
+    /// Fills one open file with what is in another.
+    static func pour(_ from: Int32, _ to: Int32) -> Bool { fcopyfile(from, to, nil, copyfile_flags_t(COPYFILE_DATA)) == 0 }
+    /// Takes the lock off a file or folder that is open.
+    static func unlock(_ fd: Int32) { fchflags(fd, 0) }
 
     /// How the end of a path is written on disk, which may differ in capitals from how it was asked for. Nil if there is nothing.
     static func spelling(_ path: String, last count: Int) -> String? {
@@ -86,5 +90,9 @@ enum System {
     static func allowBrokenPipe(_ fd: Int32) { _ = fcntl(fd, F_SETNOSIGPIPE, 1) }
 }
 
-extension stat { var modified: timespec { st_mtimespec } }
+extension stat {
+    var modified: timespec { st_mtimespec }
+    /// When anything about it changed last, such as its text, its name or its rights. Nobody can set that to an older date.
+    var changed: timespec { st_ctimespec }
+}
 #endif

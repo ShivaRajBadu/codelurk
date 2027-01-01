@@ -37,19 +37,22 @@ public final class Workspace {
     let queue = DispatchQueue(label: "codelurk.workspace", qos: .userInitiated)
     /// Where the copies are: in the folder's memory, or for this session only.
     private var store: String
+    private var copies: Copies
     private let remembers: Bool
     private var memory: FolderMemory?
     /// Whether every file has its copy. Until then they say nothing about what was read.
     private var isComplete = false
-    /// Copies that are too much to keep when the app closes. Nil until that is known.
-    private var heavy: Set<String>?
+    /// Whether everything was compared with what was read. Until then, what was known about dates stays as it was.
+    private var isCompared = false
+    /// What the copies take, and those that are too much to keep when the app closes. Nil until that is known.
+    private var count: Copies.Count?
     /// Copies that were made or removed since then.
     private var touched: Set<String> = []
     /// Called once on the main queue if the folder was open before, with the number of changes since it was last read.
     public var onReturn: ((Int) -> Void)?
     private var known: Set<String> = []
-    /// `known` by lower case names. Made when needed, and only good for one batch of events.
-    private var knownByLower: [String: String]?
+    /// `known` by lower case names, and the lower case names in `stamps`. Made when needed, and only good for one batch of events.
+    private var knownByLower: [String: String]?, stampedByLower: Set<String>?
     private var ignoreRules: [String: [IgnoreRule]] = [:]
     /// Git worktrees inside this folder, which agents like to make. They repeat every file, so they are left out like `node_modules`.
     private var worktrees: Set<String> = []
@@ -72,7 +75,8 @@ public final class Workspace {
     private var compareAgain = Date.distantPast, isCompareDue = false
     private var copied = 0
     private var truncated = false
-    private let openedAt = Date().timeIntervalSince1970
+    /// Files that aren't known one by one, because there are too many, have changed if their date is later than this.
+    private var since = Date().timeIntervalSince1970
     private var watcher: FolderWatcher?
     private let watchesFolder: Bool
     private var followed: FileWatcher?
@@ -99,6 +103,7 @@ public final class Workspace {
         // FSEvents reports real paths, so /tmp must become /private/tmp.
         if let real = realpath(path, nil) { root = String(cString: real); free(real) } else { root = path }
         store = Self.sessions + "/\(getpid())-\(UUID().uuidString)"
+        copies = Copies(store + "/files")
     }
 
     /// A folder for something else that is only needed while the app runs. It goes with the copies.
@@ -118,11 +123,12 @@ public final class Workspace {
         }
     }
 
-    /// Deletes in a separate process, so quitting is instant however many files there are.
+    /// Deletes in a separate process, so quitting is instant however many files there are. Files that are locked have locked
+    /// copies. Links go without being followed.
     public static func discard(_ path: String) {
         let rm = Process()
-        rm.executableURL = URL(fileURLWithPath: "/bin/rm")
-        rm.arguments = ["-rf", path]
+        rm.executableURL = URL(fileURLWithPath: "/bin/sh")
+        rm.arguments = ["-c", #"rm -rf -- "$1" || { find "$1" ! -type l -exec chflags nouchg,nouappnd {} +; rm -rf -- "$1"; }"#, "sh", path]
         rm.standardError = FileHandle.nullDevice
         if (try? rm.run()) == nil { try? FileManager.default.removeItem(atPath: path) }
     }
@@ -130,40 +136,50 @@ public final class Workspace {
     public func start(ready: (() -> Void)? = nil) {
         if watchesFolder { startWatching() }
         queue.async { [self] in
-            if remembers { memory = FolderMemory(root) }
-            if let memory { store = memory.path }
+            // What is there comes first, since finding out what was read can take a moment.
+            let found = canLook() ? scan("") : nil
+            publishFirstList(found ?? Scan())
+            if remembers { memory = FolderMemory(root); isInUse = memory == nil }
+            if let memory { store = memory.path; copies = Copies(store + "/files") }
+            copies.onLink = { [weak self] rel, link in if let self, self.known.contains(rel) { self.stamps[rel] = Stamp(link) } }
             let before = memory?.load()
             isReturn = before != nil
             if !isReturn { memory?.clear() }
             try? FileManager.default.createDirectory(atPath: store, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            if canLook() { look(before) } else {
-                publishFirstList(Scan())
+            if let found { look(found, before) } else {
                 if let before { recall(before, Scan()) }
-                stopLock.lock(); firstList = nil; stopLock.unlock()
                 isComplete = isReturn
             }
+            stopLock.lock(); firstList = nil; stopLock.unlock()
             if isStopping, !isReturn { return }
             if let ready { DispatchQueue.main.async(execute: ready) }
         }
     }
     /// The first look at the folder. If it wasn't open before, everything in it counts as read from now on.
-    private func look(_ before: FolderMemory.State?) {
-        let scan = scan("")
+    private func look(_ scan: Scan, _ before: FolderMemory.State?) {
         truncated = scan.truncated
-        publishFirstList(scan)
         if let before { recall(before, scan) } else {
             known = Set(scan.files)
             keepCopies(scan)
+            if isStopping { return }
+            isCompared = true
+            memory?.save(isPartial: truncated, since: since, stamps: stamps) // From here on, even a crash loses nothing.
+            countCopies()
         }
-        stopLock.lock(); firstList = nil; stopLock.unlock()
-        if isStopping, before == nil { return }
         isComplete = true
-        guard let memory else { return }
-        if before == nil { memory.save(isPartial: truncated, stamps: stamps) } // From here on, even a crash loses nothing.
-        // Nobody waits for this.
-        let all = known, folder = copyPath("") + "/"
-        DispatchQueue.global(qos: .utility).async { [weak self] in let h = Self.tooMuch(all, in: folder); self?.queue.async { [weak self] in self?.heavy = h } }
     }
+    /// Nobody waits for this, not even when they quit.
+    private func countCopies() {
+        guard memory != nil else { return }
+        touched = []
+        let all = known, place = copies.place
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let c = Copies.count(all, in: place, maxFile: FolderMemory.maxFile, maxAll: FolderMemory.maxFolder)
+            self?.queue.async { [weak self] in self?.count = c }
+        }
+    }
+    /// Another copy of the app has this folder open, and that one knows what was read. Good to read once `start` has called back.
+    public private(set) var isInUse = false
     /// The folder was open before, and this knows what was read then. Good to read once `start` has called back.
     public private(set) var isReturn = false
 
@@ -213,63 +229,69 @@ public final class Workspace {
 
     /// Finds out what happened while the app was closed.
     private func recall(_ before: FolderMemory.State, _ scan: Scan) {
-        truncated = truncated || before.isPartial
-        stamps = before.stamps
+        memory?.renew()
+        (truncated, since, stamps) = (truncated || before.isPartial, before.since, before.stamps)
         known = Set(stamps.keys)
         var folders = [""]
         while let f = folders.popLast() {
-            for e in Self.list(copyPath(f)) where e.name != ".DS_Store" {
+            for e in Self.list(copies.path(f)) where e.name != ".DS_Store" {
                 let rel = f.isEmpty ? e.name : f + "/" + e.name
                 if e.isDirectory { folders.append(rel) } else { known.insert(rel) }
             }
         }
         compare(scan, in: [""])
-        // What wasn't worth keeping is, for as long as the app is open.
-        for (rel, stamp) in before.stamps where changes[rel] == nil && !isSecret(rel) { copyAgain(rel, stamp) }
+        if truncated, !scan.truncated, trouble == nil, !isStopping {
+            // There were more files than can be known, and now there aren't. Those with an older date count as read.
+            var st = stat()
+            for f in scan.files where !known.contains(f) && changes[f] == nil && lstat(root + "/" + f, &st) == 0 { known.insert(f); stamps[f] = Stamp(st) }
+            truncated = false
+        }
+        isCompared = trouble == nil && !isStopping
         fresh = [:] // Whatever is new has been there for a while.
-        let all = changes.count
-        if all > 0 { publish([]) }
+        if !changes.isEmpty { publish([]) }
+        let all = changes.count - moves.count
         DispatchQueue.main.async { [weak self] in self?.onReturn?(all) }
+        // What wasn't worth keeping is, for as long as the app is open.
+        copyAgain(stamps.filter { !isSecret($0.key) && changes[$0.key] == nil }.map(\.key)[...])
     }
 
-    /// Copies a file of which only the size and date was kept, if it still has those.
-    private func copyAgain(_ rel: String, _ stamp: Stamp) {
-        var st = stat()
-        guard lstat(root + "/" + rel, &st) == 0, st.st_mode & S_IFMT == S_IFREG, Stamp(st) == stamp else { return }
-        makeParent(rel)
+    /// Copies files of which only the size and date was kept. Bit by bit, so that edits show up meanwhile.
+    private func copyAgain(_ rest: ArraySlice<String>) {
+        if isStopping { return }
+        let before = changes
+        for rel in rest.prefix(500) { copyAgain(rel) }
+        if changes != before { publish([]) }
+        if rest.count > 500 { queue.async { [weak self] in self?.copyAgain(rest.dropFirst(500)) } } else { countCopies() }
+    }
+    private func copyAgain(_ rel: String) {
+        // Only what still is as it was read.
+        guard let stamp = stamps[rel], changes[rel] == nil, case .file(let st) = find(rel), st.isFile, Stamp(st) == stamp, copies.look(rel) == nil else { return }
         stamps[rel] = nil
         keepCopy(rel)
-        if stamps[rel] == nil, lstat(copyPath(rel), &st) == 0, Stamp(st) == stamp { return }
+        if let copy = copies.look(rel), Stamp(copy) == stamp { return }
         // Too large, or changed in this very moment.
-        try? FileManager.default.removeItem(atPath: copyPath(rel))
+        copies.remove(rel)
         stamps[rel] = stamp
         evaluate(rel)
     }
 
     /// The copies that must not stay when the app closes.
-    private static func tooMuch(_ all: Set<String>, in folder: String) -> Set<String> {
-        var st = stat(), heavy: Set<String> = [], total: off_t = 0
-        // Those near the top come first, as everywhere.
-        for rel in all.sorted(by: { ($0.utf8.count, $0) < ($1.utf8.count, $1) }) where lstat(folder + rel, &st) == 0 {
-            if st.st_size > FolderMemory.maxFile || total + st.st_size > FolderMemory.maxFolder { heavy.insert(rel) } else { total += st.st_size }
+    private func tooMuch() -> Set<String> {
+        if let count {
+            // Counting them all takes a while. It is only needed if what came since then doesn't fit any more.
+            let sizes = touched.compactMap { copies.look($0)?.st_size }
+            if sizes.allSatisfy({ $0 <= FolderMemory.maxFile }), count.total + sizes.reduce(0, +) <= FolderMemory.maxFolder { return count.heavy.subtracting(touched) }
         }
-        return heavy
+        return Copies.count(known, in: copies.place, maxFile: FolderMemory.maxFile, maxAll: FolderMemory.maxFolder).heavy
     }
 
-    /// Keeps what is worth it. The rest goes in a process of its own, so nobody waits when they quit.
-    private func remember(_ memory: FolderMemory) -> Bool {
-        var st = stat()
-        let gone = (heavy ?? Self.tooMuch(known, in: copyPath("") + "/")).subtracting(touched).union(touched.filter { lstat(copyPath($0), &st) == 0 && st.st_size > FolderMemory.maxFile })
-        for rel in gone where lstat(copyPath(rel), &st) == 0 { stamps[rel] = Stamp(st) }
-        guard memory.save(isPartial: truncated, stamps: stamps) else { return false }
-        let list = store + "/heavy"
-        if gone.isEmpty { return true }
-        guard FileManager.default.createFile(atPath: list, contents: Data(gone.map { copyPath($0) + "\0" }.joined().utf8)) else { return false }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", #"xargs -0 rm -f -- < "$1"; rm -f -- "$1""#, "sh", list]
-        p.standardError = FileHandle.nullDevice
-        return (try? p.run()) != nil
+    /// Keeps what is worth it. The rest goes in a process of its own, so nobody waits when they quit. If this can't be written down,
+    /// what was written down before is still as good as after a crash.
+    private func remember(_ memory: FolderMemory) {
+        let gone = tooMuch().filter { rel in copies.look(rel).map { stamps[rel] = Stamp($0) } != nil }
+        // Files that aren't known one by one, and that nobody has read since they changed.
+        for (rel, c) in changes where c.kind == .modified && !known.contains(rel) { stamps[rel] = .unknown }
+        if memory.save(isPartial: truncated, since: isCompared ? Date().timeIntervalSince1970 : since, stamps: stamps), !gone.isEmpty { memory.remove(gone.map(copies.path)) }
     }
 
     /// Runs on `queue` so it can never race an event callback. Pass wait when quitting.
@@ -284,7 +306,8 @@ public final class Workspace {
             followed?.stop()
             followed = nil
             followedPath = nil
-            if let memory { if !isComplete || !remember(memory) { memory.clear() } } else { Self.discard(store) }
+            if let memory { if isComplete { remember(memory) } else { memory.clear() } } else { Self.discard(store) }
+            copies.close()
             memory = nil
         }
         if wait { queue.sync(execute: work) } else { queue.async(execute: work) }
@@ -324,11 +347,10 @@ public final class Workspace {
 
     public func baseline(_ rel: String, _ completion: @escaping (Baseline) -> Void) {
         queue.async { [self] in
-            var st = stat()
-            let copy = copyPath(moves[rel] ?? rel)
-            if lstat(copy, &st) == 0, st.st_size > Self.maxCompareSize { completion(.unavailable); return } // Too large to compare, so don't fill the memory with it.
-            if let d = FileManager.default.contents(atPath: copy) { completion(.content(d)) }
-            else { completion(changes[rel]?.kind == .added ? .newFile : .unavailable) }
+            let old = moves[rel] ?? rel
+            // Too large to compare, so don't fill the memory with it.
+            if let d = copies.read(old, upTo: Self.maxCompareSize) { completion(.content(d)) }
+            else { completion(changes[rel]?.kind == .added && copies.look(old) == nil ? .newFile : .unavailable) }
         }
     }
 
@@ -339,27 +361,36 @@ public final class Workspace {
             removeCopy(rel)
             if let shown {
                 known.insert(rel)
-                if !isSecret(rel) { makeParent(rel) }
-                if isSecret(rel) || !FileManager.default.createFile(atPath: copyPath(rel), contents: shown, attributes: [.posixPermissions: 0o600]) {
-                    var st = stat()
-                    let path = root + "/" + rel
-                    stamps[rel] = lstat(path, &st) == 0 && FileManager.default.contents(atPath: path) == shown ? Stamp(st) : .unknown
-                }
+                keep(shown, of: rel)
             } else { known.remove(rel) }
             changes[rel] = nil
             evaluate(rel)
             publish([])
         }
     }
+    /// From now on, this text is what was read.
+    private func keep(_ shown: Data, of rel: String) {
+        let path = root + "/" + rel
+        var st = stat()
+        let isThere = lstat(path, &st) == 0
+        // What a link shows is another file, and that one may be a secret.
+        if !isSecret(rel), !isThere || st.isFile {
+            // Mostly the file is still like this. Then a clone takes no room.
+            if isThere, copies.clone(rel, from: path) {
+                if copies.read(rel, upTo: off_t(shown.count)) == shown { return }
+                copies.remove(rel)
+            }
+            if copies.write(rel, shown) { return }
+        }
+        stamps[rel] = isThere && FileManager.default.contents(atPath: path) == shown ? Stamp(st) : .unknown
+    }
 
     /// Gives the version that was last read, and keeps what comes back in its place. Nil changes nothing.
     func replaceCopy(of rel: String, _ body: @escaping (Data?) -> Data?) {
         queue.async { [self] in
-            var st = stat()
-            let isUsable = lstat(copyPath(rel), &st) == 0 && st.st_size <= Self.maxCompareSize && changes[rel] != nil && moves[rel] == nil
-            guard let new = body(isUsable ? FileManager.default.contents(atPath: copyPath(rel)) : nil) else { return }
-            removeCopy(rel)
-            FileManager.default.createFile(atPath: copyPath(rel), contents: new, attributes: [.posixPermissions: 0o600])
+            let old = changes[rel] != nil && moves[rel] == nil && copies.look(rel)?.isFile == true ? copies.read(rel, upTo: Self.maxCompareSize) : nil
+            guard let new = body(old) else { return }
+            if copies.write(rel, new) { stamps[rel] = nil; touched.insert(rel) }
             evaluate(rel)
             publish([])
         }
@@ -388,20 +419,32 @@ public final class Workspace {
     }
 
     private func acceptDisk(_ rel: String) {
-        var st = stat()
-        let isThere = lstat(root + "/" + rel, &st) == 0
-        if !isThere, !Self.isGone(errno) { return }
+        let now = find(rel)
+        if case .unknown = now { return }
         removeCopy(rel)
-        if isThere { known.insert(rel); makeParent(rel); keepCopy(rel) } else { known.remove(rel) }
+        if case .file = now { known.insert(rel); keepCopy(rel) } else { known.remove(rel) }
         changes[rel] = nil
     }
-    /// Other errors mean that nobody knows, for example because the folder is closed to the app for now.
+
+    /// What is at a path now. Nobody can tell while its folder is closed to the app, or its disk was unplugged.
+    private enum Found { case file(stat), nothing, unknown }
+    private func find(_ rel: String) -> Found {
+        var st = stat()
+        if lstat(root + "/" + rel, &st) != 0 { return Self.isGone(errno) && lstat(root, &st) == 0 ? .nothing : .unknown }
+        // A folder may have taken the place of the file, or a link the place of its folder. What is behind a link isn't part of this folder.
+        return st.isFolder || isBehindLink(rel) ? .nothing : .file(st)
+    }
     private static func isGone(_ error: Int32) -> Bool { error == ENOENT || error == ENOTDIR }
+    private func isBehindLink(_ rel: String) -> Bool {
+        var folder = rel.parentFolder, st = stat()
+        while !folder.isEmpty {
+            if lstat(root + "/" + folder, &st) == 0, st.isLink { return true }
+            folder = folder.parentFolder
+        }
+        return false
+    }
 
     // MARK: Copies
-
-    /// Copies mirror the folder's own layout.
-    private func copyPath(_ rel: String) -> String { store + "/files" + (rel.isEmpty ? "" : "/" + rel) }
 
     private func isSecret(_ rel: String) -> Bool { Self.isSecret(rel) }
 
@@ -411,27 +454,22 @@ public final class Workspace {
         return name.hasPrefix(".env") || [".pem", ".key", ".p12", ".pfx"].contains { name.hasSuffix($0) }
     }
 
-    private func makeParent(_ rel: String) {
-        try? FileManager.default.createDirectory(atPath: (copyPath(rel) as NSString).deletingLastPathComponent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    }
-
     private func keepCopy(_ rel: String) {
-        let src = root + "/" + rel, dst = copyPath(rel)
+        let file = root + "/" + rel
         var st = stat()
-        guard lstat(src, &st) == 0 else { return }
-        guard !isSecret(rel), st.st_mode & S_IFMT == S_IFREG else { stamps[rel] = Stamp(st); return }
-        if !System.clone(src, dst) {
+        guard lstat(file, &st) == 0 else { return }
+        if !isSecret(rel), st.isFile {
+            if copies.clone(rel, from: file) { return }
             // Another disk, or one that can’t do that: make real copies of small files, within a budget.
-            guard st.st_size <= 2_000_000, copied + Int(st.st_size) <= Self.maxCopyBudget,
-                  System.copy(src, dst) else { stamps[rel] = Stamp(st); return }
-            copied += Int(st.st_size)
+            if st.st_size <= 2_000_000, copied + Int(st.st_size) <= Self.maxCopyBudget, copies.copy(rel, from: file) { copied += Int(st.st_size); return }
         }
+        stamps[rel] = Stamp(st)
     }
 
     private func removeCopy(_ rel: String) {
         stamps[rel] = nil
         if memory != nil { touched.insert(rel) }
-        try? FileManager.default.removeItem(atPath: copyPath(rel))
+        copies.remove(rel)
     }
 
     /// Cloning a whole folder is one call and over ten times faster than cloning its files.
@@ -440,9 +478,9 @@ public final class Workspace {
         var pending = [0]
         while let i = pending.popLast() {
             if isStopping { return }
-            let f = scan.folders[i], dst = copyPath(f.rel)
+            let f = scan.folders[i], dst = copies.path(f.rel)
             if !f.mixed, i != 0 {
-                if System.clone(root + "/" + f.rel, dst) { continue }
+                if System.cloneFolder(root + "/" + f.rel, dst) { continue }
                 try? FileManager.default.removeItem(atPath: dst)
             }
             mkdir(dst, 0o700)
@@ -465,7 +503,12 @@ public final class Workspace {
 
     /// Lists files level by level, so if the limit is reached the ones nearest the top are kept.
     private func scan(_ start: String) -> Scan {
-        var s = Scan()
+        var s = Scan(), top = stat()
+        if !start.isEmpty {
+            // A file or a link took its place, or the place of a folder above it.
+            if isBehindLink(start) { return s }
+            if lstat(root + "/" + start, &top) == 0, !top.isFolder { s.files = [start]; return s }
+        }
         s.folders.append(Folder(rel: start, parent: -1))
         var i = 0
         while i < s.folders.count, !isStopping {
@@ -619,7 +662,7 @@ public final class Workspace {
     /// Checks make up events here that the system only sends when it is very busy.
     func handle(_ events: [(path: String, what: FileEvent)]) {
         let before = changes
-        knownByLower = nil
+        (knownByLower, stampedByLower) = (nil, nil)
         var gitChanged = false
         var folders: Set<String> = [], toRescan: Set<String> = []
         let moved: FileEvent = [.created, .renamed, .removed, .lookInside]
@@ -682,7 +725,10 @@ public final class Workspace {
         }
         if folders.isEmpty || !canLook() { return }
         if !isComplete { // It couldn't be looked at when it was opened.
-            look(nil)
+            let found = scan("")
+            publishFirstList(found)
+            look(found, nil)
+            stopLock.lock(); firstList = nil; stopLock.unlock()
             return publish([""])
         }
         for rel in folders where !isCovered(rel, includingSelf: false) { compare(scan(rel), in: []) }
@@ -691,21 +737,36 @@ public final class Workspace {
 
     /// Looks for changes in what a scan found, and for files in these folders that are gone, since those don't show up in a scan.
     private func compare(_ scan: Scan, in folders: Set<String>) {
-        for f in scan.files where !unchangedOnDisk(f) { evaluate(f) }
+        for f in scan.files where !unchangedOnDisk(f) { if isStopping { return }; evaluate(f) }
         if folders.isEmpty { return }
-        var st = stat()
+        var st = stat(), real = ["": true]
+        func isReal(_ folder: String) -> Bool {
+            if let known = real[folder] { return known }
+            var st = stat()
+            let answer = isReal(folder.parentFolder) && !(lstat(root + "/" + folder, &st) == 0 && st.isLink)
+            real[folder] = answer
+            return answer
+        }
         let roots = folders.map { $0.isEmpty ? "" : $0 + "/" }
-        func vanished(_ f: String) -> Bool { roots.contains { $0.isEmpty || f.hasPrefix($0) } && lstat(root + "/" + f, &st) != 0 }
+        func vanished(_ f: String) -> Bool {
+            (folders.contains(f) || roots.contains { $0.isEmpty || f.hasPrefix($0) }) && (lstat(root + "/" + f, &st) != 0 || st.isFolder || !isReal(f.parentFolder))
+        }
         let gone = known.filter(vanished) + changes.keys.filter { !known.contains($0) && vanished($0) }
-        for f in gone { evaluate(f) }
+        for f in gone { if isStopping { return }; evaluate(f) }
+        // The list ends before some that are known.
+        if scan.truncated { for f in known.subtracting(scan.files) where !isInsideIgnored(f) && !unchangedOnDisk(f) { if isStopping { return }; evaluate(f) } }
     }
 
-    /// Cheap check: a clone keeps the original's size and modification time.
+    /// Cheap check: a copy has the size and date of its file.
     private func unchangedOnDisk(_ rel: String) -> Bool {
         guard changes[rel] == nil, known.contains(rel) else { return false }
         var a = stat(), b = stat()
-        guard lstat(root + "/" + rel, &a) == 0, lstat(copyPath(rel), &b) == 0 else { return false }
-        return Stamp(a) == Stamp(b)
+        guard lstat(root + "/" + rel, &a) == 0, lstat(copies.path(rel), &b) == 0 else { return false }
+        return Self.isUntouched(a, since: b)
+    }
+    /// Files from an archive can share an old date, whatever is in them. But they were put there after the copy was made.
+    private static func isUntouched(_ file: stat, since copy: stat) -> Bool {
+        Stamp(file) == Stamp(copy) && (file.changed.tv_sec, file.changed.tv_nsec) <= (copy.changed.tv_sec, copy.changed.tv_nsec)
     }
 
     /// How a path is written on disk, which may differ in capitals from how it was asked for.
@@ -717,14 +778,15 @@ public final class Workspace {
     /// A path not seen before may be one we know, with other capitals. Returns false if the path isn't written like this on disk.
     private func learnSpelling(_ rel: String) -> Bool {
         if Self.spelling(rel, in: root) != rel { return false }
-        var st = stat()
-        guard stamps[rel] != nil || lstat(copyPath(rel), &st) == 0 || isSecret(rel) else { return true } // Simply new.
+        if stampedByLower == nil { stampedByLower = Set(stamps.keys.map { $0.lowercased() }) }
+        guard stampedByLower!.contains(rel.lowercased()) || copies.look(rel) != nil else { return true } // Simply new.
         if knownByLower == nil { knownByLower = Dictionary(known.map { ($0.lowercased(), $0) }, uniquingKeysWith: { a, _ in a }) }
         if let old = knownByLower?[rel.lowercased()], known.contains(old), Self.spelling(old, in: root) != old {
             known.remove(old)
             known.insert(rel)
             knownByLower?[rel.lowercased()] = rel
             stamps[rel] = stamps.removeValue(forKey: old)
+            touched.formUnion([old, rel])
             changes[old] = nil
         }
         return true
@@ -734,28 +796,25 @@ public final class Workspace {
         let path = root + "/" + rel
         var st = stat()
         var kind: Change.Kind?
-        if lstat(path, &st) == 0 {
-            if st.st_mode & S_IFMT == S_IFDIR { return }
+        switch find(rel) {
+        case .unknown: return
+        case .nothing: if known.contains(rel) { kind = .deleted }
+        case .file(let now):
+            st = now
             if !known.contains(rel) {
                 if !learnSpelling(rel) { changes[rel] = nil; return }
                 // Made while its folder was being copied, so it is in the copy but nobody has read it.
                 if !known.contains(rel) { removeCopy(rel) }
             }
-            var copy = stat()
-            let hasCopy = lstat(copyPath(rel), &copy) == 0
-            if hasCopy, copy.st_mode & S_IFMT == S_IFREG {
-                let same = copy.st_size == st.st_size && (Stamp(st) == Stamp(copy)
-                    || (st.st_size <= Self.maxCompareSize && st.st_mode & S_IFMT == S_IFREG && FileManager.default.contentsEqual(atPath: path, andPath: copyPath(rel))))
-                if !same { kind = .modified }
-            } else if let stamp = stamps[rel] ?? (hasCopy ? Stamp(copy) : nil) { // A link, for example.
+            if let copy = copies.look(rel), copy.isFile, st.isFile {
+                let isSmall = st.st_size <= Self.maxCompareSize
+                if Self.isUntouched(st, since: copy) || !isSmall && Stamp(st) == Stamp(copy) { break }
+                if st.st_size == copy.st_size, isSmall, FileManager.default.contentsEqual(atPath: path, andPath: copies.path(rel)) { copies.date(rel, like: st) } else { kind = .modified }
+            } else if let stamp = copies.look(rel).map(Stamp.init) ?? stamps[rel] { // A link, for example.
                 if stamp != Stamp(st) { kind = .modified }
             } else if known.contains(rel) || truncated {
-                if Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9 > openedAt { kind = .modified }
+                if Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9 > since { kind = .modified }
             } else { kind = .added }
-        } else {
-            // Its folder may be closed to the app for a while, or on a disk that was unplugged. Only what is surely gone was deleted.
-            guard Self.isGone(errno), lstat(root, &st) == 0 else { return }
-            if known.contains(rel) { kind = .deleted }
         }
         if let kind {
             let modified = Date(timeIntervalSince1970: Double(st.modified.tv_sec) + Double(st.modified.tv_nsec) / 1e9)
@@ -809,10 +868,10 @@ public final class Workspace {
         // Moving a file keeps its size and date, so most are found without reading them. Files from an archive share dates
         // in whole seconds, which prove nothing.
         func stamp(_ path: String) -> Stamp? { var st = stat(); return lstat(path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG && st.modified.tv_nsec != 0 ? Stamp(st) : nil }
-        let same = MovedFiles.match(gone: gone.keys.reduce(into: [:]) { $0[$1] = stamp(copyPath($1)) }, new: new.keys.reduce(into: [:]) { $0[$1] = stamp(root + "/" + $1) })
+        let same = MovedFiles.match(gone: gone.keys.reduce(into: [:]) { $0[$1] = stamp(copies.path($1)) }, new: new.keys.reduce(into: [:]) { $0[$1] = stamp(root + "/" + $1) })
         moves.merge(same) { a, _ in a }
         let found = Set(same.values)
-        moves.merge(MovedFiles.find(gone: gone.keys.filter { !found.contains($0) }, new: new.keys.filter { same[$0] == nil }, old: { MovedFiles.read(copyPath($0)) }, now: { MovedFiles.read(root + "/" + $0) })) { a, _ in a }
+        moves.merge(MovedFiles.find(gone: gone.keys.filter { !found.contains($0) }, new: new.keys.filter { same[$0] == nil }, old: { MovedFiles.read(copies.path($0)) }, now: { MovedFiles.read(root + "/" + $0) })) { a, _ in a }
     }
 
     private func publish(_ folders: Set<String>) {
@@ -824,10 +883,4 @@ public final class Workspace {
         }
         DispatchQueue.main.async { [weak self] in self?.onChange?(list, folders) }
     }
-}
-
-extension String {
-    /// For paths inside the opened folder: "src/app" for "src/app/main.ts", and nothing for "main.ts".
-    /// What Foundation has for this ends the program on Linux when a name has only one letter.
-    var parentFolder: String { utf8.lastIndex(of: UInt8(ascii: "/")).map { String(self[..<$0]) } ?? "" }
 }
