@@ -16,6 +16,8 @@ extension PreviewType {
 extension NSAttributedString.Key {
     /// The lines of the file that some text came from, as a number that `Markdown.lines` unpacks.
     static let sourceLines = NSAttributedString.Key("codelurk.lines")
+    /// The name of a picture that isn't here.
+    static let isMissing = NSAttributedString.Key("codelurk.missing")
 }
 
 /// Turns Markdown into formatted text, using the parser built into macOS.
@@ -127,19 +129,20 @@ final class MarkdownPage {
     /// `lines` are those it takes in the file, and `firstLine` is the one its source starts on.
     struct Diagram { let source: String, lines: ClosedRange<Int>, firstLine: Int, indent: CGFloat, inside: [NSTextBlock]; var place: Int }
 
-    let text = NSTextStorage(), layout = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
+    let text = NSTextStorage(), layout = PageLayout(), container = PageContainer(size: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
     let size: CGFloat
     var headings: [Heading] = []
     /// Where links within the page lead, by name.
     var parts: [String: Int] = [:]
     /// Diagrams that aren't drawn yet, in the order of the page.
     var waiting: [Diagram] = []
+    /// Those in the cell of another one come after that.
     var tables: [PageTable] = []
     private(set) var width: CGFloat = 0
     /// Some table is wider than the text around it.
     private var isWide = false
 
-    init(size: CGFloat) { self.size = size }
+    init(size: CGFloat) { self.size = size; container.letters = size }
 
     /// Fits the text to a width. Tables that can't be read that narrow stay wider, and the text around them doesn't.
     func layOut(width: CGFloat) {
@@ -148,9 +151,11 @@ final class MarkdownPage {
         let wasWide = isWide
         self.width = width
         // The text container keeps 5 points free on both sides.
-        let widest = tables.map { $0.fit(width - 10) }.max() ?? 0
+        let widest = tables.reduce(0) { let w = $1.fit(width - 10); return $1.parent == nil ? max($0, w) : $0 }
         isWide = widest > width - 10
         if isWide || wasWide { fitText(in: NSRange(location: 0, length: text.length)) }
+        container.column = width
+        container.reset()
         container.size = NSSize(width: isWide ? widest + 10 : width, height: CGFloat.greatestFiniteMagnitude)
         layout.invalidateLayout(forCharacterRange: NSRange(location: 0, length: text.length), actualCharacterRange: nil)
         layout.ensureLayout(for: container)
@@ -177,76 +182,10 @@ final class MarkdownPage {
     func replace(at place: Int, with new: NSAttributedString) {
         // The new text ends its own line.
         let old = NSRange(location: place, length: min(2, text.length - place)), by = new.length - old.length
+        container.move(after: place, by: by)
         text.replaceCharacters(in: old, with: new)
         if isWide { fitText(in: NSRange(location: place, length: new.length)) }
         for (name, at) in parts where at > place { parts[name] = at + by }
         for i in waiting.indices where waiting[i].place > place { waiting[i].place += by }
-    }
-}
-
-/// How wide the columns of a table want to be.
-final class PageTable {
-    let table = NSTextTable(), indent: CGFloat, size: CGFloat
-    private var cells: [[NSTextTableBlock]] = []
-    /// The width of the longest word and of the longest text in each column.
-    private var least: [CGFloat] = [], most: [CGFloat] = []
-    /// What the table is in, such as a quote.
-    var outer: [NSTextBlock] = []
-    /// It has more columns than can be shown.
-    var isCut = false
-    /// The next cell to fill.
-    var row = 0, column = 0
-    var count: Int { least.count }
-
-    init(columns: Int, indent: CGFloat, size: CGFloat) {
-        self.indent = indent
-        self.size = size
-        table.numberOfColumns = columns
-        if indent > 0 { table.setWidth(indent, type: .absoluteValueType, for: .margin, edge: .minX) }
-        least = Array(repeating: size * 2, count: columns)
-        most = least
-        cells = Array(repeating: [], count: columns)
-    }
-
-    /// Lines are drawn by single edges. Borders that AppKit joins by itself crash it when a table is followed by a quote in a quote.
-    func cell(row: Int, column: Int, isHeader: Bool) -> NSTextTableBlock {
-        let b = NSTextTableBlock(table: table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)
-        b.setBorderColor(.separatorColor)
-        b.setWidth(size * 0.45, type: .absoluteValueType, for: .padding)
-        for edge in [NSRectEdge.minX, .minY] + (column == count - 1 ? [.maxX] : []) { b.setWidth(1, type: .absoluteValueType, for: .border, edge: edge) }
-        if isHeader { b.backgroundColor = Theme.codeBackground }
-        cells[column].append(b)
-        return b
-    }
-    func finish() { for column in cells { column.last?.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY) } }
-
-    /// A guess from the number of letters, which is close enough and much faster than measuring each.
-    func measure(_ text: String, column: Int, isBold: Bool, isMono: Bool = false, picture: CGFloat = 0) {
-        var word: CGFloat = 0, longest: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
-        for c in text.unicodeScalars {
-            if c == "\u{2028}" { widest = max(widest, line); line = 0; longest = max(longest, word); word = 0; continue }
-            let w: CGFloat = c.value > 0x2E80 ? 1.05 : isMono ? 0.6 : "ilj.,:;|!'()[] tfr".unicodeScalars.contains(c) ? 0.33 : c.properties.isUppercase || c == "m" || c == "w" ? 0.85 : 0.62
-            line += w
-            // Paths and long names may break behind these signs.
-            if c == " " || c == "-" || c == "/" || c.value > 0x2E80 { longest = max(longest, word + (c == " " ? 0 : w)); word = 0 } else { word += w }
-        }
-        // The text system keeps 5 points free on both sides.
-        let scale = size * (isBold ? 1.06 : 1)
-        least[column] = max(least[column], min(size * 14, max(longest, word) * scale + 10), min(picture + 10, size * 14))
-        most[column] = max(most[column], min(size * 32, max(widest, line) * scale + 10), picture + 10)
-    }
-
-    /// Shares the width between the columns, and returns the width it takes.
-    func fit(_ available: CGFloat) -> CGFloat {
-        let around = size * 0.9 + 1, room = available - indent - 1 - around * CGFloat(count), narrow = least.reduce(0, +), wide = most.reduce(0, +)
-        // As wide as the text asks for if there is room, and in between if not.
-        let part = wide <= room || wide <= narrow ? 1 : max(0, (room - narrow) / (wide - narrow))
-        var sum = indent + 1 + around * CGFloat(count)
-        for i in 0..<count {
-            let w = (least[i] + (most[i] - least[i]) * part).rounded(.down)
-            for b in cells[i] { b.setContentWidth(w, type: .absoluteValueType) }
-            sum += w
-        }
-        return sum
     }
 }

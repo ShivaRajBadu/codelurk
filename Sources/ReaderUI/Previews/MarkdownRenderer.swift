@@ -22,7 +22,7 @@ final class MarkdownRenderer {
     private var style = NSMutableParagraphStyle(), inside: [NSTextBlock] = []
     private var heading = 0, start = 0, line = 0
     private var isQuote = false, isHeader = false
-    private var table: PageTable?, column = 0, cellPicture: CGFloat = 0, isMonoCell = false
+    private var table: PageTable?, column = 0, cellPicture: CGFloat = 0
 
     // What spans several blocks
     private var tables: [Int: PageTable] = [:], quotes: [Int: NSTextBlock] = [:], begun: Set<Int> = []
@@ -37,7 +37,39 @@ final class MarkdownRenderer {
     private var lists: [Int?] = []
     private var isPlain = false
 
+    /// A table of HTML. Its cells can hold any other block, also those of Markdown.
+    private final class OpenTable {
+        let table: PageTable, rows: Int, style: NSParagraphStyle, groups: Set<Int>, lists: [Int?], alignments: Int
+        /// The lists and quotes that the table itself is in.
+        let around: Set<Int>
+        var grid = TableGrid(most: Markdown.maxColumns)
+        /// The cell that was begun last: what it is made of, where it starts, and whether it is a heading.
+        var cell: [NSTextBlock], start = 0, isHeader = false
+        var row: [String: String] = [:]
+
+        init(_ table: PageTable, rows: Int, style: NSParagraphStyle, groups: Set<Int>, lists: [Int?], alignments: Int, around: Set<Int>) {
+            (self.table, self.rows, self.style, self.groups, self.lists, self.alignments, self.around) = (table, rows, style, groups, lists, alignments, around)
+            cell = table.outer
+        }
+    }
+    /// Those that are open, from the outside in, and what is known about all that follow.
+    private var open: [OpenTable] = [], known: ArraySlice<TableGrid> = []
+    private var parts: [PresentationIntent.IntentType] = []
+    /// A part of a table began or ended in the middle of a paragraph.
+    private var isCut = false
+
+    /// Pictures for the side that wait for the text beside them, and whether there are some above that nothing was put below yet.
+    private var aside: [(text: NSMutableAttributedString, cell: PictureCell, isRight: Bool)] = [], isAside = false
+    /// What an open `<picture>` has for a dark and for a light background.
+    private var dark: String?, light: String?
+    /// The last picture that is only for one of the two.
+    private var half: (cell: PictureCell, isDark: Bool, end: Int)?
+
     func write(_ parsed: AttributedString) {
+        // How many columns a table has is only known at its end, but needed from the start.
+        if source.body.range(of: "<table", options: .caseInsensitive) != nil {
+            known = TableGrid.all(in: parsed.runs.lazy.flatMap { Self.pieces($0, String(parsed[$0.range].characters)) }, most: Markdown.maxColumns)[...]
+        }
         writeSettings()
         /// A paragraph right above a table: the line it starts on, and how many it has.
         var above: (start: Int, count: Int)?
@@ -60,6 +92,7 @@ final class MarkdownRenderer {
             let last = position.map { source.sourceLine(max($0.startLine, $0.endColumn == 0 ? $0.endLine - 1 : $0.endLine) - 1 + shift) } ?? first
             if id != block || inline.contains(.blockHTML) { finishBlock() }
             line = first
+            if !open.isEmpty, !inline.contains(.blockHTML), !inline.contains(.inlineHTML) || Self.isInTable(run) { take(HTMLPiece(kind: .text(text))) }
             if inline.contains(.blockHTML) {
                 begin(parts, text, isNote: (position?.startLine ?? 0) > source.firstNoteLine)
                 writeHTML(text)
@@ -76,32 +109,88 @@ final class MarkdownRenderer {
                 rest = writeMarker(parts, rest)
                 start = out.length
             }
-            if inline.contains(.inlineHTML) { for piece in HTMLPiece.read(text) { write(piece) }; continue }
+            if inline.contains(.inlineHTML) { for piece in HTMLPiece.read(text) { write(piece, isInTable: Self.isInTable(run)) }; continue }
+            if let link = run.link, run.imageURL == nil, let inner = content(of: run, text) {
+                tags.append(("a", link))
+                for r in inner.runs {
+                    let part = String(inner[r.range].characters).replacingOccurrences(of: "\n", with: " "), now = (r.inlinePresentationIntent ?? []).union(inline)
+                    if now.contains(.inlineHTML) { for piece in HTMLPiece.read(part) { write(piece, isInTable: true) } } else { write(part, now, image: r.imageURL, lines: first...max(first, last)) }
+                }
+                if let i = tags.lastIndex(where: { $0.name == "a" }) { tags.remove(at: i) }
+                continue
+            }
             if inline.contains(.softBreak), out.length == start { continue } // Below the title of a note.
             write(rest, inline, link: run.link, image: run.imageURL, lines: first...max(first, last))
         }
         finishBlock()
         if let table { finish(table) }
+        while !open.isEmpty { endTable() }
         finishNote()
-        page.tables += tables.values
+        clear()
+        page.tables = (page.tables + tables.values).sorted { $0.depth < $1.depth }
         page.text.setAttributedString(out)
     }
 
+    private static func isInTable(_ run: AttributedString.Runs.Run) -> Bool { run.presentationIntent?.components.contains { if case .table = $0.kind { return true }; return false } == true }
+    /// The HTML in a run. Anything else is text to it.
+    private static func pieces(_ run: AttributedString.Runs.Run, _ text: String) -> [HTMLPiece] {
+        let inline = run.inlinePresentationIntent ?? []
+        return inline.contains(.blockHTML) || inline.contains(.inlineHTML) && !isInTable(run) ? HTMLPiece.read(text) : [HTMLPiece(kind: .text(text))]
+    }
+
+    /// What is in a link, if that's more than plain text. The parser leaves only the letters of it, and drops pictures.
+    private func content(of run: AttributedString.Runs.Run, _ text: String) -> AttributedString? {
+        guard let p = run.markdownSourcePosition, p.startLine > 0, p.endLine <= lines.count, p.startLine <= p.endLine, p.endLine - p.startLine < 100 else { return nil }
+        var inner = ""
+        // If it begins or ends with code, its place leaves out the signs around that.
+        let code = { (s: Substring.UTF8View) in s.prefix { $0 == 96 }.count }, before = lines[p.startLine - 1].prefix(max(0, p.startColumn - 1)).reversed().prefix { $0 == 96 }.count, after = code(lines[p.endLine - 1].dropFirst(max(0, p.endColumn)))
+        for n in p.startLine...p.endLine {
+            var line = lines[n - 1]
+            if n == p.endLine { line = line.prefix(max(0, p.endColumn) + after) }
+            // The signs of a quote go before each of its lines.
+            if n == p.startLine { line = line.dropFirst(max(0, p.startColumn - 1) - before) } else { line = line.drop { $0 == 32 || $0 == 9 || $0 == 62 }; inner += "\n" }
+            inner += String(Substring(line))
+        }
+        guard inner != text || inner.contains("<"), !inner.isEmpty else { return nil }
+        // Pictures can have their address elsewhere in the file.
+        var rest = inner[...], extra = ""
+        while let open = rest.firstIndex(of: "["), let close = rest[open...].firstIndex(of: "]") {
+            rest = rest[rest.index(after: open)...]
+            if open < close, let address = addresses[String(rest[..<close]).lowercased()] { extra += "\n[\(rest[..<close])]: \(address)" }
+        }
+        // A tag on a line of its own would become a block.
+        guard let parsed = extra.isEmpty ? try? AttributedString(markdown: inner, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) : try? AttributedString(markdown: inner + "\n" + extra, options: .init(interpretedSyntax: .full)) else { return nil }
+        // Where the place was wrong, the letters are others.
+        return String(parsed.characters.filter { !$0.isWhitespace }) == text.filter { !$0.isWhitespace } ? parsed : nil
+    }
+    private lazy var lines = source.body.utf8.split(separator: 10, omittingEmptySubsequences: false)
+    /// Addresses that are given below the text, as in `[name]: address`.
+    private lazy var addresses: [String: String] = {
+        var found: [String: String] = [:]
+        for line in lines where line.first == 91 || line.first == 32 {
+            let s = String(Substring(line)).trimmingCharacters(in: .whitespaces)
+            guard s.hasPrefix("["), let end = s.range(of: "]:") else { continue }
+            let name = s[s.index(after: s.startIndex)..<end.lowerBound].lowercased(), address = s[end.upperBound...].trimmingCharacters(in: .whitespaces)
+            if found[name] == nil, !address.isEmpty { found[name] = address }
+        }
+        return found
+    }()
     private static func isHeader(_ run: AttributedString.Runs.Run) -> Bool { run.presentationIntent?.components.contains { $0.kind == .tableHeaderRow } == true }
 
     // MARK: Blocks
 
     /// Works out how a block looks from what it is inside of.
     private func begin(_ parts: [PresentationIntent.IntentType], _ text: String, isNote: Bool) {
-        let before = inside, tableBefore = table
+        let before = inside, tableBefore = table, around = open.last, base = around?.cell ?? []
         let p = NSMutableParagraphStyle()
         p.lineSpacing = size * 0.25
         p.paragraphSpacing = size * 0.7
         p.alignment = alignments.last?.alignment ?? .natural
-        inside = []; heading = 0; isQuote = false; isHeader = false; table = nil; cellPicture = 0; isMonoCell = false
+        inside = base; heading = 0; isQuote = false; isHeader = around?.isHeader ?? false; table = nil; cellPicture = 0; isCut = false
+        self.parts = parts
         var indent: CGFloat = 0, isInList = false, ordered = false, now: Set<Int> = [], bullets: [(marker: String, indent: CGFloat, inside: [NSTextBlock])] = []
         // From the outside in.
-        for (i, part) in parts.enumerated().reversed() {
+        for (i, part) in parts.enumerated().reversed() where around?.around.contains(part.identity) != true {
             switch part.kind {
             case .orderedList, .unorderedList:
                 ordered = part.kind == .orderedList
@@ -137,17 +226,21 @@ final class MarkdownRenderer {
             }
         }
         if let tableBefore, tableBefore !== table { finish(tableBefore) }
+        switch parts.first?.kind {
+        case .codeBlock, .thematicBreak: clear()
+        default: if !inside.isEmpty || table != nil { clear() }
+        }
         // A gap below what ends here. Where a quote goes on, its bar does too.
         if !groups.isSubset(of: now) {
             endSpacing()
             let gap = NSMutableParagraphStyle()
-            gap.textBlocks = zip(before, inside).prefix { $0 === $1 && !($0 is NSTextTableBlock) }.map(\.0)
-            out.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: size * 0.5), .paragraphStyle: gap]))
+            gap.textBlocks = base + zip(before, inside).dropFirst(base.count).prefix { $0 === $1 && !($0 is NSTextTableBlock) }.map(\.0)
+            writeGap(gap)
         }
         groups = now
         for b in bullets { writeBullet(b.marker, b.indent, b.inside) }
 
-        if heading > 0 { p.paragraphSpacingBefore = out.length == 0 ? 0 : size * (heading < 3 ? 1 : 0.6); p.paragraphSpacing = size * 0.5 }
+        if heading > 0 { spaceHeading(p) }
         if isInList {
             p.firstLineHeadIndent = indent - size * 1.4
             p.headIndent = indent
@@ -166,20 +259,40 @@ final class MarkdownRenderer {
         start = out.length
     }
 
+    private func spaceHeading(_ p: NSMutableParagraphStyle) {
+        p.paragraphSpacingBefore = out.length == (open.last?.start ?? 0) ? 0 : size * (heading < 3 ? 1 : 0.6)
+        p.paragraphSpacing = size * 0.5
+    }
+    private func writeGap(_ p: NSParagraphStyle) { out.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: size * 0.5), .paragraphStyle: p])) }
+
     private func finishBlock() {
         tags = []
         isPlain = false
         guard block != nil else { return }
         block = nil
-        if let table {
-            guard column < table.count else { return }
-            table.measure(words.substring(from: start), column: column, isBold: isHeader, isMono: isMonoCell, picture: cellPicture)
-        }
+        if let table, column >= table.count { return }
+        // What is left of a paragraph after a table that was in it, or after a picture for the side.
+        if isCut || !aside.isEmpty, out.length == start { return }
+        finishLine()
+    }
+    private func finishLine() {
+        writeAside()
+        // A break at the end of a line breaks nothing.
+        if out.length > start, words.character(at: out.length - 1) == 0x2028 { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
+        measure()
         if heading > 0 { addHeading(from: start, level: heading, line: line) }
         end()
     }
+    /// Tells the table around a line how wide that wants to be.
+    private func measure() {
+        defer { cellPicture = 0 }
+        if let table { table.measure(out, from: start, .init(row: 0, column: column), picture: cellPicture) }
+        else if let t = open.last, let place = t.grid.cell { t.table.measure(out, from: start, place, picture: cellPicture, indent: style.headIndent) }
+    }
+    /// How big headings are, compared with text.
+    private static let scales: [CGFloat] = [1.9, 1.5, 1.25, 1.1, 1, 1]
     /// Ends a line of the page.
-    private func end() { out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: style, .font: NSFont.systemFont(ofSize: size), .sourceLines: Markdown.pack(line, line)])) }
+    private func end(_ p: NSParagraphStyle? = nil) { out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: p ?? style, .font: NSFont.systemFont(ofSize: size), .sourceLines: Markdown.pack(line, line)])) }
 
     /// The space below the last line of a box or a list isn't needed.
     private func endSpacing() {
@@ -190,7 +303,9 @@ final class MarkdownRenderer {
     }
 
     private func addHeading(from: Int, level: Int, line: Int) {
-        let title = words.substring(from: from).replacingOccurrences(of: "\u{2028}", with: " ").replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = NSMutableString(string: words.substring(from: from))
+        out.enumerateAttribute(.isMissing, in: NSRange(location: from, length: out.length - from), options: .reverse) { value, range, _ in if value != nil { text.deleteCharacters(in: NSRange(location: range.location - from, length: range.length)) } }
+        let title = (text as String).replacingOccurrences(of: "\u{2028}", with: " ").replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         page.headings.append(.init(title: title, level: level, line: line))
         addPart(names.name(for: title), at: from)
@@ -253,6 +368,11 @@ final class MarkdownRenderer {
         let isFenced = lines.count > text.split(separator: "\n", omittingEmptySubsequences: false).count - 1, indent = style.headIndent
         block = nil
         defer { start = out.length }
+        if let t = open.last, let place = t.grid.cell {
+            let longest = text.split(separator: "\n").reduce(0) { max($0, $1.count) }, isDiagram = hint?.lowercased().hasPrefix("mermaid") == true
+            let width = isDiagram ? size * 28 : CGFloat(longest) * size * 0.56 + size * 1.5 + 10
+            t.table.need(place, least: indent + min(size * 14, width), most: indent + width)
+        }
         guard hint?.lowercased().split(separator: " ").first == "mermaid" else {
             out.append(Markdown.code(text, hint: hint, size: size, indent: indent, inside: inside, lines: min(lines.lowerBound + (isFenced ? 1 : 0), lines.upperBound)...lines.upperBound))
             return
@@ -275,7 +395,7 @@ final class MarkdownRenderer {
         if known == nil { d.place = out.length - 2; page.waiting.append(d) }
     }
 
-    private func attachment(_ cell: PictureCell, _ attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+    private func attachment(_ cell: PictureCell, _ attributes: [NSAttributedString.Key: Any]) -> NSMutableAttributedString {
         let a = NSTextAttachment()
         a.attachmentCell = cell
         let s = NSMutableAttributedString(attachment: a)
@@ -301,10 +421,10 @@ final class MarkdownRenderer {
         var row = 0
         if case .tableRow(let r) = parts[1].kind { row = r } else { isHeader = true }
         column = n
-        if t.outer.isEmpty { t.outer = inside }
+        if t.outer.isEmpty { makeRoom(); t.outer = inside; t.parent = open.last.flatMap { o in o.grid.cell.map { (o.table, $0) } } }
         guard n < t.count else { t.isCut = true; return }
         fill(t, to: row, n)
-        inside.append(t.cell(row: row, column: n, isHeader: isHeader))
+        inside.append(t.cell(.init(row: row, column: n), isHeader: isHeader))
         (t.row, t.column) = (row, n + 1)
     }
 
@@ -313,9 +433,8 @@ final class MarkdownRenderer {
         while (t.row, t.column) < (row, column) {
             if t.column < t.count {
                 let p = NSMutableParagraphStyle()
-                p.textBlocks = t.outer + [t.cell(row: t.row, column: t.column, isHeader: t.row == 0)]
-                let empty = NSAttributedString(string: "\n", attributes: [.paragraphStyle: p, .font: NSFont.systemFont(ofSize: size), .sourceLines: Markdown.pack(line, line)])
-                out.append(empty)
+                p.textBlocks = t.outer + [t.cell(.init(row: t.row, column: t.column), isHeader: t.row == 0)]
+                end(p)
                 t.column += 1
             } else { (t.row, t.column) = (t.row + 1, 0) }
         }
@@ -334,11 +453,12 @@ final class MarkdownRenderer {
         for (row, s) in source.settings.enumerated() {
             for (column, text) in [s.name, s.value.replacingOccurrences(of: "\n", with: "\u{2028}")].enumerated() {
                 let p = NSMutableParagraphStyle()
-                p.textBlocks = [t.cell(row: row, column: column, isHeader: false)]
+                p.textBlocks = [t.cell(.init(row: row, column: column))]
                 p.lineSpacing = small * 0.2
-                t.measure(text, column: column, isBold: false)
+                let start = out.length
                 out.append(NSAttributedString(string: text + "\n", attributes: [.font: NSFont.systemFont(ofSize: small, weight: column == 0 ? .medium : .regular), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: p,
                                                                                 .sourceLines: Markdown.pack(s.line, s.line)]))
+                t.measure(out, from: start, .init(row: row, column: column))
             }
         }
         t.finish()
@@ -353,10 +473,9 @@ final class MarkdownRenderer {
         if has("script", "style") { return }
         if let table, column >= table.count { return }
         let isMono = inline.contains(.code) || has("code", "kbd", "samp", "tt", "pre"), isShifted = has("sub", "sup")
-        var fontSize = heading > 0 ? size * [1.9, 1.5, 1.25, 1.1, 1, 1][min(heading, 6) - 1] : size
+        var fontSize = heading > 0 ? size * Self.scales[min(heading, 6) - 1] : size
         if note != nil { fontSize = size * 0.9 }
         if isShifted { fontSize *= 0.75 }
-        if isMono { isMonoCell = true }
         var font = isMono ? NSFont.monospacedSystemFont(ofSize: fontSize * 0.92, weight: isHeader ? .semibold : .regular)
             : NSFont.systemFont(ofSize: fontSize, weight: heading > 0 || isHeader || inline.contains(.stronglyEmphasized) || has("b", "strong", "th", "summary", "dt") ? .semibold : .regular)
         if inline.contains(.emphasized) || has("i", "em", "cite", "var", "dfn") { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
@@ -368,7 +487,13 @@ final class MarkdownRenderer {
         if let link = link ?? tags.last(where: { $0.link != nil })?.link { attributes[.link] = link }
 
         if let image { writePicture(image.relativeString, text, attributes); return }
+        if !aside.isEmpty {
+            // A line doesn’t begin with a space, and there is nothing else on it yet.
+            let text = out.length == start ? String(text.drop(while: \.isWhitespace)) : text
+            if text.allSatisfy(\.isWhitespace) { if out.length == start { return } } else { writeAside(); write(text, inline, link: link, lines: lines); return }
+        }
         let text = isMono ? text : text.replacingOccurrences(of: "\n", with: "\u{2028}")
+        if attributes[.backgroundColor] != nil { spread(fontSize * 0.2); defer { spread(fontSize * 0.2) }; out.append(NSAttributedString(string: text, attributes: attributes)); return }
         guard !isMono, !source.notes.isEmpty, text.contains("[^") else { out.append(NSAttributedString(string: text, attributes: attributes)); return }
         // Footnotes become small numbers.
         var rest = text[...]
@@ -386,23 +511,88 @@ final class MarkdownRenderer {
         out.append(NSAttributedString(string: String(rest), attributes: attributes))
     }
 
+    /// Leaves some room behind the last letter, for the edge of a box.
+    private func spread(_ width: CGFloat) {
+        guard out.length > start, words.character(at: out.length - 1) != 0x2028 else { return }
+        out.addAttribute(.kern, value: width, range: NSRange(location: out.length - 1, length: 1))
+    }
+
     /// Pictures in this folder are shown. Others are named, never downloaded: opening a file must not contact a server.
-    private func writePicture(_ address: String, _ name: String, _ attributes: [NSAttributedString.Key: Any], width: String? = nil) {
+    private func writePicture(_ address: String, _ name: String, _ attributes: [NSAttributedString.Key: Any], width: String? = nil, height: String? = nil, side: String? = nil) {
         var attributes = attributes
-        let path = address.prefix { $0 != "?" && $0 != "#" }
-        if URL(string: address)?.scheme == nil, !address.hasPrefix("//"), let image = picture(path.removingPercentEncoding ?? String(path)), image.size.width > 0 {
+        let path = address.prefix { $0 != "?" && $0 != "#" }, name = name == MarkdownText.noName ? "" : name
+        /// GitHub shows some only on a light or only on a dark background.
+        let isDark = address.hasSuffix("#gh-dark-mode-only"), isHalf = isDark || address.hasSuffix("#gh-light-mode-only")
+        if let image = find(address) {
+            if isHalf, let other = half, other.isDark != isDark, words.substring(from: other.end).allSatisfy(\.isWhitespace) {
+                other.cell.dark = isDark ? image : other.cell.picture
+                if !isDark { other.cell.picture = image }
+                half = nil
+                return
+            }
             let cell = PictureCell(page: page)
             cell.picture = image
+            cell.dark = dark.flatMap(find)
             cell.indent = style.headIndent
-            if let width, let n = Double(width.filter { $0.isNumber || $0 == "." }), n > 0 { if width.hasSuffix("%") { cell.part = min(1, n / 100) } else { cell.wanted = n } }
-            cellPicture = max(cellPicture, cell.wanted ?? image.size.width)
+            func number(_ s: String?) -> CGFloat? { s.flatMap { Double($0.filter { $0.isNumber || $0 == "." }) }.flatMap { $0 > 0 ? min($0, 20_000) : nil } }
+            let size = image.size, wide = number(width), high = height?.contains("%") == true ? nil : number(height)
+            if let wide, width?.contains("%") == true { cell.part = min(1, wide / 100) }
+            else if wide != nil || high != nil { cell.wanted = NSSize(width: wide ?? high! * size.width / max(size.height, 1), height: high ?? wide! * size.height / size.width) }
             image.accessibilityDescription = name.isEmpty ? path.split(separator: "/").last.map(String.init) : name
             attributes[.toolTip] = name.isEmpty ? nil : name.visible
+            if let side = side?.lowercased(), side == "left" || side == "right", open.isEmpty, inside.isEmpty, page.container.sides.count + aside.count < PageContainer.most {
+                cell.isAside = true
+                aside.append((attachment(cell, attributes), cell, side == "right"))
+                return
+            }
+            let whole = cell.wanted?.width ?? size.width
+            cellPicture = max(cellPicture, whole)
+            // A big one wouldn't be as big beside another.
+            if (cell.part ?? 0) > 0.5 || whole > self.size * 25, out.length == start { clear() }
+            writeAside()
             out.append(attachment(cell, attributes))
+            if isHalf { half = (cell, isDark, out.length) }
             return
         }
+        // The other one of two is named, and a badge without a name says nothing.
+        if isDark || name.isEmpty && attributes[.link] != nil { return }
+        writeAside()
+        attributes[.isMissing] = true
         attributes[.foregroundColor] = NSColor.secondaryLabelColor
         out.append(NSAttributedString(string: "[Image: \(name.isEmpty ? path.split(separator: "/").last.map(String.init) ?? "no name" : name)]", attributes: attributes))
+    }
+
+    /// Reads a picture in this folder.
+    private func find(_ address: String) -> NSImage? {
+        let path = address.prefix { $0 != "?" && $0 != "#" }
+        guard URL(string: address)?.scheme == nil, !address.hasPrefix("//"), let image = picture(path.removingPercentEncoding ?? String(path)), image.size.width > 0 else { return nil }
+        return image
+    }
+
+    /// Puts the pictures for the side into the line that was begun. The text flows around them from there.
+    private func writeAside() {
+        guard !aside.isEmpty else { return }
+        let line = words.paragraphRange(for: NSRange(location: out.length, length: 0)).location
+        write(aside, from: out.length - line < 60 ? line : out.length, style)
+    }
+    private func write(_ some: [(text: NSMutableAttributedString, cell: PictureCell, isRight: Bool)], from line: Int, _ style: NSParagraphStyle) {
+        for s in some {
+            s.text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: s.text.length))
+            page.container.add(s.cell, isRight: s.isRight, at: out.length, from: line)
+            out.append(s.text)
+        }
+        aside = []
+        isAside = true
+    }
+    /// What comes next begins below the pictures at the side.
+    private func clear() {
+        guard isAside || !aside.isEmpty else { return }
+        let p = NSMutableParagraphStyle(), at = out.length
+        write(aside, from: at, p)
+        page.container.end(at: at)
+        out.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 1), .paragraphStyle: p, .sourceLines: Markdown.pack(line, line)]))
+        isAside = false
+        start = out.length
     }
 
     // MARK: HTML
@@ -422,14 +612,14 @@ final class MarkdownRenderer {
     }
     /// Ends the line in a block of HTML, if there is something on it.
     private func endLine() {
-        guard isPlain, out.length > start else { return }
-        if heading > 0 { addHeading(from: start, level: heading, line: line) }
-        end()
+        guard out.length > start else { return }
+        finishLine()
         start = out.length
     }
 
-    private func write(_ piece: HTMLPiece) {
+    private func write(_ piece: HTMLPiece, isInTable: Bool = false) {
         let lines = line...line
+        if !isInTable, take(piece) { return }
         switch piece.kind {
         case .text(let s):
             guard isPlain, !tags.contains(where: { $0.name == "pre" }) else { write(s, lines: lines); return }
@@ -443,18 +633,23 @@ final class MarkdownRenderer {
             if isPlain, Self.blocks.contains(name) { endLine(); openBlock(name, values) }
             for key in ["id", "name"] { if let part = values[key], !part.isEmpty, key == "id" || name == "a" { addPart(part.lowercased(), at: out.length) } }
             switch name {
-            case "br": write("\n", lines: lines)
+            case "br":
+                if values["clear"] != nil, isAside || !aside.isEmpty, open.isEmpty, inside.isEmpty { endLine(); clear() } else { write("\n", lines: lines) }
+            case "source":
+                let first = values["srcset"]?.split { $0 == " " || $0 == "," }.first.map(String.init), media = values["media"] ?? ""
+                if media.contains("dark") { dark = first } else if media.contains("light") { light = first }
             case "img":
                 writeImage(values, lines)
             case "td", "th":
                 if out.length > start { write("   ", lines: lines) }
                 tags.append((name, nil))
             default:
-                if !["input", "source", "wbr", "hr"].contains(name) { tags.append((name, name == "a" ? values["href"].flatMap { URL(string: $0) } : nil)) }
+                if !["input", "wbr", "hr"].contains(name) { tags.append((name, name == "a" ? values["href"].flatMap { URL(string: $0) } : nil)) }
             }
         case .close(let name):
             if isPlain, Self.blocks.contains(name) { endLine(); closeBlock(name) }
             if let i = tags.lastIndex(where: { $0.name == name }) { tags.remove(at: i) }
+            if name == "picture" { dark = nil; light = nil }
             if name == "kbd" { write("\u{200A}", lines: lines) } // Keeps two keys apart.
         }
     }
@@ -463,14 +658,14 @@ final class MarkdownRenderer {
         if let table, column >= table.count { return }
         var attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size), .paragraphStyle: style, .sourceLines: Markdown.pack(lines.lowerBound, lines.upperBound)]
         if let link = tags.last(where: { $0.link != nil })?.link { attributes[.link] = link }
-        writePicture(values["src"] ?? "", values["alt"] ?? "", attributes, width: values["width"])
+        writePicture(light ?? values["src"] ?? "", values["alt"] ?? "", attributes, width: values["width"], height: values["height"], side: values["align"])
     }
 
     private func openBlock(_ name: String, _ values: [String: String]) {
         let p = style.mutableCopy() as! NSMutableParagraphStyle
-        let alignment: NSTextAlignment? = name == "center" ? .center : ["center": .center, "right": .right, "left": .left][values["align"]?.lowercased() ?? ""]
+        let alignment = name == "center" ? .center : Self.alignment(values["align"])
         if let alignment { alignments.append((name, alignment)); p.alignment = alignment }
-        if name.count == 2, name.hasPrefix("h"), let level = Int(name.dropFirst()) { heading = level }
+        if name.count == 2, name.hasPrefix("h"), let level = Int(name.dropFirst()) { heading = level; spaceHeading(p) }
         switch name {
         case "ul": lists.append(nil)
         case "ol": lists.append(0)
@@ -489,6 +684,7 @@ final class MarkdownRenderer {
             start = out.length // So a paragraph in the item stays on its line.
         }
         if name == "hr" {
+            if open.isEmpty { clear() }
             let rule = Markdown.block(indent: 0)
             rule.setBorderColor(.separatorColor)
             rule.setWidth(1, type: .absoluteValueType, for: .border, edge: .minY)
@@ -500,12 +696,137 @@ final class MarkdownRenderer {
         }
     }
     private func closeBlock(_ name: String) {
-        if name.hasPrefix("h"), name.count == 2 { heading = 0 }
+        let endsHeading = name.hasPrefix("h") && name.count == 2
+        if endsHeading { heading = 0 }
         if name == "ul" || name == "ol", !lists.isEmpty { lists.removeLast() }
         if let i = alignments.lastIndex(where: { $0.tag == name }) { alignments.remove(at: i) }
         let p = style.mutableCopy() as! NSMutableParagraphStyle
         p.alignment = alignments.last?.alignment ?? .natural
         if name == "li" { p.firstLineHeadIndent = 0; p.headIndent = 0 }
+        if endsHeading { p.paragraphSpacingBefore = 0; p.paragraphSpacing = size * 0.7 }
         style = p
     }
+
+    // MARK: Tables in HTML
+
+    /// Does what some HTML means for the table it is in. Returns whether that was all it is for.
+    @discardableResult
+    private func take(_ piece: HTMLPiece) -> Bool {
+        guard let step = TableGrid.Step(piece, in: open.last?.grid) else { return false }
+        endLine()
+        isCut = true
+        var values: [String: String] = [:], isHeader = false, isTag = true
+        switch piece.kind {
+        case .open(let name, let v): values = v; isHeader = name == "th"; isTag = name != "img"
+        case .text: isTag = false
+        case .close: break
+        }
+        switch step {
+        case .table(let endsLast): if endsLast { endTable() }; beginTable(values)
+        case .row: endRow(); open.last!.row = values
+        case .cell(let columns, let rows): endCell(); beginCell(open.last!, columns, rows, isTag ? values : [:], isHeader)
+        case .endCell: endCell()
+        case .endRow: endRow()
+        case .endTable: endTable()
+        }
+        if let id = values["id"], !id.isEmpty, isTag { addPart(id.lowercased(), at: out.length) }
+        return isTag
+    }
+
+    private func beginTable(_ values: [String: String]) {
+        if open.isEmpty { clear() }
+        makeRoom()
+        let shape = known.popFirst() ?? TableGrid(most: 1), t = PageTable(columns: max(1, shape.columns), indent: style.headIndent, size: size)
+        t.outer = inside
+        t.parent = open.last.flatMap { o in o.grid.cell.map { (o.table, $0) } }
+        t.isCentred = values["align"]?.lowercased() == "center" || alignments.last?.alignment == .center
+        open.append(OpenTable(t, rows: shape.rows, style: style.copy() as! NSParagraphStyle, groups: groups, lists: lists, alignments: alignments.count, around: Set(parts.map(\.identity)).union(open.last?.around ?? [])))
+        lists = []
+    }
+
+    private func beginCell(_ t: OpenTable, _ columns: Int, _ rows: Int, _ values: [String: String], _ isHead: Bool) {
+        if var place = t.grid.open(columns: columns, rows: rows) {
+            place.rows = max(1, min(place.rows, t.rows - place.row))
+            let block = t.table.cell(place, isHeader: isHead)
+            switch (values["valign"] ?? t.row["valign"])?.lowercased() {
+            case "top", "baseline": block.verticalAlignment = .topAlignment
+            case "bottom": block.verticalAlignment = .bottomAlignment
+            default: block.verticalAlignment = .middleAlignment
+            }
+            t.isHeader = isHead
+            t.cell = t.table.outer + [block]
+            t.start = out.length
+            if let width = values["width"] { t.table.ask(width, place) }
+        }
+        if let a = Self.alignment(values["align"] ?? t.row["align"]) ?? (isHead ? .center : nil) { alignments.append(("td", a)) }
+        isHeader = t.isHeader
+        inside = t.cell
+        groups = []
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = size * 0.25
+        p.paragraphSpacing = size * 0.7
+        p.alignment = alignments.last?.alignment ?? .natural
+        p.textBlocks = inside
+        style = p
+        start = out.length
+    }
+    /// AppKit puts a table that is the first thing in a cell too low, by its own edge. So a flat line comes before it.
+    private func makeRoom() {
+        guard let t = open.last, t.grid.cell != nil, out.length == t.start else { return }
+        let p = NSMutableParagraphStyle()
+        p.textBlocks = t.cell
+        out.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 1), .paragraphStyle: p, .sourceLines: Markdown.pack(line, line)]))
+        start = out.length
+    }
+    private func endCell() {
+        guard let t = open.last, t.grid.cell != nil else { return }
+        // Every cell has a line, even an empty one.
+        if out.length == t.start { end() }
+        // The gap below a table isn't needed at the end of a cell.
+        if let gap, gap == out.length - 1 { out.addAttribute(.font, value: NSFont.systemFont(ofSize: 1), range: NSRange(location: gap, length: 1)) }
+        endSpacing()
+        t.grid.close()
+        leave(t)
+    }
+    private func endRow() {
+        endCell()
+        guard let t = open.last else { return }
+        for place in t.grid.endRow(of: t.table.count) {
+            let p = NSMutableParagraphStyle()
+            p.textBlocks = t.table.outer + [t.table.cell(place)]
+            end(p)
+        }
+        t.row = [:]
+        start = out.length
+    }
+    private func endTable() {
+        endRow()
+        let t = open.removeLast()
+        leave(t)
+        groups = t.groups
+        lists = t.lists
+        isHeader = open.last?.isHeader ?? false
+        guard t.grid.rows > 0 else { return }
+        t.table.finish()
+        page.tables.append(t.table)
+        let gap = NSMutableParagraphStyle()
+        gap.textBlocks = inside
+        writeGap(gap)
+        self.gap = out.length - 1
+        start = out.length
+    }
+    /// Where the last table of HTML has the gap below it.
+    private var gap: Int?
+    /// Goes on beside the cells of a table.
+    private func leave(_ t: OpenTable) {
+        if alignments.count > t.alignments { alignments.removeLast(alignments.count - t.alignments) }
+        lists = []
+        groups = []
+        heading = 0
+        isHeader = false
+        inside = t.table.outer
+        style = t.style.mutableCopy() as! NSMutableParagraphStyle
+        start = out.length
+    }
+    private static func alignment(_ name: String?) -> NSTextAlignment? { ["center": .center, "right": .right, "left": .left][name?.lowercased() ?? ""] }
 }

@@ -17,6 +17,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("markdown", checkMarkdown),
     ("diagrams", checkDiagrams),
     ("formatting", checkFormatting),
+    ("readmes", checkReadmes),
     ("shell", checkShell),
     ("previews", checkPreviews),
     ("changes", checkChanges),

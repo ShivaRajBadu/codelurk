@@ -8,6 +8,24 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
         var side: CGFloat = 24
         var onOpen: (() -> Bool)?
         override var textContainerOrigin: NSPoint { NSPoint(x: side, y: textContainerInset.height) }
+        /// A picture at the side that the mouse went down on.
+        private var pressed: PageContainer.Side?
+        private func place(_ s: PageContainer.Side) -> NSRect { (s.frame ?? .zero).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y) }
+        private func picture(under e: NSEvent) -> PageContainer.Side? { let p = convert(e.locationInWindow, from: nil); return (textContainer as? PageContainer)?.sides.first { place($0).contains(p) } }
+
+        override func drawBackground(in r: NSRect) {
+            super.drawBackground(in: r)
+            for s in (textContainer as? PageContainer)?.sides ?? [] where place(s).intersects(r) { s.cell.draw(withFrame: place(s), in: self) }
+        }
+        override func mouseDown(with e: NSEvent) {
+            pressed = picture(under: e)
+            if pressed == nil { super.mouseDown(with: e) }
+        }
+        override func mouseUp(with e: NSEvent) {
+            guard let s = pressed else { super.mouseUp(with: e); return }
+            pressed = nil
+            if picture(under: e)?.at == s.at { delegate?.textView?(self, clickedOn: s.cell, in: place(s), at: s.at) }
+        }
         override func keyDown(with e: NSEvent) {
             if e.charactersIgnoringModifiers == "\r" || e.charactersIgnoringModifiers == " ", e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, onOpen?() == true { return }
             super.keyDown(with: e)
@@ -248,7 +266,7 @@ final class FormattedView: NSView, PreviewView, NSTextViewDelegate {
 
     private func picture(at place: Int) -> NSImage? {
         guard place < page.text.length else { return nil }
-        return ((page.text.attribute(.attachment, at: place, effectiveRange: nil) as? NSTextAttachment)?.attachmentCell as? PictureCell)?.picture
+        return ((page.text.attribute(.attachment, at: place, effectiveRange: nil) as? NSTextAttachment)?.attachmentCell as? PictureCell)?.picture(in: text)
     }
 
     /// Opens a picture on top of the page, where it can be made bigger.

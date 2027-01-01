@@ -13,6 +13,8 @@ public struct MarkdownText {
     public let firstNoteLine: Int
     /// The number of lines of the file.
     public let lineCount: Int
+    /// Stands for the name of a picture in a link that has none. The parser would leave out such a link.
+    public static let noName = "\u{2060}"
     private var skipped = 0
     private var noteLines: [Int] = []
 
@@ -55,7 +57,12 @@ public struct MarkdownText {
                 }
                 mentioned += Self.mentions(s)
             }
-            out.append(contentsOf: s)
+            var from = s.startIndex
+            if fence == nil, s.contains(33) {
+                // As in `[![](picture.png)](address)`.
+                for i in s.indices.dropLast(4) where s[i] == 91 && s[i + 1] == 33 && s[i + 2] == 91 && s[i + 3] == 93 { out.append(contentsOf: s[from..<(i + 3)]); out += Array(Self.noName.utf16); from = i + 3 }
+            }
+            out.append(contentsOf: s[from...])
             out.append(10)
             line += 1
         }

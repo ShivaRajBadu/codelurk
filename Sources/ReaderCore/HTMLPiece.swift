@@ -4,6 +4,7 @@ public struct HTMLPiece: Equatable {
     public let kind: Kind
     /// The line it is on, counted from 0.
     public let line: Int
+    public init(kind: Kind, line: Int = 0) { self.kind = kind; self.line = line }
 
     /// Splits HTML into its parts. Leaves out comments, scripts and style sheets.
     public static func read(_ html: String) -> [HTMLPiece] {
