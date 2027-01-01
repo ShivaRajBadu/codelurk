@@ -132,6 +132,8 @@ func checkCore() {
     }
     let defs = define("load", ["a.ts": "load()\n// function load\n", "b.ts": "\nexport function load() {}\nfunction loader() {}\n", "c.txt": "function load"])
     check(defs.map(\.path) == ["b.ts"] && defs[0].line == 1 && marked(defs[0]) == "load", "definition found, calls and comments skipped")
+    let far = define("load", ["one line.js": String(repeating: "var a=1;", count: 100) + "function load(){}"])
+    check(far.map(\.line) == [0] && far[0].highlight.isEmpty && far[0].preview.count == 200, "one that stands far along its line has nothing to highlight")
     var words: [SearchMatch]?
     FileManager.default.createFile(atPath: sdir + "/w.ts", contents: Data("width id\nwidth\nId\n_id id2\nid".utf8))
     FileSearch().start(root: sdir, files: ["w.ts"], query: "id", wholeWord: true) { m, done in if done { words = m } }

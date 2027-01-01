@@ -69,9 +69,10 @@ public enum Program {
         // Not everybody listens. Nobody has picked the program up yet, so no other one can have got its number.
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { kill(-pid, SIGKILL); pickUp(pid) }
     }
-    /// The system remembers a program that has ended until someone asks how it went.
-    private static func pickUp(_ pid: pid_t) { endings.async { while waitpid(pid, nil, 0) < 0, errno == EINTR {} } }
-    private static let endings = DispatchQueue(label: "codelurk.endings", qos: .utility)
+    /// The system remembers a program that has ended until someone asks how it went. Asking now and then keeps no thread waiting.
+    private static func pickUp(_ pid: pid_t) {
+        if waitpid(pid, nil, WNOHANG) == 0 { DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) { pickUp(pid) } }
+    }
 
     private static func start(_ path: String, _ arguments: [String], _ environment: [String: String], input: Int32, output: Int32) -> pid_t? {
         #if canImport(Darwin)
