@@ -25,13 +25,15 @@ extension Int {
     }
     var plainSize: String {
         if self < 1000 { return self == 0 ? "Zero KB" : self == 1 ? "1 byte" : "\(self) bytes" }
-        var size = Double(self), unit = 0
-        while size >= 999.5, unit < 4 { size /= 1000; unit += 1 }
-        // Large units get up to two digits behind the point.
-        let digits = [0, 0, 1, 2, 2][unit], whole = Int((size * [1, 10, 100][digits]).rounded(.toNearestOrEven)), parts = (whole / [1, 10, 100][digits], whole % [1, 10, 100][digits])
-        var rest = String(parts.1)
-        rest = String(repeating: "0", count: Swift.max(0, digits - rest.count)) + rest
-        while rest.hasSuffix("0") { rest.removeLast() }
-        return "\(parts.0)" + (digits == 0 || rest.isEmpty ? "" : "." + rest) + " " + ["bytes", "KB", "MB", "GB", "TB"][unit]
+        var size = 0, parts = 1, whole = 1
+        for (name, digits) in [("KB", 1), ("MB", 10), ("GB", 100), ("TB", 100)] {
+            // In tenths or hundredths, rounded.
+            (whole, parts) = (whole * 1000, digits)
+            size = self / whole * parts + (self % whole * parts + whole / 2) / whole
+            if size >= 1000 * parts, name != "TB" { continue }
+            let rest = size % parts == 0 ? "" : "." + String(size % parts + parts).dropFirst()
+            return String(size / parts) + (rest.count == 3 && rest.hasSuffix("0") ? String(rest.dropLast()) : rest) + " " + name
+        }
+        return ""
     }
 }

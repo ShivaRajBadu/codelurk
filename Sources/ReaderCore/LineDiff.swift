@@ -17,27 +17,56 @@ public enum LineDiff {
 
     /// - Parameter ignoringSpaces: Lines that differ only in spaces and tabs count as the same.
     public static func rows(old: SourceText, new: SourceText, ignoringSpaces: Bool = false) -> [Row] {
-        var ids: [ArraySlice<UInt16>: Int32] = [:]
-        func intern(_ t: SourceText) -> [Int32] {
-            if t.units.isEmpty { return [] }
-            return (0..<t.lineCount).map { i in
-                var key = t.units[t.lineRange(i)]
-                if ignoringSpaces, key.contains(where: { $0 == 32 || $0 == 9 }) { key = ArraySlice(key.filter { $0 != 32 && $0 != 9 }) }
-                if let id = ids[key] { return id }
-                let id = Int32(ids.count)
-                ids[key] = id
-                return id
+        let n = old.units.isEmpty ? 0 : old.lineCount, m = new.units.isEmpty ? 0 : new.lineCount, most = min(n, m)
+        var rows: [Row] = []
+        rows.reserveCapacity(m + 16)
+        func add(_ kind: Row.Kind, _ lines: Range<Int>) { for i in lines { rows.append(Row(kind: kind, line: Int32(i))) } }
+        if most == 0 { add(.removed, 0..<n); add(.added, 0..<m); return rows }
+        old.units.withUnsafeBufferPointer { a in
+            new.units.withUnsafeBufferPointer { b in
+                let a = a.baseAddress!, b = b.baseAddress!
+                // Usually nearly everything is as it was, so only what lies between the first change and the last is looked at closely.
+                var (head, tail) = sameEnds(old, a, new, b)
+                let text = LineNumbers(room: 0, ignoresSpaces: ignoringSpaces)
+                func isSame(_ i: Int, _ j: Int) -> Bool { let r = old.lineRange(i), s = new.lineRange(j); return text.isSame(a + r.lowerBound, r.count, b + s.lowerBound, s.count) }
+                while head < most, isSame(head, head) { head += 1 }
+                tail = min(tail, most - head)
+                while tail < most - head, isSame(n - 1 - tail, m - 1 - tail) { tail += 1 }
+
+                var numbers = LineNumbers(room: n + m - 2 * (head + tail), ignoresSpaces: ignoringSpaces), part: [Row] = []
+                let before = (head..<n - tail).map { let r = old.lineRange($0); return numbers.number(a + r.lowerBound, r.count) }
+                let after = (head..<m - tail).map { let r = new.lineRange($0); return numbers.number(b + r.lowerBound, r.count) }
+                middle(before[...], after[...], ids: numbers.count, &part)
+                add(.same, 0..<head)
+                for r in part { rows.append(Row(kind: r.kind, line: r.line + Int32(head))) }
+                add(.same, m - tail..<m)
             }
         }
-        let a = intern(old), b = intern(new)
-        var rows: [Row] = []
-        rows.reserveCapacity(b.count + 16)
-        compare(a[...], b[...], ids: ids.count, &rows)
         return rows
     }
 
+    /// How many lines are the same from the start and from the end. Found without looking at single lines, so there can be a few more.
+    private static func sameEnds(_ old: SourceText, _ a: UnsafePointer<UInt16>, _ new: SourceText, _ b: UnsafePointer<UInt16>) -> (head: Int, tail: Int) {
+        /// The first line that starts behind a place.
+        func line(behind place: Int) -> Int {
+            var low = 0, high = old.lineCount
+            while low < high { let mid = (low + high) / 2; if old.lineStarts[mid] <= place { low = mid + 1 } else { high = mid } }
+            return low
+        }
+        let most = min(old.units.count, new.units.count), block = 1024
+        var i = 0
+        while i + block <= most, memcmp(a + i, b + i, 2 * block) == 0 { i += block }
+        while i < most, a[i] == b[i] { i += 1 }
+        // The line ending of the last line doesn't belong to it.
+        let end = old.units.count - (old.units.last == 10 ? 1 : 0), other = new.units.count - (new.units.last == 10 ? 1 : 0), room = min(end, other)
+        var k = 0
+        while k + block <= room, memcmp(a + end - k - block, b + other - k - block, 2 * block) == 0 { k += block }
+        while k < room, a[end - 1 - k] == b[other - 1 - k] { k += 1 }
+        return (min(line(behind: i) - 1, new.lineCount), old.lineCount - line(behind: end - k))
+    }
+
     /// Adds the rows for one part of both texts. If the parts differ too much and `ids` says how many different lines there are, they are cut first.
-    private static func compare(_ a: ArraySlice<Int32>, _ b: ArraySlice<Int32>, ids: Int?, _ rows: inout [Row]) {
+    static func compare(_ a: ArraySlice<Int32>, _ b: ArraySlice<Int32>, ids: Int?, _ rows: inout [Row]) {
         let most = min(a.count, b.count)
         var head = 0, tail = 0
         while head < most, a[a.startIndex + head] == b[b.startIndex + head] { head += 1 }

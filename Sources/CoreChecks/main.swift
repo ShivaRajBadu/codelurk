@@ -4,9 +4,9 @@ import ReaderCore
 // Usage: CoreChecks [--list | --<part>...]. Runs every part by default. They don't depend on each other, so scripts/test.sh runs
 // several at the same time. --list --timed gives only those with time limits, which run alone. With --elsewhere, the engine's
 // answers arrive on another queue than the main one.
-let timed: [(name: String, run: () -> Void)] = [("languages-speed", checkLanguageSpeed), ("memory-speed", checkMemorySpeed)]
+let timed: [(name: String, run: () -> Void)] = [("languages-speed", checkLanguageSpeed), ("memory-speed", checkMemorySpeed), ("reading-speed", checkReadingSpeed)]
 let parts: [(name: String, run: () -> Void)] = [
-    ("core", checkCore), ("texts", checkTexts), ("programs", checkPrograms), ("answers", checkAnswers), ("changes", checkChanges), ("markdown-text", checkMarkdownText), ("watching", checkWatching), ("saving", checkSaving), ("folds", checkFolds),
+    ("core", checkCore), ("texts", checkTexts), ("programs", checkPrograms), ("answers", checkAnswers), ("changes", checkChanges), ("markdown-text", checkMarkdownText), ("watching", checkWatching), ("saving", checkSaving), ("folds", checkFolds), ("reading", checkReading),
     ("languages", checkLanguages), ("partial", checkPartialRead), ("outside", checkOutside), ("kept", checkKept), ("releases", checkReleases), ("memory", { checkMemory(random: CommandLine.arguments.contains("--random")) }),
 ] + gitParts + timed
 

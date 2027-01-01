@@ -109,7 +109,7 @@ public struct Document {
                 guard let old else { doc.message = "This file was deleted."; return doc }
                 if !old.units.isEmpty { doc.rows = (0..<old.lineCount).map { Row(kind: .removed, line: Int32($0)) } }
                 doc.removed = doc.rows.count
-                doc.compose(new: SourceText(""), old: old, language: old.units.isEmpty ? byName : Language.forFile(name, text: old))
+                doc.compose(new: SourceText(""), old: old, oldTokens: colours(old, old.units.isEmpty ? byName : Language.forFile(name, text: old)))
                 doc.mark()
             } else { doc.message = "This file can’t be found. It may have been moved or deleted." }
             return doc
@@ -160,7 +160,7 @@ public struct Document {
         }
         // A formatted page always shows everything, and comments on it need all its lines.
         let hides = request.onlyChanges && doc.added + doc.removed > 0 && doc.page == nil
-        let symbols = language.flatMap { new.units.count <= maxHighlightUnits ? Symbol.list(new, $0) : nil } ?? []
+        let (tokens, symbols) = language.flatMap { new.units.count <= maxHighlightUnits ? Highlighter.all(new, $0) : nil } ?? ([], [])
         let folding = Folding(symbols, new)
         doc.folding = folding
         doc.folds = folding.find(request.folds, line: doc.newLine)
@@ -191,7 +191,7 @@ public struct Document {
                 for g in gaps.reversed() { sides.old.replaceSubrange(g, with: [Row(kind: .gap, line: sides.old[g.lowerBound].line)]) }
             }
             before.rows = sides.old.map { $0.kind == .removed ? Row(kind: .same, line: $0.line) : $0 }
-            before.compose(new: old, old: nil, language: language, words: words.old, rest: rest)
+            before.compose(new: old, tokens: colours(old, language), words: words.old, rest: rest)
             doc.oldRows = sides.old + before.rows[sides.old.count...]
             doc.oldText = before.text
             doc.rows = sides.new
@@ -200,7 +200,8 @@ public struct Document {
             doc.hide(left(out: rows, rows), in: &rows, rows, symbols)
             doc.rows = rows
         }
-        doc.compose(new: new, old: doc.removed > 0 ? old : nil, language: language, words: words.new, oldWords: words.old, rest: rest)
+        let shownOld = doc.rows.contains { $0.kind == .removed } ? old : nil
+        doc.compose(new: new, tokens: tokens, words: words.new, old: shownOld, oldTokens: colours(shownOld, language), oldWords: words.old, rest: rest)
         doc.mark()
         return doc
     }
@@ -249,18 +250,18 @@ public struct Document {
 
     private static func tooLarge(_ size: Int) -> String { "This file is too large to show (\(size.sizeForPeople))." }
 
+    private static func colours(_ text: SourceText?, _ language: Language?) -> [Token] {
+        guard let text, let language, text.units.count <= maxHighlightUnits else { return [] }
+        return Highlighter.tokens(text, language)
+    }
+
     /// Joins the text of all rows, and moves the colours and the marked words along. `rest` is the number of rows left out at the end.
-    private mutating func compose(new: SourceText, old: SourceText?, language: Language?, words: [Range<Int>] = [], oldWords: [Range<Int>] = [], rest: Int = 0) {
-        func tokens(_ t: SourceText?) -> [Token] {
-            guard let t, let language, t.units.count <= Self.maxHighlightUnits else { return [] }
-            return Highlighter.tokens(t, language)
-        }
-        let newTokens = tokens(new), oldTokens = tokens(old)
+    private mutating func compose(new: SourceText, tokens newTokens: [Token] = [], words: [Range<Int>] = [], old: SourceText? = nil, oldTokens: [Token] = [], oldWords: [Range<Int>] = [], rest: Int = 0) {
         func depths(_ t: SourceText?, _ tokens: [Token]) -> [Int16] { t.map { tokens.isEmpty || isProse ? [] : Brackets.depths($0, tokens) } ?? [] }
         let newDepths = depths(new, newTokens), oldDepths = depths(old, oldTokens)
         let starts = new.lineStarts
         // Usually the text is the file as it is.
-        if old == nil, rest == 0, rows.count == starts.count, !rows.contains(where: { $0.kind == .filler }),
+        if old == nil, rest == 0, rows.count == starts.count, rows.allSatisfy(\.isCurrent),
            starts.indices.allSatisfy({ ($0 + 1 < starts.count ? starts[$0 + 1] : new.units.count) - starts[$0] <= Self.maxLineUnits }) {
             var units = new.units
             if units.last == 10 { units.removeLast() }

@@ -12,22 +12,21 @@ public struct Symbol: Equatable {
     private static let labels: Set<String> = ["extension", "heading", "test", "selector", "key", "section", "file", "request", "job", "service"]
     public var isDefinition: Bool { !Self.labels.contains(kind) }
 
-    public static func list(_ text: SourceText, _ language: Language) -> [Symbol] {
-        Highlighter.read(text, language) { lexer in
-            // Functions are only recognised at their body, after what stands in their brackets.
-            let names = lexer.names.sorted { $0.start < $1.start }
-            let ends = Self.lastLines(names, text, lexer.continued, lexer.remarks, language)
-            var out: [Symbol] = []
-            out.reserveCapacity(names.count)
-            var line = 0
-            for (n, last) in zip(names, ends) {
-                while line + 1 < text.lineCount, text.lineStarts[line + 1] <= n.start { line += 1 }
-                let name = n.title ?? lexer.string(n.start, min(n.end, n.start + 300)), start = text.lineStarts[line]
-                if out.last?.line == Int32(line), out.last?.name == name { continue }
-                out.append(Symbol(name: name, kind: n.kind, line: Int32(line), lastLine: Int32(max(last, line)), indent: lexer.skipSpaces(start) - start))
-            }
-            return out
+    public static func list(_ text: SourceText, _ language: Language) -> [Symbol] { Highlighter.read(text, language) { list(text, language, $0) } }
+    static func list(_ text: SourceText, _ language: Language, _ lexer: Lexer) -> [Symbol] {
+        // Functions are only recognised at their body, after what stands in their brackets.
+        let names = lexer.names.sorted { $0.start < $1.start }
+        let ends = Self.lastLines(names, text, lexer.continued, lexer.remarks, language)
+        var out: [Symbol] = []
+        out.reserveCapacity(names.count)
+        var line = 0
+        for (n, last) in zip(names, ends) {
+            while line + 1 < text.lineCount, text.lineStarts[line + 1] <= n.start { line += 1 }
+            let name = n.title ?? lexer.string(n.start, min(n.end, n.start + 300)), start = text.lineStarts[line]
+            if out.last?.line == Int32(line), out.last?.name == name { continue }
+            out.append(Symbol(name: name, kind: n.kind, line: Int32(line), lastLine: Int32(max(last, line)), indent: lexer.skipSpaces(start) - start))
         }
+        return out
     }
 
     private static func lastLines(_ names: [Lexer.Name], _ text: SourceText, _ continued: [Int], _ remarks: [Int], _ language: Language) -> [Int] {

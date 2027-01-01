@@ -21,6 +21,8 @@ public struct Token: Equatable {
 
 public enum Highlighter {
     public static func tokens(_ text: SourceText, _ language: Language) -> [Token] { read(text, language) { $0.out } }
+    /// The colours, and what the text declares. Both are found in one go.
+    public static func all(_ text: SourceText, _ language: Language) -> (tokens: [Token], symbols: [Symbol]) { read(text, language) { ($0.out, Symbol.list(text, language, $0)) } }
 
     static func read<T>(_ text: SourceText, _ language: Language, _ result: (inout Lexer) -> T) -> T {
         text.units.withUnsafeBufferPointer { units in

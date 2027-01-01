@@ -51,6 +51,38 @@ func checkTexts() {
     agree("the last part of a path, and the folder", { (Bool.random() ? "/" : "") + (0...Int.random(in: 0...5)).map { _ in names.randomElement()! }.joined(separator: "/") }, { [$0.lastPart, $0.parentFolder.isEmpty && $0.hasPrefix("/") ? "/" : $0.parentFolder] }, { [($0 as NSString).lastPathComponent, ($0 as NSString).deletingLastPathComponent] })
     agree("names of generated files", { "x" + random(0...4, of: ["a", "B2", "_generated", ".generated", "Generated", ".go", ".Dart", "-", "é"]) }, { GeneratedFiles().contains($0) }, { let stem = ($0.lowercased() as NSString).deletingPathExtension; return stem.hasSuffix("_generated") || stem.hasSuffix(".generated") })
 
+    agree("the ending of a name", { random(1...3, of: ["a", "B2", ".ts", ".TSX", ".d", "é", "-", ".é"]) }, { $0.fileEnding }, { ($0 as NSString).pathExtension.lowercased() })
+
+    // Numbers
+    let english = Locale(identifier: "en_US")
+    agree("a number for people", { Int.random(in: 0...[9, 999, 9_999, 123_456_789].randomElement()!) * (Bool.random() ? 1 : -1) }, { $0.plainNumber }, { $0.formatted(.number.locale(english)) })
+    let sizes = [0, 1, 999, 1000, 999_499, 999_500, 1_050_000, 999_949_999, 999_950_000, 1_005_000_000, 999_994_999_999]
+    agree("a size for people", { max(0, sizes.randomElement()! + Int.random(in: -2...2) * Int.random(in: 0...[1, 999, 99_999_999].randomElement()!)) }, { $0.plainSize }, {
+        ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file).replacingOccurrences(of: "\u{A0}", with: " ").replacingOccurrences(of: Locale.current.decimalSeparator ?? ".", with: ".")
+    })
+
+    // Finding in a file. What macOS does more is to find letters that only match two others, such as ß in SS. What it doesn't do is to find vowel signs alone. It also passes over characters that can't be seen, and takes one kind of space for another.
+    func inFile(_ words: String, _ text: String) -> [NSRange] {
+        let options: NSString.CompareOptions = words.contains { $0.isUppercase } ? [.literal] : [.literal, .caseInsensitive]
+        var out: [NSRange] = [], from = 0
+        while true {
+            let r = (text as NSString).range(of: words, options: options, range: NSRange(location: from, length: text.utf16.count - from))
+            if r.length == 0 { return out }
+            out.append(r)
+            from = NSMaxRange(r)
+        }
+    }
+    let single = known.filter { $0.value < 0x10000 && ($0.properties.isAlphabetic || $0.properties.isCased) && $0.properties.generalCategory != .nonspacingMark && !(0x1C80...0x1C88).contains($0.value) }
+    var forms: [UInt16: [Unicode.Scalar]] = [:]
+    for c in single { forms[Sheet.small(UInt16(c.value)), default: []].append(c) }
+    let missed = single.filter { c in
+        let others = forms[Sheet.small(UInt16(c.value))]! + [c.properties.lowercaseMapping, c.properties.uppercaseMapping].filter { $0.utf16.count == 1 }.flatMap { Array($0.unicodeScalars) }
+        return others.contains { o in let text = "x\(o)x"; return Sheet.matches(of: String(c), in: Array(text.utf16)).map { NSRange($0) } != inFile(String(c), text) }
+    }
+    check(missed.isEmpty, "every letter is found in all its forms \(missed.count) \(missed.prefix(30))")
+    let letters = pieces.filter { !["ß", "ẞ", "ﬁ", "ŉ", "İ", "ᾷ", "\0"].contains($0) && $0.unicodeScalars.allSatisfy { $0.properties.generalCategory != .nonspacingMark && $0.properties.generalCategory != .spacingMark && !$0.properties.isDefaultIgnorableCodePoint && ($0 == " " || $0.properties.generalCategory != .spaceSeparator) } }
+    agree("and so are words", { (random(of: letters), random(1...2, of: letters)) }, { text, words in Sheet.matches(of: words, in: Array(text.utf16)).map { NSRange($0) } }, { inFile($1, $0) })
+
     // Who signed a commit
     let signs: [(String, NSRegularExpression)] = [("Claude", #"<(noreply|claude)@anthropic\.com>|\bclaude\[bot\]|^claude( code)?$"#), ("Copilot", #"\bcopilot\b"#), ("Cursor", #"cursoragent|^cursor( agent)?$"#), ("Codex", #"^[^<]*\bcodex\b|<(codex|noreply)@openai\.com>"#),
                  ("Gemini", #"^[^<]*\bgemini\b|<gemini[^@>]*@google\.com>"#), ("Devin", #"devin-ai|^devin ai\b"#), ("Aider", #"\baider\b"#), ("Jules", #"google-labs-jules"#)].map { ($0, try! NSRegularExpression(pattern: $1, options: .caseInsensitive)) }
