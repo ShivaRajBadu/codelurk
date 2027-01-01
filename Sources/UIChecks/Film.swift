@@ -91,7 +91,7 @@ func takeFilm(dark: Bool) {
     write("\(home)/users.js", "export const findUser = name => users.get(name)\n"); write("\(home)/session.js", "export const session = new Sessions()\n"); write("\(home)/log.js", "export const log = text => console.log(text)\n")
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     Handed.agents = [Agent(id: "claude-code", name: "Claude Code", title: "Claude Code", way: .inbox("nowhere")), .clipboard]
-    pretendInUse(); window.setContentSize(NSSize(width: 1000, height: 600)); openTestFolder(dir + "/" + home)
+    pretendInUse(); window.setContentSize(NSSize(width: 1000, height: 640)); openTestFolder(dir + "/" + home)
     reader.showChanged(); openAndWait("login.js"); window.makeFirstResponder(code.textView); reader.desk.perform(.toggleFollow); spin(0.4)
 
     /// The agent saves a file, and the window shows it by itself.
@@ -152,8 +152,7 @@ func takeFilm(dark: Bool) {
     film.say("Read. Next, please.", "⌘", "K"); film.take(400)
     for _ in 0..<3 { reader.markRead(); wait(nil) { !reader.isLoading }; spin(0.25); film.take(500) }
     film.say("What if you try to type?"); film.take(1000)
-    Asking.refusal = { Desk.refusals[0] }; text.setSelectedRange(text.characters(ofRow: 0)); text.setSelectedRange(NSRange(location: 0, length: 0)); window.makeFirstResponder(text); press("c"); spin(0.3)
-    film.say("Nope. Your AI writes, you lurk."); film.take(2400)
+    Asking.refusal = { Desk.refusals[0] }; text.setSelectedRange(text.characters(ofRow: 0)); text.setSelectedRange(NSRange(location: 0, length: 0)); window.makeFirstResponder(text); press("c"); spin(0.3); film.take(2400) // The box has the last word.
     film.finish("\(shots)/film-\(dark ? "dark" : "light").webp")
     closeProject()
 }

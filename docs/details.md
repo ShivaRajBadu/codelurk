@@ -88,8 +88,8 @@ the opened folder, in a folder around it or in one inside it:
   look them up itself.
 - **Other agents in a terminal,** such as Codex or Aider: your words are copied, and their window comes to the front.
 
-Lines from files that usually hold secrets stay out of all this. Only the file and the line number are passed on, unless you choose the
-clipboard yourself.
+Lines from files that usually hold secrets stay out of all this, and out of the copies too. Only the file and the line number are passed
+on.
 
 ## Comments
 

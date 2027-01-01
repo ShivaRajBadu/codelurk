@@ -391,18 +391,19 @@ final class Asking: NSObject {
     /// - Parameter done: What became of it, more about that, and whether the words are where they belong.
     private func hand(_ notes: [AgentNote], _ done: @escaping (_ said: String, _ more: String, _ isThere: Bool) -> Void) {
         let to = agent, desk = reader.desk, what = notes.count == 1 ? "" : "\(notes.count) comments "
-        // Lines from a file with secrets stay here. An agent that may read it can do that itself.
+        // Lines from a file with secrets stay here, whichever way the comment goes. An agent that may read it can do that itself.
         let careful = notes.map { desk.isSecret($0.path) ? $0.withoutCode : $0 }
+        let without = zip(notes, careful).contains { $0.code != $1.code } ? "Without the lines, because they may be secret" : ""
         switch to.way {
         case .kevin: done("Kevin read it. He’s thinking", "", true)
-        case .clipboard: reader.copy(AgentNote.text(notes)); done("Copied. Paste it to your agent", "", true)
+        case .clipboard: reader.copy(AgentNote.text(careful)); done("Copied. Paste it to your agent", without, true)
         case .terminal(let app):
-            reader.copy(AgentNote.text(notes))
-            done("Copied. Paste it into \(to.title)", "", true)
+            reader.copy(AgentNote.text(careful))
+            done("Copied. Paste it into \(to.title)", without, true)
             if let app { Self.bring(app) }
         case .link(let form):
             // Nobody hears back from a link. In case the other app asks something first and loses the words, they are on the clipboard.
-            reader.copy(AgentNote.text(notes))
+            reader.copy(AgentNote.text(careful))
             let root = desk.workspace?.root ?? "/", whole = form.url(folder: root, careful)
             guard let url = whole ?? form.empty(folder: root) else { done("Too long to open there. Copied instead", "", false); return }
             if !Self.openLink(url) { done("\(to.name) didn’t open. Copied instead", "", false) }
@@ -415,8 +416,8 @@ final class Asking: NSObject {
                 let isThere = post(text, inbox)
                 DispatchQueue.main.async {
                     self?.box.send.isEnabled = true
-                    if !isThere { self?.reader.copy(AgentNote.text(notes)) }
-                    done(isThere ? "Sent \(what)to \(to.name)" : "\(to.name) didn’t answer. Copied instead", "", isThere)
+                    if !isThere { self?.reader.copy(text) }
+                    done(isThere ? "Sent \(what)to \(to.name)" : "\(to.name) didn’t answer. Copied instead", without, isThere)
                 }
             }
         }
