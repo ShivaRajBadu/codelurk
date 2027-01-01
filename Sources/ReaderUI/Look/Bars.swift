@@ -99,8 +99,9 @@ final class TitleBar: PanelView {
         right.spacing = 2
         for v in [back, forward, search, right] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         let centre = search.centerXAnchor.constraint(equalTo: centerXAnchor), width = search.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.36)
-        centre.priority = .defaultHigh
-        width.priority = .init(700)
+        // Both give way to the size of the window, or the widest box would also make for the widest window.
+        centre.priority = .init(490)
+        width.priority = .init(480)
         NSLayoutConstraint.activate([
             centre, width, search.widthAnchor.constraint(lessThanOrEqualToConstant: 560), search.centerYAnchor.constraint(equalTo: centerYAnchor), search.heightAnchor.constraint(equalToConstant: 24),
             forward.trailingAnchor.constraint(equalTo: search.leadingAnchor, constant: -8), forward.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -122,6 +123,8 @@ final class SearchBox: NSButton {
         setContentCompressionResistancePriority(.init(1), for: .horizontal)
     }
     required init?(coder: NSCoder) { fatalError() }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
     override func draw(_ dirty: NSRect) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
         Theme.background.setFill(); box.fill()

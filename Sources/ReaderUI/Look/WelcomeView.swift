@@ -45,7 +45,7 @@ final class WelcomeView: NSView {
         all.translatesAutoresizingMaskIntoConstraints = false
         addSubview(all)
         let middle = all.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -20)
-        middle.priority = .defaultHigh
+        middle.priority = .init(490) // Less than what keeps the window at its size.
         NSLayoutConstraint.activate([all.centerXAnchor.constraint(equalTo: centerXAnchor), middle, all.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 12), eyes.widthAnchor.constraint(equalToConstant: 92), eyes.heightAnchor.constraint(equalToConstant: 92)])
     }
     required init?(coder: NSCoder) { fatalError() }

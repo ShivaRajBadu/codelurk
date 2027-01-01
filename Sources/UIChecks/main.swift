@@ -28,6 +28,7 @@ let parts: [(name: String, run: () -> Void)] = [
     ("folding", checkFolding),
     ("doorman", checkDoorman),
     ("look", checkLook),
+    ("sizes", checkSizes),
     ("updates", checkUpdates),
     ("signing", checkSigning),
     ("return", checkReturn),
@@ -43,6 +44,7 @@ if arguments.contains("--pictures") { _ = window; takePictures(); finish() } // 
 if arguments.contains("--list") { for p in parts where timed.contains(p.name) || !arguments.contains("--timed") { print(p.name) } } else {
     _ = window // Made first, so no part counts the time it takes.
     let chosen = parts.filter { arguments.contains("--" + $0.name) }
+    if let wrong = arguments.first(where: { a in a.hasPrefix("--") && a != "--random" && !parts.contains { "--" + $0.name == a } }) { print("There is no part called \(wrong.dropFirst(2))"); exit(2) }
     for p in chosen.isEmpty ? parts : chosen { p.run() }
     finish()
 }

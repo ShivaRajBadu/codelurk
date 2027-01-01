@@ -68,6 +68,8 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
         connect()
         code.show(message: "Open a folder to start reading.")
         update()
+        // The arrow keys go through the files from the start. Without this, macOS may choose the box at the top.
+        window.makeFirstResponder(sidebar.outline)
     }
     required init?(coder: NSCoder) { fatalError() }
 
