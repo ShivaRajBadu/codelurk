@@ -1,8 +1,9 @@
 # Releasing a new version
 
 1. In `VERSION`, raise the number in the first line, and say in the second line what is new, in at most 160 letters. Copies show
-   that line to people before they update. Raise the number in the README's download link too. After 0.3.0 comes 0.3.1, 0.4.0 or
-   1.0.0.
+   that line to people before they update. After 0.3.0 comes 0.3.1, 0.4.0 or 1.0.0. Raise the number in the README's download link
+   too, and in the short ones, `README.zh-CN.md` and `README.ja.md`. These two also have to change when a shortcut or the way to
+   install does.
 
    **If it repairs something that does harm,** such as files that get lost, add its number as a third line, and leave that line there
    from then on. Copies that are older than this number show a card every day until they are up to date, instead of one line once.

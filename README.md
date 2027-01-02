@@ -237,8 +237,8 @@ Look at [what it does](install.sh) first, if you like. If you rarely use Termina
 1. Download `CodeLurk-0.4.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
 2. Drag CodeLurk to Applications, and open it there.
 3. **macOS will say “CodeLurk” Not Opened**, because it isn’t registered with Apple. That costs 99 dollars a year, and CodeLurk is free.
-   Choose **Done**, go to **System Settings > Privacy & Security**, scroll down to **Security** and choose **Open Anyway**. You only
-   do this once.
+   Choose **Done**, go to **System Settings > Privacy & Security**, scroll down to **Security** and choose **Open Anyway**. It asks
+   once more, and for your password. You only do this once.
 
 </details>
 

@@ -362,7 +362,7 @@ function* eat() {
   mood.eat = null; eater = null; busy = now
 }
 function* chew(times, goesOn = () => true) {
-  for (let i = 0; i < times && goesOn(); i++) { const s = i % 2 ? 'cheekL' : 'cheekR', o = i % 2 ? 'cheekR' : 'cheekL'; B[s].to = .15; B[o].to = .03; mood.eat = { ...mood.eat, open: .0, width: .27, curve: .03, turn: i % 2 ? -.05 : .05, up: .46, low: -.42, look: i < 2 ? you : pointer }; yield .075; mood.eat.open = .045; yield .05; sound.munch(); if (i % 2) crumbs(1); yield .03 }
+  for (let i = 0; i < times && goesOn(); i++) { const s = i % 2 ? 'cheekL' : 'cheekR', o = i % 2 ? 'cheekR' : 'cheekL'; B[s].to = .15; B[o].to = .03; mood.eat = { ...mood.eat, open: .0, width: .27, curve: .03, turn: i % 2 ? -.05 : .05, up: .46, low: -.42, look: i < 2 ? you : pointer }; yield .075; mood.eat = { ...mood.eat, open: .045 }; yield .05; sound.munch(); if (i % 2) crumbs(1); yield .03 }
   B.cheekL.to = B.cheekR.to = 0
 }
 function* swallow() { yield .05; gulp.y = -.45; sound.gulp(); mood.eat = { ...mood.eat, open: 0, width: .36, curve: .10, up: .30, low: -.34, turn: 0, nod: -.06 }; yield* over(.34, k => { gulp.y = mix(-.5, -1.25, k); gulp.a = Math.sin(k * Math.PI) * .10 }); gulp.a = 0 }
@@ -370,13 +370,13 @@ function* burp() { mood.eat = { ...mood.eat, open: .10, width: .15, curve: 0, up
 const gulp = { y: -.5, a: 0 }
 function crumbs(n) { const m = mouthAt(1.02); for (let i = 0; i < n && bits.length < Fur.BITS; i++) bits.push({ x: m[0] + rnd(-.14, .14), y: m[1] - .02, z: m[2] + .05, vx: rnd(-.7, .7), vy: rnd(.3, 1.3), vz: rnd(.1, .6), s: rnd(.010, .024), t: 1 }) }
 addEventListener('keydown', e => {
-  if (stage !== opening || e.metaKey || e.ctrlKey || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return
+  if (!opening || stage !== opening || e.metaKey || e.ctrlKey || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return
   if (e.key === ' ') { if (now - typedAt < 4) e.preventDefault() }   // in the middle of a sentence, nobody wants to scroll with it
   else if (e.key.length === 1) attempt(e.key)
   else if (e.key === 'Backspace' || e.key === 'Delete') { sign(); if (lamp.on && !typed.length && now - saidAt > 1.5) say(pick(['Nothing to delete. I checked.', 'You can’t delete here either.'])) }
 })
 input?.addEventListener('input', () => { for (const c of input.value) if (c.trim()) attempt(c); input.value = '' })
-addEventListener('paste', e => { const t = e.clipboardData?.getData('text').trim(); if (t && stage === opening && !e.target.closest?.('input')) { [...t.replace(/\s/g, '')].slice(0, 8).forEach(c => attempt(c)); say('A whole paste? I’ll need a minute.') } })
+addEventListener('paste', e => { const t = e.clipboardData?.getData('text').trim(); if (t && opening && stage === opening && !e.target.closest?.('input')) { [...t.replace(/\s/g, '')].slice(0, 8).forEach(c => attempt(c)); say('A whole paste? I’ll need a minute.') } })
 
 // ---------------------------------------------------------------- small surprises
 let pokes = 0
@@ -575,14 +575,14 @@ function* pop(pose) {
   mood.base = { ...pose, y: Math.min(pose.y, -.62) - .30, up: .95, low: -.9, pupil: .34, ear: .9, hurry: 2, look: you }; yield .26
   mood.base = pose; blink(1, 2); yield .2
 }
-const keep = () => ({ acts: [...acts], mood: { ...mood }, hands: hands.map(h => h.to), on: lamp.on, level: lamp.level, next: lids.next, caretAt, asleep })
+const keep = () => ({ acts: [...acts], mood: { ...mood }, tongue, hands: hands.map(h => h.to), on: lamp.on, level: lamp.level, next: lids.next, caretAt, asleep })
 function enter(p) {
   if (!fur || stage === p) return
   if (stage === opening && !kept) kept = keep()
   stage = p; away(); mouse.was = null; mouse.rub = 0; root.classList.remove('furry'); talking = 0; tongue = null; acts.clear(); for (const k of LAYERS) mood[k] = null
   sayBox?.classList.add('gone'); sayBox = p.words || blank; canvas.style.transition = canvas.style.opacity = ''; p.box.insertBefore(canvas, p.before || p.box.firstChild)
   const k = p === opening && kept
-  if (k) { kept = null; k.acts.forEach(a => acts.add(a)); Object.assign(mood, k.mood); hands.forEach((h, i) => h.to = k.hands[i]); lamp.on = k.on; lamp.level = k.level; lids.next = k.next; caretAt = k.caretAt; asleep = k.asleep; if (k.on && !calm) { B.y.x = -1.9; B.y.v = 0; if (!isBack) { isBack = true; play(function* () { yield .8; say('You’re back. I didn’t touch anything.', 3) }) } } }
+  if (k) { kept = null; k.acts.forEach(a => acts.add(a)); Object.assign(mood, k.mood); tongue = k.tongue; hands.forEach((h, i) => h.to = k.hands[i]); lamp.on = k.on; lamp.level = k.level; lids.next = k.next; caretAt = k.caretAt; asleep = k.asleep; if (k.on && !calm) { B.y.x = -1.9; B.y.v = 0; if (!isBack) { isBack = true; play(function* () { yield .8; say('You’re back. I didn’t touch anything.', 3) }) } } }
   else if (p !== opening) { lamp.on = true; lamp.level = 1; caretAt = null; asleep = false; lids.k = 0; lids.next = now + 3; hands.forEach(h => h.to = null) }
   layout(); lastSign = now; for (const t of tips) t.ok = false   // or the ears would stretch from one place to the other
   if (p !== opening) { if (calm) p.rest?.(); else { play(p.come); act(0) } }

@@ -46,8 +46,19 @@ private func stayOnFirstDesktop() {
     else { print("FAIL  The test windows can’t be kept on the first desktop, so nothing was run."); exit(1) }
 }
 
+/// Hands out the events that a check has posted just as they were. On their way through the system they lose their window while the Mac is
+/// locked, and then a click ends somewhere else.
+final class TestApp: NSApplication {
+    private var posted: [NSEvent] = []
+    override func postEvent(_ e: NSEvent, atStart: Bool) { posted.insert(e, at: atStart ? 0 : posted.count) }
+    override func nextEvent(matching mask: NSEvent.EventTypeMask, until end: Date?, inMode mode: RunLoop.Mode, dequeue: Bool) -> NSEvent? {
+        guard let i = posted.firstIndex(where: { mask.contains(NSEvent.EventTypeMask(type: $0.type)) }) else { return super.nextEvent(matching: mask, until: end, inMode: mode, dequeue: dequeue) }
+        return dequeue ? posted.remove(at: i) : posted[i]
+    }
+}
+
 let app: NSApplication = {
-    let a = NSApplication.shared
+    let a = TestApp.shared
     stayOnFirstDesktop()
     // In the background: no Dock icon, and never in front of what the person is doing.
     a.setActivationPolicy(.accessory)
