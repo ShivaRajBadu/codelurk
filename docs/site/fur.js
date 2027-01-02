@@ -310,7 +310,9 @@ void main(){vec2 q=vec2(vP.x,uSize.y-vP.y)/uSize;vec3 B=textureLod(uBack,q,0.).r
   vec4 m=T(q),a=T(q-uDot),b=T(q+uDot*vec2(1,-1)),c=T(q+uDot*vec2(-1,1)),d=T(q+uDot);float la=luma(a),lb=luma(b),lc=luma(c),ld=luma(d),lm=luma(m),lo=min(lm,min(min(la,lb),min(lc,ld))),hi=max(lm,max(max(la,lb),max(lc,ld)));
   if(hi-lo>.03){vec2 e=vec2(lc+ld-la-lb,la+lc-lb-ld);e=clamp(e/(min(abs(e.x),abs(e.y))+max((la+lb+lc+ld)*.03,.008)),-6.,6.)*uDot;
     vec4 x=.5*(T(q-e*.1667)+T(q+e*.1667)),y=x*.5+.25*(T(q-e*.5)+T(q+e*.5));float l=luma(y);m=l<lo||l>hi?x:y;}
-  vec3 O=B*(1.-m.a)+m.rgb+F;O+=(hash(gl_FragCoord.xy)-.5)*.0075*step(.002,max(O.r,O.g));o=vec4(max(O,0.),m.a);}`
+  vec3 O=B*(1.-m.a)+m.rgb+F;O=max(O+(hash(gl_FragCoord.xy)-.5)*.0075*step(.002,max(O.r,O.g)),0.);
+  // Light needs some opacity of its own: Safari drops all that is brighter than it is solid. On the dark page (PAGE) it looks the same.
+  const vec3 PAGE=vec3(.043,.051,.063);float a1=clamp((max(O.r,max(O.g,O.b))-.05*m.a)/.94,m.a,1.);o=vec4(min(O+PAGE*(a1-m.a),a1),a1);}`
 // The headline, as a hole in the depth; soft shadows under the fingers; letters that were typed; crumbs and dust.
 const FLAT_VS = COMMON + `
 uniform int uKind; uniform vec4 uRect,uBox[${LETTERS}],uTurn[${LETTERS}],uBit[${BITS}]; uniform vec3 uLampAt; uniform float uTime,uDpr; uniform vec2 uSize; out vec2 vU; out float vA; flat out int vI;

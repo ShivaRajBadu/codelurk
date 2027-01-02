@@ -63,7 +63,7 @@
 .door { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: clamp(32px, 6vw, 110px); align-items: center } .door img { width: 100%; height: auto; display: block }
 
 /* Getting it */
-.line { container-type: inline-size; display: flex; align-items: center; gap: 9px; margin: clamp(26px, 2.6vw, 44px) 0 16px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38 } .line code { flex: 1; overflow-wrap: anywhere; padding: 10px 0; font: clamp(11px, (100cqw - 104px) / 52.8, 16px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace } .line .button { min-width: 92px }
+.line { container-type: inline-size; display: flex; align-items: center; gap: 9px; margin: clamp(26px, 2.6vw, 44px) 0 16px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38 } .line code { flex: 1; overflow-wrap: anywhere; padding: 10px 0; font: clamp(11px, (100cqw - 104px) / 54.8, 16px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace } .line .button { min-width: 92px }
 .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px }
 /* The door. The creature in it is the canvas from the top of the page, see lurk.js. */
 .get { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(60px, 8vw, 150px); align-items: end; padding-bottom: clamp(70px, 8vw, 130px); overflow: clip } .get .ways { margin-bottom: 30px }
