@@ -291,7 +291,7 @@ function* typing() {
       if (l.kind === '+') {
         l.row.classList.add('add'); l.row.replaceChildren(caret); after ? after.after(l.row) : code.prepend(l.row); number(lines); const box = l.row.getBoundingClientRect()
         for (let i = 1; i <= l.text.length; i++) { l.row.replaceChildren(colour(l.text.slice(0, i)), caret); place1(l.row, i, box); const c = l.text[i - 1]; if (c !== ' ') yield rnd(.018, .05) + (/[.,;{}()]/.test(c) ? .05 : 0) + (rnd() < .04 ? .16 : 0) }
-        if (l.react) { if (!mood.eat && !mood.pet && !asleep) { l.row.classList.add('bad'); yield* react(l.react, l.words) } else yield 1 } else yield .16; caret.remove()
+        if (l.react) { const r = l.row.getBoundingClientRect(); if (r.width && !mood.eat && !mood.pet && !asleep) { l.row.classList.add('bad'); yield* react(l.react, r.bottom < innerHeight && l.words) } else yield 1 }   // no words about code nobody sees else yield .16; caret.remove()
       }
       after = l.row
     }
@@ -412,7 +412,7 @@ function feel(dt) {       // petting, being stared at, being chased
   const speed = Math.hypot(mouse.vx, mouse.vy); if (now - mouse.last > .05) { mouse.vx *= .8; mouse.vy *= .8 }
   const isHome = stage === opening, k = isHome ? knobAt() : [9999, 9999]; mouse.near = Math.hypot(mouse.x - k[0], mouse.y - k[1])
   const p = mouse.x > -900 && !isCovered(mouse.y) ? onBody(mouse.x, mouse.y) : null; if (!p !== !mouse.hand) root.classList.toggle('furry', !!p)
-   mouse.was = p && mouse.hand ? mouse.hand : p; mouse.hand = p
+  mouse.was = p && mouse.hand ? mouse.hand : p; mouse.hand = p
   mouse.rub = clamp(mouse.rub + (p && speed > 60 && speed < 2600 ? dt * 1.5 : -dt * .9), 0, 1.6)
   if (lamp.on && mouse.rub > .75 && !mood.pet && !mood.story && !mood.eat && !mood.poke) {
     play(function* () {
