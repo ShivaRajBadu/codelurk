@@ -9,7 +9,7 @@ It shows what Claude Code, Codex, Cursor or any other agent changed, while it’
 
 <a href="#install"><img src="docs/images/download.webp" height="52" alt="Download CodeLurk for Mac"></a>
 
-<sub>macOS 13 or later · Apple silicon and Intel · 2.7 MB · no account · no telemetry</sub>
+<sub>macOS 13 or later · Apple silicon and Intel · 3.1 MB · no account · no telemetry</sub>
 
 [Meet the creature](https://shivarajbadu.github.io/codelurk/) · [Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)
 
@@ -28,10 +28,10 @@ editor open, with a debugger, a marketplace and forty extensions.
 
 ```text
 VS Code   940 MB  █████████████████████
-CodeLurk    6 MB  ▏
+CodeLurk    7 MB  ▏
 ```
 
-<sub>Space on disk. VS Code 1.151 and CodeLurk 0.3.0, on a Mac with Apple silicon.</sub>
+<sub>Space on disk. VS Code 1.151 and CodeLurk 0.4.0, on a Mac with Apple silicon.</sub>
 
 CodeLurk is what’s left when you take the editing out. It looks like VS Code on purpose, so there’s nothing new to learn. But it’s a
 native Mac app, not a browser in disguise: no extensions to update, and no `Code Helper (Renderer)` in Activity Monitor.
@@ -171,10 +171,10 @@ something it isn’t, which is known as [Trojan Source](https://trojansource.cod
 | In a folder with 20,000 files | It takes |
 | :-- | --: |
 | List them all | 0.04 s |
-| Open a file | 0.07 s |
-| Open a file of 60,000 lines | 0.08 s |
-| Show an agent’s edit after it’s saved | 0.04 s |
-| Search every file | 0.4 s |
+| Open a file | 0.05 s |
+| Open a file of 60,000 lines | 0.06 s |
+| Show an agent’s edit after it’s saved | 0.03 s |
+| Search every file | 0.5 s |
 | Memory | about 100 MB |
 
 <sub>Middle values of 12 runs on a Mac with an M5 chip. Try it yourself: `scripts/numbers.sh`.</sub>
@@ -216,13 +216,13 @@ Paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/ShivaRajBadu/codelurk/main/install.sh | sh
 ```
 
-It gets the newest CodeLurk (about 3 MB), puts it in Applications and opens it. No password, and no warning from macOS. Look at
+It gets the newest CodeLurk (about 4 MB), puts it in Applications and opens it. No password, and no warning from macOS. Look at
 [what it does](install.sh) first, if you like.
 
 <details>
 <summary><b>Or by hand</b></summary>
 
-1. Download `CodeLurk-0.3.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
+1. Download `CodeLurk-0.4.0.dmg` from [Releases](https://github.com/ShivaRajBadu/codelurk/releases/latest) and open it.
 2. Drag CodeLurk to Applications, and open it there.
 3. **macOS will say “CodeLurk” Not Opened**, because it isn’t registered with Apple. That costs 99 dollars a year, and CodeLurk is free.
    Choose **Done**, go to **System Settings > Privacy & Security**, scroll down to **Security** and choose **Open Anyway**. You only

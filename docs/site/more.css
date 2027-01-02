@@ -54,7 +54,7 @@
 .scale { margin-top: clamp(34px, 4.4vw, 80px) }
 .sizes { --side: min(44vw, 52svh, 620px); display: flex; align-items: flex-end; gap: clamp(18px, 3vw, 54px) }
 .sizes div { flex: none; position: relative } .sizes .big { width: var(--side); height: var(--side); border-radius: 18px; background: #20252d; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(16px, 2.2vw, 36px) }
-.sizes .fat { font-size: clamp(34px, 6vw, 104px); line-height: .95; display: block } .sizes .little { width: calc(var(--side) * .0799); height: calc(var(--side) * .0799) } .sizes .little svg { display: block; width: 100%; height: 100% }
+.sizes .fat { font-size: clamp(34px, 6vw, 104px); line-height: .95; display: block } .sizes .little { width: calc(var(--side) * .0884); height: calc(var(--side) * .0884) } .sizes .little svg { display: block; width: 100%; height: 100% }
 .sizes .label { position: absolute; left: 0; bottom: calc(100% + 16px); white-space: nowrap }
 .sizes .label .fat { font-size: clamp(26px, 3.2vw, 56px) }
 .numbers { display: flex; flex-wrap: wrap; gap: 26px clamp(30px, 5vw, 90px); margin-top: clamp(36px, 4vw, 70px) } .numbers div { display: flex; flex-direction: column-reverse; justify-content: flex-end }
@@ -107,5 +107,5 @@ footer { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 10
 } }
 @keyframes rise { from { transform: translateY(60px) } }
 @keyframes lean { from { transform: perspective(1500px) rotateX(16deg) scale(.93) } }
-@keyframes grow { from { transform: scale(.0799) } }
+@keyframes grow { from { transform: scale(.0884) } }
 @keyframes barge { from { transform: perspective(1200px) translateX(120px) rotateY(-24deg) } }

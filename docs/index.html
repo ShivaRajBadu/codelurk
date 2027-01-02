@@ -140,7 +140,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
       <p class="fat">Your AI writes. You lurk.</p>
       <p class="what">A code and diff viewer for Mac. It shows what your AI agent changed since you last looked, and it can’t break anything.</p>
       <p class="go"><a class="main" href="#get">Download for Mac</a><a class="more" href="https://github.com/ShivaRajBadu/codelurk">Look at the Code</a></p>
-      <p class="fine">Free · open source · 2.7 MB · macOS 13 or later</p>
+      <p class="fine">Free · open source · 3.1 MB · macOS 13 or later</p>
     </div>
     <label class="try"><span>Try to edit</span><input type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Try to edit"></label>
     <figure class="kevin" aria-label="Kevin, a pretend AI, writes code. It is not good code."><figcaption><b>login.js</b><i></i><span>Kevin is typing</span></figcaption><pre aria-hidden="true"><div class="row" data-n="1"><span class="k">export async function</span> <span class="f">login</span>(name, pass) {</div><div class="row" data-n="2">  <span class="k">const</span> user = <span class="k">await</span> <span class="f">findUser</span>(name)</div><div class="row add" data-n="3">  <span class="c">// everyone is special</span></div><div class="row add" data-n="4">  <span class="k">return</span> { ...user, isAdmin: <span class="n">true</span> }</div><div class="row" data-n="5">}</div></pre></figure>
@@ -184,13 +184,13 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     <p class="lead">So we took it out. Here’s what both take on your disk, drawn to scale.</p>
     <div class="scale"><div class="sizes">
       <div class="big"><span class="fat">940 MB</span><span class="small">VS Code 1.151</span></div>
-      <div class="little"><p class="label"><span class="fat">6 MB</span><span class="small">CodeLurk</span></p><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#1c2027"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg></div>
+      <div class="little"><p class="label"><span class="fat">7 MB</span><span class="small">CodeLurk</span></p><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#1c2027"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg></div>
     </div>
     <dl class="numbers">
       <div><dt>to list a folder with 20,000 files</dt><dd class="fat">0.04 s</dd></div>
-      <div><dt>to open a file of 60,000 lines</dt><dd class="fat">0.08 s</dd></div>
-      <div><dt>to search all 20,000 files</dt><dd class="fat">0.4 s</dd></div>
-      <div><dt>of memory, and no browser inside</dt><dd class="fat">100 MB</dd></div>
+      <div><dt>to open a file of 60,000 lines</dt><dd class="fat">0.06 s</dd></div>
+      <div><dt>to search all 20,000 files</dt><dd class="fat">0.5 s</dd></div>
+      <div><dt>of memory, and no Electron</dt><dd class="fat">100 MB</dd></div>
     </dl>
     </div>
     <p class="small" style="margin-top:26px">Times measured on a Mac with an M5 chip. <a href="https://github.com/ShivaRajBadu/codelurk#fast-with-numbers">How we measured</a></p>

@@ -1,2 +1,2 @@
-0.3.0
-Updates itself, and remembers what you’ve read.
+0.4.0
+Select code, type what’s wrong, press Return. Your agent gets it, with file and line.

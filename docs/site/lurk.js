@@ -302,11 +302,11 @@ function* react(kind, words) {
 
 // ---------------------------------------------------------------- "Try to edit": it eats every letter
 const typed = [], bits = [], caret = $('.caret'); let squeeze = 1, caretX = 0;
-let tries = 0, full = 0, tongue = null, eater = null, slot = 0
+let tries = 0, typedAt = -9, full = 0, tongue = null, eater = null, slot = 0
 const TASTE = [[/[aeiouyäöü]/i, ['Soft.', 'A vowel. Juicy.', 'Mmm. Chewy.']], [/\d/, ['Numbers. Dry.', 'Tastes like invoices.']], [/[;:,.]/, ['Crunchy.', 'Punctuation. Salty.']], [/[{}()[\]<>]/, ['Careful, sharp edges.', 'Brackets. Crispy.']], [/[xzqj]/i, ['Ooh. Rare.', 'Spicy.']], [/./, ['Mmm.', 'Crunchy.', 'Thanks.', 'Tasty.']]]
 const LINES = { 4: 'Was that an edit? It was delicious.', 9: 'You do know I can’t be edited?', 15: 'Keep going. I skipped lunch.', 22: 'You type like Kevin.', 30: 'That one went down the wrong way.', 37: 'Thirty-seven. I respect that.', 50: 'Fifty. Shall I get a bigger chair?', 64: 'I’m all ears. And letters.', 80: 'I have never been this full.', 100: 'One hundred. You win nothing.' }
 function attempt(c) {
-  tries++; sign(); countBox.hidden = false; scene.classList.add('counting'); const n = $('.tried'); n.textContent = tries; n.classList.remove('hop'); void n.offsetWidth; n.classList.add('hop')
+  tries++; typedAt = now; sign(); countBox.hidden = false; scene.classList.add('counting'); const n = $('.tried'); n.textContent = tries; n.classList.remove('hop'); void n.offsetWidth; n.classList.add('hop')
   if (tries >= 12) { const a = $('.share'); a.hidden = false; a.href = 'https://x.com/intent/post?text=' + encodeURIComponent(`I tried to edit code in CodeLurk ${tries} times. Edits accepted: 0.\n\nThe code editor that can’t edit. Your AI writes. You lurk.\n${LINK}`) }
   if (!lamp.on) lightsOn('key')
   if (calm || !fur) { if (calm) remark(c); still(); return }
@@ -343,7 +343,8 @@ const gulp = { y: -.5, a: 0 }
 function crumbs(n) { const m = mouthAt(1.02); for (let i = 0; i < n && bits.length < Fur.BITS; i++) bits.push({ x: m[0] + rnd(-.14, .14), y: m[1] - .02, z: m[2] + .05, vx: rnd(-.7, .7), vy: rnd(.3, 1.3), vz: rnd(.1, .6), s: rnd(.010, .024), t: 1 }) }
 addEventListener('keydown', e => {
   if (!shown || e.metaKey || e.ctrlKey || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return
-  if (e.key.length === 1 && e.key !== ' ') attempt(e.key)
+  if (e.key === ' ') { if (now - typedAt < 4) e.preventDefault() }   // in the middle of a sentence, nobody wants to scroll with it
+  else if (e.key.length === 1) attempt(e.key)
   else if (e.key === 'Backspace' || e.key === 'Delete') { sign(); if (lamp.on && !typed.length && now - saidAt > 1.5) say(pick(['Nothing to delete. I checked.', 'You can’t delete here either.'])) }
 })
 input.addEventListener('input', () => { for (const c of input.value) if (c.trim()) attempt(c); input.value = '' })
@@ -521,7 +522,7 @@ function enter(where) {
 const GLAD = { up: .62, low: -.50, pupil: .52, curve: .13, width: .38, blush: .9, ear: .5 }
 const folded = h => () => ({ x: home.x + B.x.x + h.side * .30, y: home.y + B.y.x - .98, z: 1.12, a: DOWN - h.side * .5, curl: .55, grip: 0 })
 const wave = () => ({ x: home.x + B.x.x + .84, y: home.y + B.y.x - .12, z: 1.3, a: UP + .1 + (calm ? .1 : Math.sin(now * 11) * .36), curl: 0, grip: 0 })
-const WAITS = ['It’s cold out here.', 'I won’t touch anything. I can’t.', 'I’m only 6 MB.', 'Take your time. I like watching.', 'I can see your other editor from here.', 'I brought my own eyes.']
+const WAITS = ['It’s cold out here.', 'I won’t touch anything. I can’t.', 'I’m only 7 MB.', 'Take your time. I like watching.', 'I can see your other editor from here.', 'I brought my own eyes.']
 function* visit() {
   if (isIn) { mood.base = GLAD; yield .4; hands[1].to = wave; yield 1.4; hands[1].to = folded(hands[1]); return }
   // From the side into the gap, one eye first
