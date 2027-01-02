@@ -50,7 +50,7 @@ window.Plain = function (canvas) {
     reset() {},
     draw(s, share, only) {
       if (!done || only) return
-      const W = s.width, H = s.height, dpr = canvas.width / W, [camX, camY, D, wall] = s.uCam, k = s.scale * D / (D - wall), on = s.light, glow = s.uTone[3]
+      const room = s.uRoom[0], paw = room ? PAW : blend(PAW, [255, 255, 255], .16), W = s.width, H = s.height, dpr = canvas.width / W, [camX, camY, D, wall] = s.uCam, k = s.scale * D / (D - wall), on = s.light, glow = s.uTone[3]
       const P = (x, y, z) => { const f = (D - wall) / (D - z); return [W / 2 + k * (camX + (x - camX) * f), H / 2 - k * (camY + (y - camY) * f)] }, K = z => s.scale * D / (D - z)
       const [bx, by, bz, roll] = s.uB0, [yaw, pitch, sy, breath] = s.uB1, wide = (1 + s.uB2[0] * .7 + breath * .014) / Math.sqrt(sy), turnX = Math.sin(yaw) * .82, turnY = -Math.sin(pitch) * .82
       const local = f => { c.save(); c.translate(...P(bx, by - .9, bz)); c.rotate(-roll); c.scale(K(bz), K(bz)); f(); c.restore() }, up = y => -((y + 1.3) * sy - 1.3 + .9)   // the body's own space, with y down
@@ -103,10 +103,10 @@ window.Plain = function (canvas) {
       c.globalCompositeOperation = 'destination-out'
       { const a = P(0, s.uTone[1], 0)[1], b = P(0, s.uTone[2], 0)[1], g = c.createLinearGradient(0, a, 0, b); g.addColorStop(0, 'rgb(0 0 0 / 0)'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, a, W, H - a) }
       if (hole && on > .02) c.drawImage(...hole)
-      // the lamp's light on the wall, but not on Kevin's window
+      // the lamp's light on the wall, but not on Kevin's window. Further down the page there is no wall.
       c.globalCompositeOperation = 'destination-over'
       const [lx, ly] = s.uBeam, S = s.scale
-      if (on > .01) { c.save(); const [hx, hy, hw, hh] = s.uHole; if (hw) { c.beginPath(); c.rect(0, 0, W, H); c.roundRect(hx, hy, hw, hh, 11); c.clip('evenodd') } const px = s.uRoom[2] + S * (.55 + s.uBeam[2] * 2.4), py = s.uRoom[3] - S * .25, g = c.createRadialGradient(px, py, 0, px, py, S * 2.4); g.addColorStop(0, `rgb(255 178 104 / ${.17 * on})`); g.addColorStop(1, 'rgb(255 178 104 / 0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore() }
+      if (room > .01) { c.save(); const [hx, hy, hw, hh] = s.uHole; if (hw) { c.beginPath(); c.rect(0, 0, W, H); c.roundRect(hx, hy, hw, hh, 11); c.clip('evenodd') } const px = s.uRoom[2] + S * (.55 + s.uBeam[2] * 2.4), py = s.uRoom[3] - S * .25, g = c.createRadialGradient(px, py, 0, px, py, S * 2.4); g.addColorStop(0, `rgb(255 178 104 / ${.17 * on})`); g.addColorStop(1, 'rgb(255 178 104 / 0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore() }
       c.globalCompositeOperation = 'source-over'
 
       // hands: fingers with claws, and pads on the inner side
@@ -115,7 +115,7 @@ window.Plain = function (canvas) {
         const palm = s.uPalm[n]; for (const i of palm > .3 ? [4, 0, 1, 2, 3] : [4, 3, 2, 1, 0]) {
           const l = limb(n * 6 + i, i === 4 ? 1.1 : .96), d = Math.atan2(l.b[1] - l.a[1], l.b[0] - l.a[0])
           if (i < 4) { c.save(); c.translate(l.b[0] + Math.cos(d) * l.rb * 1.05, l.b[1] + Math.sin(d) * l.rb * 1.05); c.rotate(d); c.fillStyle = css([70, 56, 52].map(v => v * mix(.05, 1, on))); c.beginPath(); c.ellipse(0, 0, l.rb * .62, l.rb * .42, 0, 0, TAU); c.fill(); c.restore() }
-          fuzzy(l, i === 4 ? 34 : 22, i === 4 ? .05 : .03, PAW)
+          fuzzy(l, i === 4 ? 34 : 22, i === 4 ? .05 : .03, paw)
           if (palm > .05) { c.save(); c.globalAlpha = palm * on; c.fillStyle = css(ROSE); c.translate(...(i === 4 ? [(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2] : [mix(l.a[0], l.b[0], .95), mix(l.a[1], l.b[1], .95)])); c.rotate(d); c.beginPath(); c.ellipse(0, 0, i === 4 ? Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]) * .5 + l.ra * .55 : l.rb * .78, i === 4 ? l.ra * .62 : l.rb * .66, 0, 0, TAU); c.fill(); c.restore() }
         }
       }
@@ -135,7 +135,7 @@ window.Plain = function (canvas) {
       c.restore()
       // light in the air, and the shine of the eyes in the dark
       c.globalCompositeOperation = 'lighter'
-      if (on > .01) { c.save(); c.translate(lx, ly); c.rotate(-s.uBeam[2]); const g = c.createLinearGradient(0, 0, 0, S * 1.9); g.addColorStop(0, `rgb(255 178 104 / ${.02 * on})`); g.addColorStop(1, 'rgb(255 178 104 / 0)'); c.fillStyle = g; for (let i = 0; i < 9; i++) { const q = .55 + i * .065; c.beginPath(); c.moveTo(-S * .32 * q, 0); c.lineTo(S * .32 * q, 0); c.lineTo(S * 1.4 * q, S * 1.9); c.lineTo(-S * 1.4 * q, S * 1.9); c.fill() } const q = c.createRadialGradient(0, 0, 0, 0, 0, S * .7); q.addColorStop(0, `rgb(255 190 120 / ${.42 * on})`); q.addColorStop(.3, `rgb(255 190 120 / ${.12 * on})`); q.addColorStop(1, 'rgb(255 190 120 / 0)'); c.fillStyle = q; c.fillRect(-S, -S, S * 2, S * 2); c.restore() }
+      if (room > .01) { c.save(); c.translate(lx, ly); c.rotate(-s.uBeam[2]); const g = c.createLinearGradient(0, 0, 0, S * 1.9); g.addColorStop(0, `rgb(255 178 104 / ${.02 * on})`); g.addColorStop(1, 'rgb(255 178 104 / 0)'); c.fillStyle = g; for (let i = 0; i < 9; i++) { const q = .55 + i * .065; c.beginPath(); c.moveTo(-S * .32 * q, 0); c.lineTo(S * .32 * q, 0); c.lineTo(S * 1.4 * q, S * 1.9); c.lineTo(-S * 1.4 * q, S * 1.9); c.fill() } const q = c.createRadialGradient(0, 0, 0, 0, 0, S * .7); q.addColorStop(0, `rgb(255 190 120 / ${.42 * on})`); q.addColorStop(.3, `rgb(255 190 120 / ${.12 * on})`); q.addColorStop(1, 'rgb(255 190 120 / 0)'); c.fillStyle = q; c.fillRect(-S, -S, S * 2, S * 2); c.restore() }
       for (const i of [0, 3]) { const [x, y, q] = s.uHalo.slice(i, i + 3); if (q > .01) { const g = c.createRadialGradient(x, y, 0, x, y, S * .9); g.addColorStop(0, `rgb(255 243 216 / ${.13 * q})`); g.addColorStop(1, 'rgb(255 243 216 / 0)'); c.fillStyle = g; c.fillRect(x - S, y - S, S * 2, S * 2) } }
       c.globalCompositeOperation = 'source-over'
     }

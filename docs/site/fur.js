@@ -141,7 +141,7 @@ float lit(vec3 p,float thick,float seed){vec3 q=(uSun*vec4(p,1)).xyz*.5+.5;float
 const SIM_VS = COMMON + PLACE + PAD + `
 layout(location=0) in vec4 aRoot; layout(location=1) in vec4 aRest; layout(location=2) in vec4 aNrm;
 layout(location=5) in vec3 sTip; layout(location=6) in vec3 sVel; layout(location=7) in vec3 sComb;
-uniform vec4 uT,uHand,uHand2,uFluff,uPush[2]; // time, step, air, reset | the pointer on the fur: now, size | and before, strength | puff, shiver | hands that push hair aside
+uniform vec4 uT,uHand,uHand2,uFluff,uPush[2]; // time, step, air, reset | the pointer on the fur: now, size | and before, strength | puff, shiver, and the wind when the page moves | hands that push hair aside
 out vec3 oRoot,oTip,oVel,oComb,oNrm;
 void main(){
   vec3 P;mat3 M;int part=int(aRoot.w+.5);
@@ -154,7 +154,7 @@ void main(){
   away-=N*dot(away,N);cmb+=w*(ab*7.+normalize(away+1e-5)*dt*20.);float cl=length(cmb);if(cl>1.5)cmb*=1.5/cl;
   vec3 g=r/L+cmb;g-=N*dot(g,N)*min(.75,w*.9+length(cmb)*.35);
   float q=uT.x;vec3 air=vec3(sin(P.y*3.1+q*1.3)+.6*sin(P.y*8.3-q*2.3+P.x*5.),.5*sin(P.x*4.+q*1.7)+.4*sin(P.x*11.-q*3.1),.7*sin(P.x*3.3-q*1.1+P.y*2.));
-  g+=air*uT.z*soft+vec3(sin(q*61.+seed*40.),cos(q*57.+seed*70.),0.)*uFluff.y;
+  g+=(air*uT.z+vec3(uFluff.zw,0.)*.55)*soft+vec3(sin(q*61.+seed*40.),cos(q*57.+seed*70.),0.)*uFluff.y;
   vec3 to=P+normalize(g)*L*(1.+.16*uFluff.x);
   float k=mix(420.,130.,soft)*(.7+.6*seed),c=2.*sqrt(k)*mix(.5,.3,soft);vec3 tip=sTip,vel=sVel;
   if(uT.w>.5){tip=to;vel=vec3(0);cmb=vec3(0);}else{vel+=(k*(to-tip)-c*vel)*dt;tip+=vel*dt;}

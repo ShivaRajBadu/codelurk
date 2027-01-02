@@ -74,11 +74,11 @@ const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.
 {
   const nest = $('.app .nest'); let what = nest, hasMet = false
   if (nest) ledge('app', nest, {
-    rest() { mood.base = { ...PEEK, look: () => to(what)() } },
+    rest() { mood.base = { ...PEEK, y: -.36, look: () => to(what)() } },
     note(event, e) { if (event === 'look' || event === 'asks') what = e },
     *come() {
       const see = () => what.isConnected ? to(what, .3)() : you()
-      yield* pop({ ...PEEK, y: -.44, look: see })
+      yield* pop({ ...PEEK, y: -.36, look: see })
       if (!hasMet) { hasMet = true; yield .5; say('That’s me, at work.', 2.6); mood.idle = { look: you, up: .5, low: -.5, blush: .8, y: -.4 }; yield 1.3; blink(); mood.idle = null }
       for (;;) { yield rnd(2.2, 4.5); if (mood.react || mood.pet || mood.poke) continue; if (rnd() < .6) twitch(); else { mood.idle = { look: you }; yield .8; blink(); mood.idle = null } }
     },
@@ -145,6 +145,7 @@ const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.
           yield* me.chew(7); say(eaten++ ? 'Tastes like Tab.' : 'Mmm. 940 MB.', 2.4); yield* me.swallow(); if (eaten > 1) { yield .5; yield* me.burp(); mood.eat = null; yield .4; say('Two editors in me, and I still can’t edit.', 4.5); yield* joy(2); mood.react = { ...GLAD, y: -.02, look: you }; yield 2 }
           mood.eat = null; end() })
       },
+      more() { say('Mmpf!', 1.4) },
       keep() { react(function* () { say('Fine. I’ll be behind the window. Judging.', 4); mood.react = { up: .26, low: -.60, pupil: .36, ear: -1, curve: -.06, width: .24, y: -.3, look: you, hurry: .7 }; yield 2.2; mood.react = { ...mood.react, turn: .34, y: -.5, look: () => [me.home.x + 3, me.home.y, 2] }; yield 2.6; end() }) }
     }
   })
@@ -168,7 +169,7 @@ const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.
   if (nest) ledge('questions', nest, {
     rest() { mood.base = { ...PEEK, look: you } },
     *come() {
-      yield* pop({ ...PEEK, y: -.44, look }); if (!hasMet) { hasMet = true; yield .4; say('Ask me anything. I know seven answers.', 3.4); mood.idle = { look: you, up: .6, low: -.55 }; yield 1.6; mood.idle = null }
+      yield* pop({ ...PEEK, y: -.44, look }); if (!hasMet) { hasMet = true; yield .4; say('Ask me anything. I\u00a0know seven answers.', 3.4); mood.idle = { look: you, up: .6, low: -.55 }; yield 1.6; mood.idle = null }
       for (;;) { yield rnd(2.4, 5); if (mood.react || mood.pet || mood.poke) continue; if (rnd() < .5) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null } }
     },
     on: { open(i) { what = all[i].firstElementChild; react(function* () { yield* FEELINGS[i]?.() ?? []; end() }) }, hover(e) { what = e } }

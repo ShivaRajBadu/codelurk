@@ -550,7 +550,7 @@ function ledge(name, nest, acting) {
       const r = nest.getBoundingClientRect(); at.left = r.left + scrollX; at.top = r.top + scrollY; at.W = nest.clientWidth; at.H = nest.clientHeight; at.wide = at.free = false; at.S = size(); at.k = at.S * D / (D - WALL)
       at.edge = at.top1 = -nest.offsetTop; at.cx = at.W * (nest.dataset.x || .5); at.cy = at.edge - at.S * .72; at.hand = 1; at.kevin = [0, 0, 0, 0]; at.ink = null
       home = { x: (at.cx - at.W / 2) / at.S, y: (at.H / 2 - at.cy) / at.S }; lamp.at = [0, 60, .7]
-      at.grips = [-1, 1].map(s => ({ x: at.cx + s * .94 * at.S, y: at.edge + 1, ys: [0, 0, 0, 0].map(() => at.edge + 1) }))
+      at.grips = [-1, 1].map(s => ({ x: at.cx + s * 1.16 * at.S, y: at.edge + 1, ys: [0, 0, 0, 0].map(() => at.edge + 1) }))
       at.ratio = clamp(Math.sqrt((fur?.pixels || (finger ? 1e6 : 1.6e6)) / (at.W * at.H)), 1, 2); resize(); fur?.title(plate, -9, at.edge, at.W + 18, at.H - at.edge + 9)   // the card is a hole in the fur, as the headline is
     } }
   places.push(p); return p
