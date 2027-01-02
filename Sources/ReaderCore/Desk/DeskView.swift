@@ -11,6 +11,8 @@ public protocol DeskView: AnyObject {
     func renderer(asPage: Bool) -> Renderer?
     /// Somebody is looking for words in the open file.
     var isFinding: Bool { get }
+    /// Somebody is writing a comment about the open file.
+    var isWriting: Bool { get }
     func endFinding()
 
     /// A file was loaded, or a new version of the one that is open. The window hands it to the sheet when it is ready for it.

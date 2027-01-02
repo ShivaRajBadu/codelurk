@@ -8,7 +8,7 @@ final class PlainWindow: DeskView {
     private static let start = -0.4
     private(set) var top = start
     let height = 20.0
-    var page: OpenPage?, isFinding = false
+    var page: OpenPage?, isFinding = false, isWriting = false
     private(set) var message = "", said: [String] = [], copied: [String] = [], list: SideList?, trouble: Workspace.Trouble?
     /// The comment that is being written, and who changed a line.
     private(set) var note: AgentNote?, blame: Blame?

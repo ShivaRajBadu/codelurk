@@ -175,7 +175,7 @@ final class ReaderWindow: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ n: Notification) {
         desk.close()
-        asking.close()
+        asking.leave()
         endTour()
         onClose?(self)
     }

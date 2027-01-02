@@ -35,6 +35,8 @@ final class AskBox: NSView, NSTextViewDelegate {
     var onCopy: ((String?) -> Void)?
     /// It needs more or less room.
     var onResize: (() -> Void)?
+    /// The quiet line is in the way of the wheel.
+    var onScroll: ((NSEvent) -> Void)?
     /// It was pulled somewhere else.
     var onMove: ((NSSize) -> Void)?
 
@@ -61,7 +63,7 @@ final class AskBox: NSView, NSTextViewDelegate {
         place.font = .systemFont(ofSize: 11)
         place.textColor = Theme.quietText
         for (l, cut) in [(title, NSLineBreakMode.byTruncatingTail), (place, .byTruncatingHead)] { l.lineBreakMode = cut; l.maximumNumberOfLines = 1 }
-        targets.setAccessibilityLabel("Where it goes")
+        targets.cell?.setAccessibilityLabel("Where it goes") // The cell is what is read out.
         for (b, action) in [(add, #selector(adds)), (send, #selector(sends)), (cross, #selector(closes))] as [(NSButton, Selector)] { b.target = self; b.action = action }
         add.keys = "⌘↩"
         add.toolTip = "Collect several comments, and hand them over together with ⇧⌘E"
@@ -77,7 +79,7 @@ final class AskBox: NSView, NSTextViewDelegate {
     /// What is written in it.
     var words: String {
         get { text.string }
-        set { text.string = newValue; text.setSelectedRange(NSRange(location: text.string.utf16.count, length: 0)); changes.removeAllActions(); update(); arrange() }
+        set { text.string = newValue; text.setSelectedRange(NSRange(location: text.string.utf16.count, length: 0)); changes.removeAllActions(); update(); arrange(); text.scrollRangeToVisible(text.selectedRange()) }
     }
     var hasWords: Bool { words.contains { !$0.isWhitespace } }
     /// Whether code alone is of no use where it goes.
@@ -169,7 +171,7 @@ final class AskBox: NSView, NSTextViewDelegate {
             let x = eyes.frame.maxX + 10
             title.frame = NSRect(x: x, y: pad - 1, width: Self.width - pad - 24 - x, height: title.frame.height)
             place.frame = NSRect(x: x, y: title.frame.maxY + 1, width: title.frame.width, height: place.frame.height)
-            cross.frame = NSRect(x: Self.width - pad - 18, y: pad - 3, width: 20, height: 20)
+            cross.frame = NSRect(x: Self.width - pad - 20, y: pad - 3, width: 20, height: 20)
             scroll.frame.size.width = inner - 2
             text.frame.size.width = scroll.contentSize.width
             var y = eyes.frame.maxY + 10
@@ -229,7 +231,9 @@ final class AskBox: NSView, NSTextViewDelegate {
         onMove?(NSSize(width: event.locationInWindow.x - last.x, height: event.locationInWindow.y - last.y))
     }
     override func mouseUp(with event: NSEvent) { pulled = nil }
-    override func rightMouseDown(with event: NSEvent) {} // Not through to the code.
+    override func rightMouseDown(with event: NSEvent) { if isQuiet { super.rightMouseDown(with: event) } } // Never through to the code.
+    override func menu(for event: NSEvent) -> NSMenu? { isQuiet ? menu : nil }
+    override func scrollWheel(with event: NSEvent) { isOpen ? super.scrollWheel(with: event) : onScroll?(event) }
     /// The quiet line can be clicked anywhere.
     override func hitTest(_ p: NSPoint) -> NSView? { let v = super.hitTest(p); return isOpen || v == nil || v is FlatButton ? v : self }
     override func resetCursorRects() { addCursorRect(visibleRect, cursor: form == .quiet ? .iBeam : .arrow) }
@@ -240,7 +244,7 @@ final class AskBox: NSView, NSTextViewDelegate {
     func textView(_ v: NSTextView, doCommandBy command: Selector) -> Bool {
         switch command {
         // macOS calls it the same with and without Shift.
-        case #selector(insertNewline(_:)): if text.lastKey?.modifierFlags.contains(.shift) == true { v.insertNewlineIgnoringFieldEditor(nil) } else { sends() }
+        case #selector(insertNewline(_:)): if text.lastKey?.modifierFlags.contains(.shift) == true { v.insertNewlineIgnoringFieldEditor(nil) } else if text.lastKey?.isARepeat != true { sends() }
         case #selector(insertTab(_:)): window?.selectKeyView(following: v)
         case #selector(insertBacktab(_:)): window?.selectKeyView(preceding: v)
         case #selector(cancelOperation(_:)): closes()
@@ -251,6 +255,8 @@ final class AskBox: NSView, NSTextViewDelegate {
     override func cancelOperation(_ sender: Any?) { closes() }
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         if isOpen, e.charactersIgnoringModifiers == "\r", e.modifierFlags.intersection([.command, .shift, .option, .control]) == .command { adds(); return true }
+        // On some keyboards these are letters, such as the ż of ⌥Z. The menu would take them.
+        if isOpen, window?.firstResponder === text, e.modifierFlags.contains(.option), e.isText { text.keyDown(with: e); return true }
         return super.performKeyEquivalent(with: e)
     }
 }
@@ -317,7 +323,7 @@ final class ActionRow: HoverButton {
         if isInside || isHighlighted { Theme.chosen.setFill(); shape.fill() }
         let cut = NSMutableParagraphStyle(), size: CGFloat = 13
         cut.lineBreakMode = .byTruncatingMiddle
-        let right = NSAttributedString(string: keys, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: Theme.quietText])
+        let right = NSAttributedString(string: keys, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: isInside || isHighlighted ? Theme.panelText : Theme.quietText])
         let left = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: Theme.panelText, .paragraphStyle: cut]), x = bounds.maxX - 6 - right.size().width
         // The words begin and end where the field above does.
         left.draw(in: NSRect(x: 6, y: ((bounds.height - left.size().height) / 2).rounded(), width: x - 14, height: left.size().height))

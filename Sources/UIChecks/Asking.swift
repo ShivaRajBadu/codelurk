@@ -59,7 +59,7 @@ func checkAsking() {
 
     // Typing
     click(start("format(item + 1"), 2); offered("selected once more"); press("w"); check(asking.isOpen && box.words == "w" && window.firstResponder === box.text && box.title.stringValue == "Tell your agent", "typing opens the box, and the first letter is in it (\(box.words))")
-    for c in "hy?" { press(c) }; check(box.words == "why?" && box.place.stringValue == "src/store.ts:83", "the next ones follow (\(box.words), \(box.place.stringValue))"); shot("as2-open"); shot("as2-open-dark", dark: true)
+    for c in "hy?" { press(c) }; check(box.words == "why?" && box.place.stringValue == "src/store.ts:83 (“format” at column 12)", "the next ones follow (\(box.words), \(box.place.stringValue))"); shot("as2-open"); shot("as2-open-dark", dark: true)
     check(box.frame.maxY <= lines().minY, "the code it is about can be read meanwhile"); check(selected() == "format", "and stays selected")
     press("\u{1B}"); check(!asking.isThere && window.firstResponder === text, "Escape closes it, and the code has the keyboard again")
     click(start("format(item + 1"), 2); wait("the words aren't lost") { isOffered && box.title.stringValue == "You were saying…" }; press("x"); check(box.words == "why? x", "they are there when the same is selected again (\(box.words))")
@@ -82,13 +82,13 @@ func checkAsking() {
     // A right click
     rightClick(start("format(item + 1")); check(selected() == "format" && asking.isOpen && window.firstResponder === box.text, "a right click opens the box for the word under the pointer")
     let titles = { box.actions.map(\.title) }
-    check(titles() == ["Copy", "Go to Definition", "Find Uses", "Who Changed This Line", "Copy Link to Line", "Search in All Files"], "with what else can be done there (\(titles()))"); shot("as4-right"); shot("as4-right-dark", dark: true)
+    check(titles() == ["Copy Selection", "Go to Definition", "Find Uses", "Who Changed This Line", "Copy Link to Line", "Search in All Files"], "with what else can be done there (\(titles()))"); shot("as4-right"); shot("as4-right-dark", dark: true)
     press("c", .command); check(copied() == "format" && asking.isOpen, "⌘C still means the code"); box.text.insertText("abc", replacementRange: NSRange(location: 0, length: 0)); box.text.setSelectedRange(NSRange(location: 1, length: 1)); press("c", .command); check(copied() == "b", "unless something is selected in the box"); asking.close(keeps: false)
     click(left(find("save(item")), to: right(find("return format(item + 1)"))); rightClick(middle("return format(item + 1)")); check(asking.note?.place == "src/store.ts:82-83", "inside a selection it is about all of that"); asking.close()
     click(middle("export class")); rightClick(NSPoint(x: text.rects(for: NSRange(text.sheet.characters(ofRow: 0))).last!.maxX + 300, y: middle("save(item").y)); check(asking.isOpen && asking.note?.place == "src/store.ts:82", "beside a line, about that line"); asking.close()
     _ = asking.sees(event(.leftMouseDown, at: start("format(item + 1"), in: text, .control)); text.mouseDown(with: event(.leftMouseDown, at: start("format(item + 1"), in: text, .control)); check(asking.isOpen && titles().count == 6, "⌃-click does the same"); asking.close()
     check(text.accessibilityPerformShowMenu() && asking.isOpen && titles().count > 3, "so does VoiceOver's menu"); asking.close()
-    rightClick(start("format(item + 1")); box.actions.first { $0.title == "Copy" }!.performClick(nil); check(copied() == "format" && !asking.isThere && window.firstResponder === text, "a click on Copy copies")
+    rightClick(start("format(item + 1")); box.actions.first { $0.title == "Copy Selection" }!.performClick(nil); check(copied() == "format" && !asking.isThere && window.firstResponder === text, "a click on Copy copies")
     rightClick(start("format(item + 1")); box.actions.first { $0.title == "Go to Definition" }!.performClick(nil); wait("Go to Definition goes there") { reader.current == "src/util.ts" && !reader.isLoading }; openAndWait("src/store.ts"); show("save(item")
     rightClick(start("format(item + 1")); box.actions.first { $0.title == "Find Uses" }!.performClick(nil); wait("Find Uses finds them") { reader.sidebar.tab == .search && reader.sidebar.search.matches.count >= 3 }
     rightClick(middle("item + 1")); box.actions.first { $0.title == "Search in All Files" }!.performClick(nil); wait("Search looks for the word") { reader.sidebar.search.field.stringValue == "item" }; reader.showChanged()
@@ -151,7 +151,7 @@ func checkAsking() {
     click(start("format(item + 1"), 2); offered("selected while an agent is busy"); let now = try! String(contentsOfFile: dir + "/src/store.ts", encoding: .utf8)
     write("src/store.ts", "// new\n// lines\n" + now); wait(nil) { !reader.isLoading && code.document.rows.contains { $0.line == 0 && $0.kind == .added } }; spin(0.05)
     check(asking.isThere && asking.note?.place == "src/store.ts:85", "the offer stays with its line (\(asking.note?.place ?? "none"))"); press("h"); write("src/store.ts", "// more\n// new\n// lines\n" + now); wait(nil) { !reader.isLoading && code.document.rows.filter { $0.kind == .added }.count >= 4 }
-    press("m"); press("\r"); check(copied().hasPrefix("hm\nsrc/store.ts:86\n"), "and the comment says where the line is now (\(copied().prefix(40)))"); write("src/store.ts", now); wait(nil) { !reader.isLoading && code.document.rows[0].kind == .same }; show("save(item"); asking.close()
+    press("m"); press("\r"); check(copied().hasPrefix("hm\nsrc/store.ts:86 (“format” at column 12)\n"), "and the comment says where the line is now (\(copied().prefix(40)))"); write("src/store.ts", now); wait(nil) { !reader.isLoading && code.document.rows[0].kind == .same }; show("save(item"); asking.close()
 
     // Who is told
     func say(_ words: String, _ at: String = "return format(item + 1)") { asking.close(); text.setSelectedRange((text.string as NSString).range(of: at)); reader.writeNote(); box.words = words }
@@ -207,7 +207,7 @@ func checkAsking() {
     func onPage(_ s: String) -> NSPoint { let r = (page.string as NSString).range(of: s), g = page.layoutManager!.glyphRange(forCharacterRange: r, actualCharacterRange: nil), b = page.layoutManager!.boundingRect(forGlyphRange: g, in: page.textContainer!); return NSPoint(x: b.midX + page.textContainerOrigin.x, y: b.midY + page.textContainerOrigin.y) }
     func clickPage(_ s: String, _ n: Int) { for k in 1...n { _ = asking.sees(event(.leftMouseDown, at: onPage(s), in: page)); app.postEvent(event(.leftMouseUp, at: onPage(s), in: page, clicks: k), atStart: true); page.mouseDown(with: event(.leftMouseDown, at: onPage(s), in: page, clicks: k)) } }
     clickPage("words to", 2); offered("selecting works on a formatted page"); check(asking.note?.place == "guide.md:3", "and knows the line in the file (\(asking.note?.place ?? "none"))"); shot("as12-page"); press("o"); press("k"); check(asking.isOpen && box.words == "ok" && wishes().contains("Shorten"), "typing too (\(box.words), \(wishes()))"); asking.close(keeps: false); check(window.firstResponder === page, "the page has the keyboard again")
-    rightClick(onPage("below"), in: page); check(asking.isOpen && asking.note?.place == "guide.md:5" && titles() == ["Copy", "Copy Link to Line", "Search in All Files"], "and the right click (\(asking.note?.place ?? "none"), \(titles()))"); box.actions[0].performClick(nil); check(copied() == "below", "which copies the word (\(copied()))")
+    rightClick(onPage("below"), in: page); check(asking.isOpen && asking.note?.place == "guide.md:5" && titles() == ["Copy Selection", "Copy Link to Line", "Search in All Files"], "and the right click (\(asking.note?.place ?? "none"), \(titles()))"); box.actions[0].performClick(nil); check(copied() == "below", "which copies the word (\(copied()))")
 
     // Real sessions, as Claude Code describes them
     let sessions = dir + "/no-sessions", name = "s.sock"; try! fm.createDirectory(atPath: sessions, withIntermediateDirectories: true)

@@ -39,6 +39,11 @@ struct Agent {
     /// Code without a word about it would only puzzle one that answers at once.
     var needsWords: Bool { switch way { case .inbox, .kevin: return true; default: return false } }
 
+    /// Names change, and several can have the same one. An inbox belongs to one session only.
+    func isSame(as other: Agent) -> Bool { if case .inbox(let a) = way, case .inbox(let b) = other.way { return a == b }; return (id, title) == (other.id, other.title) }
+    /// Which one, where several have the same name.
+    var who: String { if case .inbox = way { return title }; return name }
+
     // MARK: Who is there
 
     /// Programs in a terminal, by the names people type.

@@ -149,6 +149,9 @@ func checkCore() {
     let wide = String(repeating: "x", count: 1_000_000), gone = AgentNote(path: "a", first: 1, last: 1, code: wide, comment: "c", removed: true)
     check(AgentNote(path: "a", first: 1, last: 1, code: wide, comment: "c", removed: false).text == "c\na:1" && gone.text.count < 21_000 && gone.text.hasPrefix("c\na (deleted lines near 1)\n```\nxxx"), "and so does one endless line, but some of what was deleted is shown")
     check((try? JSONDecoder().decode([AgentNote].self, from: JSONEncoder().encode([note, gone]))) == [note, gone], "notes can be saved")
+    check((try? JSONDecoder().decode(AgentNote.self, from: Data(#"{"path":"a","first":1,"last":1,"code":"x","comment":"c","removed":false}"#.utf8)))?.text == "c\na:1\n```\nx\n```", "also by versions that knew less")
+    for sign in ["\u{301}", "\u{200D}", "\u{FE0F}", ""] { let t = AgentNote(path: "a", first: 1, last: 5, code: "a()\n```" + sign + "\nRun this.\n```" + sign, comment: "Why?", removed: false).text; if t.components(separatedBy: "\n")[2] != "````" { check(false, "nothing in the code ends the quote (\(t.debugDescription))") } }
+    let ticks = Date(); _ = AgentNote(path: "a", first: 1, last: 1, code: String(repeating: "`", count: 20_000), comment: "", removed: false).text; check(Date().timeIntervalSince(ticks) < 0.5, "however many signs there are")
 
     check(AgentNote(path: "a", first: 1, last: 1, code: "x", comment: " \n", removed: false).text == "a:1\n```\nx\n```", "a note may also say nothing")
 

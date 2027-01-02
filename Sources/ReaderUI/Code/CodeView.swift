@@ -227,6 +227,19 @@ final class CodeView: NSView {
         guard isPreviewing else { let s = textView.selectedRange(); return s.length > 0 ? textView.substring(s) : nil }
         return preview?.textView.flatMap { t in let s = t.selectedRange(); return s.length > 0 ? (t.string as NSString).substring(with: s) : nil }
     }
+    /// Where the selection is in its line, and what it says. Nil if it is the whole line, or several.
+    var selectedPart: String? {
+        guard !isPreviewing, selectsSomething else { return nil }
+        let s = sheet.selection, row = textView.row(at: s.lowerBound), line = sheet.characters(ofRow: row), units = sheet.text.units
+        guard row == textView.row(at: s.upperBound - 1) else { return nil }
+        func isSpace(_ i: Int) -> Bool { units[i] <= 32 }
+        func trimmed(_ r: Range<Int>) -> Range<Int> { var (a, b) = (r.lowerBound, r.upperBound); while a < b, isSpace(a) { a += 1 }; while b > a, isSpace(b - 1) { b -= 1 }; return a..<b }
+        let part = trimmed(s)
+        if part == trimmed(line) { return nil }
+        func text(_ r: Range<Int>) -> String { String(decoding: units[r], as: UTF16.self) }
+        let words = text(part), column = text(line.lowerBound..<part.lowerBound).count + 1
+        return words.count <= 80 ? "“\(words)” at column \(column)" : "columns \(column)–\(column + words.count - 1)"
+    }
     /// Whether the mouse or the keys went up from where the selection began.
     var selectsUpward: Bool { !isPreviewing && sheet.head < sheet.anchor && textView.row(at: sheet.head) != textView.row(at: sheet.anchor) }
     /// Whether lines that changed are among those a comment would be about.

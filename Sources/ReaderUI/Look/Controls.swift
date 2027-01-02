@@ -53,7 +53,7 @@ final class FlatButton: HoverButton {
     private var words: NSAttributedString {
         let color = isMain ? NSColor.white : Theme.panelText
         let s = NSMutableAttributedString(string: title, attributes: [.font: font!, .foregroundColor: color])
-        if !keys.isEmpty { s.append(NSAttributedString(string: "   " + keys, attributes: [.font: NSFont.systemFont(ofSize: font!.pointSize), .foregroundColor: color.withAlphaComponent(0.65)])) }
+        if !keys.isEmpty { s.append(NSAttributedString(string: "   " + keys, attributes: [.font: NSFont.systemFont(ofSize: font!.pointSize), .foregroundColor: color.withAlphaComponent(0.9)])) }
         return s
     }
     override var intrinsicContentSize: NSSize { NSSize(width: words.size().width.rounded(.up) + (isLarge ? 32 : 20), height: isLarge ? 32 : 21) }
@@ -61,7 +61,7 @@ final class FlatButton: HoverButton {
         let on = isEnabled ? 1 : 0.4
         (isMain ? Theme.mainButton : Theme.chosen).withAlphaComponent(on).setFill()
         shape.fill()
-        if isEnabled, isInside || isHighlighted { NSColor(white: isHighlighted ? 0 : 1, alpha: isMain ? 0.14 : 0.08).setFill(); shape.fill() }
+        if isEnabled, isInside || isHighlighted { (isMain ? NSColor(white: isHighlighted ? 0 : 1, alpha: 0.14) : Theme.text.withAlphaComponent(isHighlighted ? 0.14 : 0.07)).setFill(); shape.fill() }
         let s = words, size = s.size()
         NSGraphicsContext.current?.cgContext.setAlpha(on)
         s.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))

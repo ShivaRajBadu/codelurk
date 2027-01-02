@@ -57,7 +57,7 @@ extension ReaderWindow: NSMenuItemValidation {
     /// What was collected, to look through it once more.
     @objc func showReview(_ button: NSView) { asking.reviewMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 6), in: button) }
     @objc func writeNote() {
-        if asking.isOpen { window?.makeFirstResponder(asking.box.text); return } // Keep what is written there.
+        if asking.isOpen, asking.box.hasWords { window?.makeFirstResponder(asking.box.text); return } // Keep what is written there.
         let side = sideInUse
         desk.writeNote(on: side.selectedLines(beside: side === code ? nil : code.textView.rows))
     }

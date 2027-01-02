@@ -12,6 +12,8 @@ public final class Desk {
 
     // What is open
     public internal(set) var current: String?
+    /// The file whose text is on screen. The one that is open may still be loading.
+    var onScreen: String?
     /// What is on screen isn't the open file yet, or not its newest version.
     public private(set) var isLoading = false
     var generation = 0
@@ -167,7 +169,7 @@ public final class Desk {
         listChanges(folders)
         if !isOneCommit { refreshGit() }
         if comparison == .lastRead { followMoves() }
-        if follows, !isOneCommit, let newest = new.filter({ $0.value.kind != .deleted }).max(by: { $0.value.date < $1.value.date }), newest.value.date > lastFollowed {
+        if follows, view?.isWriting != true, !isOneCommit, let newest = new.filter({ $0.value.kind != .deleted }).max(by: { $0.value.date < $1.value.date }), newest.value.date > lastFollowed {
             lastFollowed = newest.value.date
             open(newest.key, position: .firstChange)
             return
@@ -229,6 +231,7 @@ public final class Desk {
                     // A newer request replaces this one, so fast clicking never shows the wrong file.
                     guard let self, id == self.generation else { return }
                     self.isLoading = false
+                    self.onScreen = rel
                     self.shownParts = doc.parts
                     self.folds[rel] = doc.folds.isEmpty ? nil : doc.folds
                     self.view?.show(doc, at: target, anchor: self.nextAnchor)

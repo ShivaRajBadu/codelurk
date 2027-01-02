@@ -13,6 +13,7 @@ extension ReaderWindow: DeskView {
         return PageRenderer(size: asPage ? code.fontSize + 1 : nil, width: code.bounds.width - scroller)
     }
     var isFinding: Bool { code.isFinding }
+    var isWriting: Bool { asking.isOpen }
     func endFinding() { code.endFinding() }
 
     func show(_ document: Document, at position: Sheet.Position, anchor: Sheet.Anchor?) {
