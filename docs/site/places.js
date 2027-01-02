@@ -181,7 +181,7 @@ if ($('.box .nest')) {
 // ---------------------------------------------------------------- pages to read: it sits on the cards and reads along
 // The page says what it thinks of a card:   <div class="perch" data-say="He removed the lock." data-mood="palm">
 document.querySelectorAll('.read .perch').forEach((card, i) => {
-  const nest = card.querySelector('.nest'), lines = [...card.querySelectorAll('.added, .removed')], all = lines.length ? lines : [...card.querySelectorAll('li, tr, p')]; let what = all[0] || card, part = .2, hasMet = false
+  const nest = card.querySelector('.nest'), lines = [...card.querySelectorAll('.added, .removed')], all = lines.length ? lines : [...card.querySelectorAll('.reads')]; let what = all[0] || card, part = .2, hasMet = false
   const look = () => to(what, part)(), line = card.dataset.say
   const MOODS = { palm: () => palm(look), flat: () => flat(), no: function* () { yield* no(3, { y: -.45 }); end() }, glad: function* () { yield* joy(1); mood.react = { ...GLAD, y: -.3, look: you }; yield 1; end() }, doubt: function* () { mood.react = { up: .2, low: -.4, tilt: .1, lean: -.10, pupil: .32, y: -.45, look }; yield 1.3; yield* flat() } }
   ledge('card' + i, nest, {
