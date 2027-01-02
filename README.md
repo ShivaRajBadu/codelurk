@@ -101,7 +101,7 @@ Return sends them, with the file and the line.
 | **Claude, Codex, Cursor, VS Code, Zed** and others | The app opens with your words in the prompt. You only press Return |
 | Anything else | Copies everything, ready to paste |
 
-No plugin, no account, nothing to set up. A right click opens the same box, with everything else you can do there. ⌘↩ collects your
+No plugin, no account, nothing to set up. A right click opens the same box, with everything else you can do there. ⌘Return collects your
 comments instead of sending them, and ⇧⌘E hands them all over:
 
 ````text
