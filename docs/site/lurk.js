@@ -4,13 +4,16 @@
 //   play(function* () { ... yield seconds ... })   a piece of acting. A yield without a number waits for the next frame.
 //   mood.<layer> = { up, low, open, look, ... }     what the face should do. Later layers win (see LAYERS). null lets go again.
 // Everything that moves hangs on a spring, so acting only sets targets, and weight and overshoot come by themselves.
+//
+// There is one creature and one canvas, and both go where you look: from the scene at the top of the page to the cards further down.
+// Here is what it can do and the scene. What it does at the other places is in places.js.
 (() => {
 'use strict'
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, mix = (a, b, t) => a + (b - a) * t
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a), pick = list => list[Math.floor(Math.random() * list.length)]
 const $ = s => document.querySelector(s), root = document.documentElement, LINK = 'https://shivarajbadu.github.io/codelurk/'
-let canvas = $('.scene canvas'), sayBox = $('.say'), stage = null   // the stage is the scene at the top, and later the door
-const scene = $('.scene'), title = $('h1'), kevin = $('.kevin'), code = $('.kevin pre'), knob = $('.knob'), rope = $('.rope'), trailer = $('.trailer'), porch = $('.porch'), outside = $('.outside'), countBox = $('.count'), input = $('.try input')
+let canvas = $('canvas.fur'), sayBox = $('.scene .say')
+const scene = $('.scene'), title = $('h1'), kevin = $('.kevin'), code = $('.kevin pre'), knob = $('.knob'), rope = $('.rope'), trailer = $('.trailer'), countBox = $('.count'), input = $('.try input')   // the page of the game has none of these
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, finger = matchMedia('(pointer: coarse)').matches
 
 // ---------------------------------------------------------------- time
@@ -42,7 +45,7 @@ const at = { W: 0, H: 0, S: 240, cx: 0, cy: 0, edge: 0, left: 0, top: 0, k: 1, w
 const toPx = (x, y, z) => { const f = (D - WALL) / (D - z); return [at.W / 2 + at.k * (cam.x + (x - cam.x) * f), at.H / 2 - at.k * (cam.y + (y - cam.y) * f)] }
 const toWorld = (px, py, z) => { const f = (D - z) / (D - WALL); return [cam.x + ((px - at.W / 2) / at.k - cam.x) * f, cam.y + ((at.H / 2 - py) / at.k - cam.y) * f, z] }
 const matte = document.createElement('canvas'), strip = document.createElement('canvas')
-let fur = null, shown = true
+let fur = null
 const LEVELS = [[1, 1], [.8, .9], [.62, .8], [.48, .7], [.36, .6], [.28, .5]], tune = { level: 0, slow: 0, fine: 19.5, probe: null, helps: false }   // how many of the hairs, how many of the pixels
 const resize = () => { const q = at.ratio * LEVELS[tune.level][1], w = Math.round(at.W * q), h = Math.round(at.H * q); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h } }
 // Gets the average time of a frame, about once a second. Slow can mean two things: too much to draw, or a computer that saves power and
@@ -54,8 +57,8 @@ function pace(ms) {
   else if (++tune.slow >= (lamp.on ? 2 : 1) && tune.level < LEVELS.length - 1) { tune.slow = 0; if (tune.helps) go(tune.level + 1); else { tune.probe = { ms, level: tune.level }; go(9) } }
 }
 
-function layout() {
-  if (stage === porch) return doorstep()
+const layout = () => { if (stage) { stage.fit(); fur?.reset() } }
+function fitScene() {
   const box = scene.getBoundingClientRect(); at.left = box.left + scrollX; at.top = box.top + scrollY; at.W = scene.clientWidth; at.H = scene.clientHeight; at.wide = at.W > 760
   // Read the headline letter by letter: where each one is, and on which line.
   const style = getComputedStyle(title), c = matte.getContext('2d'), font = `900 ${style.fontSize} ${style.fontFamily}`, range = document.createRange(), walk = document.createTreeWalker(title, NodeFilter.SHOW_TEXT), letters = []
@@ -83,7 +86,7 @@ function layout() {
       if (q < cost) { cost = q; best = x } }
     const ys = [0, 1, 2, 3].map(i => inkAt(best + (i - 1.5) * gap, gap * .3)), ok = ys.filter(y => y === y).sort((a, b) => a - b), mid = ok.length ? ok[ok.length >> 1] : at.edge; return { x: best, y: mid, ys: ys.map(y => y === y ? clamp(y, mid - at.big * .22, mid + at.big * .22) : mid) } })
   root.style.setProperty('--off', (at.cx - at.W / 2) + 'px'); root.style.setProperty('--side', Math.max(150, at.cx - at.S * 1.34 - parseFloat(getComputedStyle(sayBox).left)) + 'px')
-  cord.reset(); fur?.reset()
+  cord.reset()
 }
 const inkAt = (px, w) => { let y = NaN; for (let x = Math.round(px - w); x <= px + w; x++) { const v = at.ink?.[x]; if (v === v && v !== undefined && !(y < v)) y = v } return y }
 let home = { x: 0, y: 0 }
@@ -127,7 +130,7 @@ function pull(by) {
   if (lamp.on) lightsOff(); else lightsOn(by)
 }
 function* tug() { const e = cord.p[cord.p.length - 1], x = e.x, y = e.y; yield* over(.13, k => cord.held = [x, y + 44 * ease.out(k)]); pull('click'); cord.held = null }
-knob.addEventListener('pointerdown', e => {
+knob?.addEventListener('pointerdown', e => {
   if (cord.busy || !cord.p.length) return
   knob.setPointerCapture(e.pointerId); const end = cord.p[cord.p.length - 1], dx = end.x - (e.pageX - at.left), dy = end.y - (e.pageY - at.top), from = [e.pageX, e.pageY]; let fired = false, moved = false
   const go = m => {
@@ -138,36 +141,39 @@ knob.addEventListener('pointerdown', e => {
   const end2 = () => { cord.held = null; if (moved) knob.dataset.done = '1'; knob.removeEventListener('pointermove', go); knob.removeEventListener('pointerup', end2); knob.removeEventListener('pointercancel', end2); setTimeout(() => delete knob.dataset.done, 50) }
   knob.addEventListener('pointermove', go); knob.addEventListener('pointerup', end2); knob.addEventListener('pointercancel', end2)
 })
-knob.addEventListener('click', e => { if (e.detail) knob.blur(); if (!knob.dataset.done && !cord.busy) play(tug) })
+knob?.addEventListener('click', e => { if (e.detail) knob.blur(); if (!knob.dataset.done && !cord.busy) play(tug) })
 // In the dark the cord is the first thing that Tab finds. Whoever goes on from there needs to see what they are doing.
 const lit = on => { root.classList.toggle('lit', on); knob.tabIndex = on ? 0 : 1 }
-addEventListener('focusin', e => { if (!lamp.on && e.target !== knob) lightsOn('key') })
+addEventListener('focusin', e => { if (scene && !lamp.on && e.target !== knob) lightsOn('key') })
 
 // ---------------------------------------------------------------- hands
 const hands = [-1, 1].map(side => ({ side, x: spring(3.1, .62), y: spring(3.1, .62), z: spring(3.4, .8, WALL), a: spring(2.7, .55, -TAU / 4), grip: spring(5, .95, 1), curl: spring(5, .7), to: null }))
 const DOWN = -TAU / 4, UP = TAU / 4
 
 // ---------------------------------------------------------------- the pointer, and what it does to the creature
-const mouse = { x: -999, y: -999, vx: 0, vy: 0, fast: 0, last: -99, near: 999, hand: null, was: null, rub: 0, on: false }
+const mouse = { cx: 0, cy: 0, on: false, x: -999, y: -999, vx: 0, vy: 0, stamp: 0, last: -99, near: 999, hand: null, was: null, rub: 0 }   // cx and cy in the window, x and y on the canvas
 let lastSign = 0       // when somebody last did something
 const onBody = (px, py) => {  // the point of the fur under the pointer, if there is one
   let z = .9, p; const top = B.y.x + home.y, mid = B.x.x + home.x
   for (let i = 0; i < 3; i++) { p = toWorld(px, py, z); const u = (p[0] - mid) / 1.2, v = (p[1] - top) / (p[1] > top ? 1.2 : 1.7), r = u * u + v * v; if (r > 1) return null; z = 1.04 * Math.sqrt(1 - r) + .04 }
   return [p[0], p[1], z]
 }
+const away = () => { mouse.on = false; mouse.x = mouse.y = -999; mouse.hand = null }, track = () => { if (mouse.on) { mouse.x = mouse.cx + scrollX - at.left; mouse.y = mouse.cy + scrollY - at.top } }
 addEventListener('pointermove', e => {
-  const x = e.pageX - at.left, y = e.pageY - at.top, dt = Math.max(.004, (e.timeStamp - (mouse.stamp || 0)) / 1000); mouse.stamp = e.timeStamp
-  if (dt < .2) { mouse.vx = mix(mouse.vx, (x - mouse.x) / dt, .4); mouse.vy = mix(mouse.vy, (y - mouse.y) / dt, .4) } else mouse.vx = mouse.vy = 0
-  mouse.x = x; mouse.y = y; mouse.last = now; sign()
+  const dt = Math.max(.004, (e.timeStamp - mouse.stamp) / 1000); mouse.stamp = e.timeStamp
+  if (mouse.on && dt < .2) { mouse.vx = mix(mouse.vx, (e.clientX - mouse.cx) / dt, .4); mouse.vy = mix(mouse.vy, (e.clientY - mouse.cy) / dt, .4) } else mouse.vx = mouse.vy = 0
+  mouse.cx = e.clientX; mouse.cy = e.clientY; mouse.on = true; track(); mouse.last = now; sign()
 }, { passive: true })
-document.addEventListener('pointerleave', () => { mouse.x = mouse.y = -999; mouse.hand = null })
-for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { if (e.pointerType !== 'mouse') setTimeout(() => { mouse.x = mouse.y = -999 }, 60) })
+document.addEventListener('pointerleave', away)
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { if (e.pointerType !== 'mouse') setTimeout(away, 60) })
 let pressed = [0, 0]; addEventListener('pointerdown', e => { pressed = [e.clientX, e.clientY] })
-for (const s of [scene, porch]) s.addEventListener('click', e => {
-  if (e.target.closest('a,button,label') || Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 10) return   // the end of a stroke is not a poke
-  const x = e.pageX - at.left, y = e.pageY - at.top, e1 = eyes.findIndex(q => Math.hypot(x - q.px[0], y - q.px[1]) < q.r); sign()
-  if (e1 >= 0) poke(e1); else if (onBody(x, y)) boop(x, y); else if (e.target.closest('h1') && finger) input.focus()
+document.addEventListener('click', e => {
+  if (!stage || !stage.room.contains(e.target) || e.target.closest('a,button,label,input,summary') || Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) > 10) return   // the end of a stroke is not a poke
+  const x = e.pageX - at.left, y = e.pageY - at.top, e1 = eyes.findIndex(q => Math.hypot(x - q.px[0], y - q.px[1]) < q.r); sign(); if (isCovered(y)) return
+  if (e1 >= 0) poke(e1); else if (onBody(x, y)) boop(x, y); else if (finger && e.target.closest('h1') === title) input?.focus()
 })
+// Behind a card it can't be touched.
+const isCovered = y => stage !== opening && y > at.top1
 const sign = () => { lastSign = now; if (asleep) wake() }
 
 // ---------------------------------------------------------------- eyes
@@ -199,11 +205,12 @@ const sound = {
   gulp() { if (!this.on) return; this.tone(0, .16, 210, 70, .24) },
   gasp() { if (!this.on) return; this.hiss(0, .28, 1900, .9, .09) },
   burp() { if (!this.on) return; this.tone(0, .34, 110, 62, .20, 'sawtooth') },
+  tap() { if (this.on) this.tone(0, .06, 190, 90, .14) },
   knock() { if (this.on) for (const d of [0, .17, .52]) this.tone(d, .09, 150, 62, .5) },
   creak() { if (!this.on) return; for (let i = 0; i < 9; i++) this.tone(i * .07 + rnd(.03), .05, 190 + i * 22, 150 + i * 25, .05, 'sawtooth') },
   purr() { if (!this.on) return; for (let i = 0; i < 5; i++) this.hiss(i * .045, .035, 130, 1.5, .5, 'lowpass') }
 }
-$('.sound').addEventListener('click', e => { sound.toggle(); e.target.textContent = sound.on ? 'Sound on' : 'Sound off'; e.target.setAttribute('aria-pressed', sound.on) })
+$('.sound')?.addEventListener('click', e => { sound.toggle(); e.target.textContent = sound.on ? 'Sound on' : 'Sound off'; e.target.setAttribute('aria-pressed', sound.on) })
 
 // ---------------------------------------------------------------- the story
 let story = null, asleep = false
@@ -343,13 +350,13 @@ function* eat() {
 const gulp = { y: -.5, a: 0 }
 function crumbs(n) { const m = mouthAt(1.02); for (let i = 0; i < n && bits.length < Fur.BITS; i++) bits.push({ x: m[0] + rnd(-.14, .14), y: m[1] - .02, z: m[2] + .05, vx: rnd(-.7, .7), vy: rnd(.3, 1.3), vz: rnd(.1, .6), s: rnd(.010, .024), t: 1 }) }
 addEventListener('keydown', e => {
-  if (!shown || e.metaKey || e.ctrlKey || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return
+  if (stage !== opening || e.metaKey || e.ctrlKey || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable]')) return
   if (e.key === ' ') { if (now - typedAt < 4) e.preventDefault() }   // in the middle of a sentence, nobody wants to scroll with it
   else if (e.key.length === 1) attempt(e.key)
   else if (e.key === 'Backspace' || e.key === 'Delete') { sign(); if (lamp.on && !typed.length && now - saidAt > 1.5) say(pick(['Nothing to delete. I checked.', 'You can’t delete here either.'])) }
 })
-input.addEventListener('input', () => { for (const c of input.value) if (c.trim()) attempt(c); input.value = '' })
-addEventListener('paste', e => { const t = e.clipboardData?.getData('text').trim(); if (t && shown && !e.target.closest?.('input')) { [...t.replace(/\s/g, '')].slice(0, 8).forEach(c => attempt(c)); say('A whole paste? I’ll need a minute.') } })
+input?.addEventListener('input', () => { for (const c of input.value) if (c.trim()) attempt(c); input.value = '' })
+addEventListener('paste', e => { const t = e.clipboardData?.getData('text').trim(); if (t && stage === opening && !e.target.closest?.('input')) { [...t.replace(/\s/g, '')].slice(0, 8).forEach(c => attempt(c)); say('A whole paste? I’ll need a minute.') } })
 
 // ---------------------------------------------------------------- small surprises
 let pokes = 0
@@ -383,8 +390,9 @@ function wake() { asleep = false; mood.story = { ...SHOCK, puff: .6, look: you }
 let dizzy = 0
 function feel(dt) {       // petting, being stared at, being chased
   const speed = Math.hypot(mouse.vx, mouse.vy); if (now - mouse.last > .05) { mouse.vx *= .8; mouse.vy *= .8 }
-  const k = knobAt(); mouse.near = Math.hypot(mouse.x - k[0], mouse.y - k[1])
-  const p = mouse.x > -900 ? onBody(mouse.x, mouse.y) : null; mouse.was = p && mouse.hand ? mouse.hand : p; mouse.hand = p
+  const isHome = stage === opening, k = isHome ? knobAt() : [9999, 9999]; mouse.near = Math.hypot(mouse.x - k[0], mouse.y - k[1])
+  const p = mouse.x > -900 && !isCovered(mouse.y) ? onBody(mouse.x, mouse.y) : null; if (!p !== !mouse.hand) root.classList.toggle('furry', !!p)
+   mouse.was = p && mouse.hand ? mouse.hand : p; mouse.hand = p
   mouse.rub = clamp(mouse.rub + (p && speed > 60 && speed < 2600 ? dt * 1.5 : -dt * .9), 0, 1.6)
   if (lamp.on && mouse.rub > .75 && !mood.pet && !mood.story && !mood.eat && !mood.poke) {
     play(function* () {
@@ -392,7 +400,7 @@ function feel(dt) {       // petting, being stared at, being chased
       while (mouse.rub > .25 && !mood.eat && !mood.poke) { const q = mouse.hand, s = q ? clamp((q[0] - home.x - B.x.x) * 1.2, -1, 1) : 0; mood.pet = { up: .16, low: -.17, arch: .44, pupil: .5, look: () => spot(at.cx + s * at.S * .5, at.cy - at.S * 1.5), curve: .15, width: .42, blush: .9, ear: -.25, lean: -s * .14, x: s * .05, nod: -.08, purr: 1, breath: .6 }; if ((t += .25) % .5 === 0) sound.purr(); if (line && t === .75) say(pick(['Nobody ever pets the code viewer.', 'A bit to the left.', 'Don’t tell Kevin.'])); yield .25 }
       mood.pet = null })
   }
-  if (speed > 5200) dizzy += dt * 2.4; else dizzy = Math.max(0, dizzy - dt * .8)
+  if (speed > 5200 && isHome) dizzy += dt * 2.4; else dizzy = Math.max(0, dizzy - dt * .8)
   if (dizzy > .9 && lamp.on && !mood.story && !mood.poke) { dizzy = 0; play(function* () { mood.poke = { up: .9, low: -.9, pupil: .26, curve: 0, width: .16, open: .05, ear: 0, look: () => [home.x + Math.cos(now * 13) * 2.2, home.y + .3 + Math.sin(now * 13) * 1.6, 3.2] }; yield .9; say('Slow down. I read every line.'); yield .5; mood.poke = null; blink(1, 3) }) }
 }
 
@@ -430,12 +438,14 @@ function feelings(dt) {
 function pose(dt) {
   const u = S, W = at.W, H = at.H, bx = home.x + B.x.x, by = home.y + B.y.x + breathe.y
   // The camera moves a little with the pointer, so there is depth between the headline and the one behind it
-  const ease1 = 1 - Math.exp(-dt * 3), mx = mouse.x > -900 && !finger ? (mouse.x / W - .5) * .55 : Math.sin(now * .31) * .10, my = mouse.x > -900 && !finger ? (.5 - mouse.y / H) * .30 : Math.sin(now * .23) * .06; cam.x += (mx - cam.x) * ease1; cam.y += (my - cam.y) * ease1
+  const ease1 = 1 - Math.exp(-dt * 3), mx = mouse.x > -900 && !finger ? (clamp(mouse.x / W, -.4, 1.4) - .5) * .55 : Math.sin(now * .31) * .10, my = mouse.x > -900 && !finger ? (.5 - clamp(mouse.y / H, -.4, 1.4)) * .30 : Math.sin(now * .23) * .06; cam.x += (mx - cam.x) * ease1; cam.y += (my - cam.y) * ease1
   const head = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => turn(B.yaw.x, B.pitch.x, B.roll.x, v)), E = Fur.EYE
+  // Behind a card the lower part of the eyes can't be seen, so the pupils stay further up.
+  const isHome = stage === opening, down = isHome ? .78 : mix(.30, .64, clamp((B.y.x + .62) / .5)), aside = isHome ? 1 : .72
   const rise = B.open.x * .10
   eyes.forEach((e, i) => {
     e.at = place((i ? 1 : -1) * E.x, E.y + rise, E.z); e.px = toPx(...e.at); e.r = E.r * at.S * D / (D - e.at[2]) * 1.02
-    const d = [look.x - e.at[0], look.y - e.at[1], look.z - e.at[2]], h = head.map(c => c[0] * d[0] + c[1] * d[1] + c[2] * d[2]), z = Math.max(.35, h[2]), a = clamp(h[0] / z, -1.0, 1.0), b = clamp(h[1] / z, -.78, .70), l = Math.hypot(a, b, 1)
+    const d = [look.x - e.at[0], look.y - e.at[1], look.z - e.at[2]], h = head.map(c => c[0] * d[0] + c[1] * d[1] + c[2] * d[2]), z = Math.max(.35, h[2]), a = clamp(h[0] / z, -aside, aside), b = clamp(h[1] / z, -down, .70), l = Math.hypot(a, b, 1)
     e.dir = [0, 1, 2].map(k => (head[0][k] * a + head[1][k] * b + head[2][k]) / l)
   })
   // Hands
@@ -487,82 +497,112 @@ function pose(dt) {
   return Object.assign(u, {
     width: W, height: H, scale: at.S, light: on, uCam: [cam.x, cam.y, D, WALL], uT: [now, Math.min(dt, .04), .035 + .03 * Math.sin(now * .7) ** 2 + Math.abs(lamp.spin) * .02, 0],
     uB0: [bx, by, BACK, B.roll.x], uB1: [B.yaw.x, B.pitch.x, B.sy.x, breathe.k], uB2: [B.fat.x, dent[0], dent[1], B.dent.x], uM0: [Math.max(0, B.open.x) + .014, Math.max(.08, B.width.x), B.curve.x, Fur.MOUTH.y], uM1: [Math.max(0, B.cheekL.x), Math.max(0, B.cheekR.x), gulp.y, gulp.a], uStretch: B.sy.x,
-    uHand: p ? [...p, .34] : [0, 0, 99, .3], uHand2: was ? [...was, 1] : [0, 0, 99, 0], uFluff: [Math.max(0, B.puff.x), face.purr ? .05 : face.breath === .1 ? .03 : 0, 0, 0],
+    uHand: p ? [...p, .34] : [0, 0, 99, .3], uHand2: was ? [...was, 1] : [0, 0, 99, 0], uFluff: [Math.max(0, B.puff.x), face.purr ? .05 : face.breath === .1 ? .03 : 0, wind.x, wind.y],
     uKey: [lamp.at[0] * .55 + .1 + Math.sin(lamp.angle) * 2.6, home.y + 3.0, 2.7, 3.1 * on], uSide: [mix(.10, 2.5, on) * (lamp.on ? 1 : rims.k), mix(.10, 2.1 * green, on) * (lamp.on ? 1 : rims.k), .46 * on, clamp(B.blush.x)], uTone: [1, edge - 1.5 * dim, edge - .46 - 1.8 * dim, glow * .92 * (1 - lamp.level)],
     uEye: eyes.flatMap(e => [...e.at, E.r]), uLid: [B.upL.x, B.lowL.x, B.tilt.x, 0, B.upR.x, B.lowR.x, B.tilt.x, 0], uArch: B.arch.x, uGaze: eyes.flatMap(e => [...e.dir, clamp(B.pupil.x, .12, .75)]), uHead: head.flat(), uFur: FUR,
     uTooth: [[-.13, .05], [.15, .046]].flatMap(([x, s]) => { const q = Math.sqrt(Math.max(0, 1 - (x / B.width.x) ** 2)), o = Math.max(0, B.open.x); return [...place(x * clamp(B.width.x / .36, .55, 1.15), Fur.MOUTH.y + lipY(x) - o * q * .95 + .022, 1.0), s] }),
     uLamp: [...lamp.at, lamp.angle], uCable: [lamp.cable, lamp.size, 0, 0], uHole: at.wide ? at.kevin : [0, 0, 0, 0], uBulb: on, uTime: now, uWin: [...win, on * (at.wide ? .55 : 0) * (finger ? 0 : 1)], uLampAt: mouth, uTint: [.955, .945, .915, on],
-    uBeam: [...beam, lamp.angle, at.S], uRoom: [stage === porch ? 0 : on, (1 - on) * .25 * rims.k, ...toPx(bx, by, 0)], uHalo: [[eyes[0].px, openL], [eyes[1].px, openR]].flatMap(([q, o]) => [...q, clamp(o) * glow])
+    uBeam: [...beam, lamp.angle, at.S], uRoom: [stage === opening ? on : 0, (1 - on) * .25 * rims.k, ...toPx(bx, by, 0)], uHalo: [[eyes[0].px, openL], [eyes[1].px, openR]].flatMap(([q, o]) => [...q, clamp(o) * glow])
   })
 }
 const rims = { k: 0 }   // in the dark the outline comes up so slowly that you aren't sure
 
-// ---------------------------------------------------------------- the door, further down: the same creature once more, at the line that installs the app
-let kept = null, atDoor = false, isIn = false, sighs = 0
-function doorstep() {
-  const box = outside.getBoundingClientRect(); at.left = box.left + scrollX; at.top = box.top + scrollY; at.W = outside.clientWidth; at.H = outside.clientHeight; at.wide = false
-  matte.width = matte.height = 1; fur?.title(matte, -9, -9, 1, 1); at.ratio = clamp(Math.sqrt((fur?.pixels || 1.5e6) / (at.W * at.H)), .8, 2); resize()
-  at.S = at.W / 2.45; at.k = at.S * D / (D - WALL); at.cx = at.W / 2; at.cy = at.H - at.S * 1.72; at.top1 = at.H + 9; at.hand = .9; at.kevin = [0, 0, 0, 0]; at.grips = []; at.ink = null
-  home = { x: 0, y: (at.H / 2 - at.cy) / at.S }; lamp.at = [0, 60, .7]; fur?.reset()
+// ---------------------------------------------------------------- places: where it can be, and how it gets from one to the next
+// A place is an object:
+//   box     the element that takes the canvas          room    where a click or a stroke is meant for the creature
+//   zone()  the part of the window it would be in      fit()   sets `at` and `home`: how big it is there, and where
+//   come()  the acting that begins when it arrives     rest()  how it sits there for people who want no motion
+//   words   the element for what it says               on      what it does when something happens there, if it's there to see it
+//   note()  what it knows when it gets there later
+const places = [], wind = { x: 0, y: 0, last: 0 }
+let stage = null, kept = null, going = null, wish = null, wishedAt = 0
+const opening = scene && { name: 'scene', box: scene, room: scene, before: trailer, words: sayBox, fit: fitScene, zone() { const r = scene.getBoundingClientRect(); return { top: r.top, bottom: r.top + r.height * (at.wide ? .62 : .45) } } }
+if (opening) places.push(opening)
+const seen = r => { const h = r.bottom - r.top; return h > 0 ? clamp((Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / Math.min(h, innerHeight)) : 0 }
+const tell = (name, what, ...about) => { places.find(p => p.name === name)?.note?.(what, ...about); if (stage?.name === name && !going && !calm) { lastSign = now; stage.on?.[what]?.(...about) } }
+
+// Behind the upper edge of a card. The nest is an empty box over that edge, whose size comes from the style sheet.
+const plate = document.createElement('canvas'); plate.width = plate.height = 1; plate.getContext('2d').fillRect(0, 0, 1, 1)
+const edgeOf = nest => nest.parentElement.getBoundingClientRect().top
+function ledge(name, nest, acting) {
+  const size = () => nest.clientWidth / (nest.dataset.span || 3.2)
+  const p = { name, box: nest, words: nest.querySelector('.say'), ...acting, get room() { return nest.closest('.part') },
+    zone: () => { const y = edgeOf(nest), s = size(); return s && nest.isConnected ? { top: y - s * 1.6, bottom: y + s * .3 } : { top: 0, bottom: 0 } },
+    fit() {
+      const r = nest.getBoundingClientRect(); at.left = r.left + scrollX; at.top = r.top + scrollY; at.W = nest.clientWidth; at.H = nest.clientHeight; at.wide = false; at.S = size(); at.k = at.S * D / (D - WALL)
+      at.edge = at.top1 = -nest.offsetTop; at.cx = at.W * (nest.dataset.x || .5); at.cy = at.edge - at.S * .72; at.hand = 1; at.kevin = [0, 0, 0, 0]; at.ink = null
+      home = { x: (at.cx - at.W / 2) / at.S, y: (at.H / 2 - at.cy) / at.S }; lamp.at = [0, 60, .7]
+      at.grips = [-1, 1].map(s => ({ x: at.cx + s * .94 * at.S, y: at.edge + 1, ys: [0, 0, 0, 0].map(() => at.edge + 1) }))
+      at.ratio = clamp(Math.sqrt((fur?.pixels || (finger ? 1e6 : 1.6e6)) / (at.W * at.H)), 1, 2); resize(); fur?.title(plate, -9, at.edge, at.W + 18, at.H - at.edge + 9)   // the card is a hole in the fur, as the headline is
+    } }
+  places.push(p); return p
 }
-// Going from one to the other, everything of the first is put aside, and goes on later where it was.
-function enter(where) {
-  if (!fur || (stage || scene) === where) return; stage = where
-  if (where === porch) {
-    kept = { acts: [...acts], mood: { ...mood }, hands: hands.map(h => h.to), on: lamp.on, level: lamp.level, next: lids.next, caretAt, asleep, sayBox }
-    acts.clear(); for (const k of LAYERS) mood[k] = null; lids.k = 0; lids.next = now + 3; lamp.on = true; lamp.level = 1; caretAt = null; asleep = false; sayBox = $('.porch .say'); outside.prepend(canvas); layout()
-    hands.forEach(h => h.to = folded(h)); B.x.x = B.x.to = isIn ? 0 : 1.5; B.y.x = 0
-    if (calm) { porch.classList.add('open'); mood.base = { ...GLAD, look: you }; hands[1].to = wave; say('It’s cold out here.') } else play(visit)
-  } else {
-    acts.clear(); kept.acts.forEach(a => acts.add(a)); Object.assign(mood, kept.mood); hands.forEach((h, i) => h.to = kept.hands[i]); lamp.on = kept.on; lamp.level = kept.level; lids.next = kept.next; caretAt = kept.caretAt; asleep = kept.asleep; sayBox = kept.sayBox
-    scene.insertBefore(canvas, trailer); layout()
-  }
+// Paws: behind the edge, where nobody sees them, and over it
+const under = h => () => { const b = handHome(h); return { x: b[0], y: b[1] - .5, z: .3, a: UP, curl: .3, grip: 0 } }
+const above = h => () => { const b = handHome(h); return { x: b[0], y: b[1] + .30, z: 1.16, a: UP + h.side * .1, curl: .1, grip: 0 } }
+const GONE = -2.35   // how far down it has to be so that not even an ear is seen
+function* duck() {
+  mood.poke = { y: -.12, sy: 1.05, up: .95, low: -.9, pupil: .26, ear: -.4, hurry: 2.4, look: you }; yield .07
+  hands.forEach(h => h.to = under(h)); mood.poke = { y: stage === opening ? -1.95 : GONE, up: .6, low: -.5, ear: .9, hurry: 2.9, look: you }; if (stage === opening) { canvas.style.transition = 'opacity .16s .06s'; canvas.style.opacity = 0 } yield .24
+  enter(going); going = null
+}
+// The paws first, one after the other. Then an ear, then the eyes, and then it stays as `pose` says.
+function* pop(pose) {
+  const [a, b] = rnd() < .5 ? hands : [...hands].reverse(), low = { ...pose, y: GONE, look: you }
+  B.y.x = GONE; B.y.v = 0; mood.base = low; hands.forEach(h => h.to = under(h)); yield .10
+  a.to = above(a); yield .13; a.to = null; sound.tap(); yield .09; b.to = above(b); yield .13; b.to = null; sound.tap(); yield .12
+  mood.base = { ...pose, y: Math.min(pose.y, -.62) - .30, up: .95, low: -.9, pupil: .34, ear: .9, hurry: 1.15, look: you }; yield .42
+  mood.base = pose; blink(1, 2); yield .25
+}
+const keep = () => ({ acts: [...acts], mood: { ...mood }, hands: hands.map(h => h.to), on: lamp.on, level: lamp.level, next: lids.next, caretAt, asleep })
+function enter(p) {
+  if (!fur || stage === p) return
+  if (stage === opening && !kept) kept = keep()
+  stage = p; away(); mouse.was = null; mouse.rub = 0; root.classList.remove('furry'); talking = 0; tongue = null; acts.clear(); for (const k of LAYERS) mood[k] = null
+  sayBox = p.words || blank; canvas.style.transition = canvas.style.opacity = ''; p.box.insertBefore(canvas, p.before || p.box.firstChild)
+  const k = p === opening && kept
+  if (k) { kept = null; k.acts.forEach(a => acts.add(a)); Object.assign(mood, k.mood); hands.forEach((h, i) => h.to = k.hands[i]); lamp.on = k.on; lamp.level = k.level; lids.next = k.next; caretAt = k.caretAt; asleep = k.asleep; if (k.on && !calm) { B.y.x = -1.9; B.y.v = 0 } }
+  else if (p !== opening) { lamp.on = true; lamp.level = 1; caretAt = null; asleep = false; lids.k = 0; lids.next = now + 3; hands.forEach(h => h.to = null) }
+  layout(); lastSign = now; for (const t of tips) t.ok = false   // or the ears would stretch from one place to the other
+  if (p !== opening) { if (calm) p.rest?.(); else { play(p.come); act(0) } }
   for (const h of hands) { const b = h.to ? h.to() : { x: handHome(h)[0], y: handHome(h)[1] }; h.x.x = b.x; h.y.x = b.y; h.x.v = h.y.v = 0 }
-  mouse.x = mouse.y = -999; mouse.hand = mouse.was = null; lastSign = now; still()
+  still()
 }
-const GLAD = { up: .62, low: -.50, pupil: .52, curve: .13, width: .38, blush: .9, ear: .5 }
-const folded = h => () => ({ x: home.x + B.x.x + h.side * .30, y: home.y + B.y.x - .98, z: 1.12, a: DOWN - h.side * .5, curl: .55, grip: 0 })
-const wave = () => ({ x: home.x + B.x.x + .84, y: home.y + B.y.x - .12, z: 1.3, a: UP + .1 + (calm ? .1 : Math.sin(now * 11) * .36), curl: 0, grip: 0 })
-// In the gap there is only room in front of its belly. And this is how it asks nicely.
-const peeping = () => ({ ...wave(), x: home.x + B.x.x + .34, y: home.y + B.y.x - .74 })
-const please = h => () => ({ x: home.x + B.x.x + h.side * .15, y: home.y + B.y.x - .80 + Math.sin(now * 9) * .025, z: 1.3, a: UP - h.side * .22, curl: .12, grip: 0 })
-const WAITS = ['It’s cold out here.', 'I won’t touch anything. I can’t.', 'I’m only 7 MB.', 'Take your time. I like watching.', 'I can see your other editor from here.', 'I brought my own eyes.']
-function* visit() {
-  if (isIn) { mood.base = GLAD; yield .4; hands[1].to = wave; yield 1.4; hands[1].to = folded(hands[1]); return }
-  // From the side into the gap, one eye first
-  mood.base = { x: .36, lean: -.13, up: .56, low: -.56, pupil: .48, ear: -.3, blush: .5, curve: .03, width: .28 }
-  if (!porch.matches('.ajar')) { yield .5; porch.classList.add('knocks'); sound.knock(); say('Knock knock.', 1.3); yield 1.5; porch.classList.add('ajar'); sound.creak(); yield 1.5 }
-  blink(1, 2); yield .7; hands[1].to = peeping; say('Hi. It’s me again.'); yield 1.7; if (hands[1].to === peeping) hands[1].to = folded(hands[1])
-  for (let i = 0; ; i++) { yield rnd(6, 9); if (!mood.story && !mood.pet && !mood.poke) { say(WAITS[i % WAITS.length], 3); if (i % 2) B[pick(['earL', 'earR'])].v += rnd(-9, 9); else play(function* () { mood.idle = { look: you, up: .4, low: -.44, ear: -.7 }; yield 1.2; blink(); mood.idle = null }) } }
+const blank = document.createElement('p')
+// It goes where most can be seen of it, and rather stays where it is. The scene at the top comes first.
+function best() {
+  let to = stage, least = 1e9
+  for (const p of places) {
+    const r = p.zone(), part = seen(r); if (p === opening && part > .6) return p
+    if (part < (p === stage ? .3 : .55)) continue
+    const far = Math.abs((r.top + r.bottom) / 2 - innerHeight * .42) - (p === stage ? 170 : 0); if (far < least) { least = far; to = p }
+  }
+  return to
 }
-// Somebody is about to copy the line ... and doesn't ... or does.
-const hope = () => { if (stage !== porch || isIn || calm) return; porch.classList.add('wider'); hands.forEach(h => h.to = please(h)); mood.story = { up: .96, low: -.90, pupil: .66, ear: 1, curve: .12, width: .30, x: .26, y: .05, lean: -.05, look: pointer }; B.sy.v += .8 }
-const sigh = () => { if (stage !== porch || isIn || calm || !mood.story) return; porch.classList.remove('wider'); hands.forEach(h => h.to = folded(h)); play(function* () { mood.story = { up: .30, low: -.62, pupil: .40, ear: -1, curve: -.05, width: .24, x: .34, lean: -.15, look: () => spot(at.cx - at.S, at.H * .95) }; if (!sighs++) say('Oh. OK.', 1.6); yield 1.5; if (!isIn && !porch.classList.contains('wider')) mood.story = null }) }
-function welcome(text) {
-  if (stage !== porch) return; porch.classList.add('open'); say(text, 4); if (calm || isIn) return; isIn = true; acts.clear(); sound.creak()
-  play(function* () {
-    mood.base = GLAD; mood.story = { ...GLAD, up: .9, low: -.8, pupil: .62, ear: 1, open: .16, width: .42, curve: .16, look: you }; hands.forEach(h => h.to = () => ({ x: home.x + B.x.x + h.side * .86, y: home.y + B.y.x + .02, z: 1.3, a: UP - h.side * .3 + Math.sin(now * 14 + h.side) * .2, curl: 0, grip: 0 }))
-    for (let i = 0; i < 3; i++) { mood.story.y = .16; B.sy.v += 2.4; yield .16; mood.story.y = 0; yield .24 }
-    yield .5; mood.story = null; hands[0].to = folded(hands[0]); hands[1].to = wave; yield 1.3; hands[1].to = folded(hands[1]); blink()
-    yield 7; say('Still here. Terminal is in Applications, under Utilities.', 5) })
+// Waits for a moment, so that it doesn't try to be everywhere while somebody rushes past.
+function choose(t) {
+  if (going) return; const p = best()
+  if (p !== wish) { wish = p; wishedAt = t } else if (p && p !== stage && t - wishedAt > 110) { if (stage && seen(stage.zone()) > .05) { if (stage === opening) kept = keep(); acts.clear(); going = p; play(duck) } else enter(p) }
 }
-for (const [s, text] of [['.copy', 'Yes! Now paste it into Terminal.'], ['.send', 'See you on your Mac.']]) { const b = $(s); for (const t of ['pointerenter', 'focus']) b.addEventListener(t, hope); for (const t of ['pointerleave', 'blur']) b.addEventListener(t, sigh); b.addEventListener('click', () => welcome(text)) }
 
 // ---------------------------------------------------------------- every frame
 let before = 0, frames = 0, since = 0
 function frame(t) {
-  requestAnimationFrame(frame); const dt = Math.min(.05, (t - before) / 1000 || .016), real = t - before; before = t; if (document.hidden || !(stage === porch ? atDoor : shown)) return
-  if (!fur) return
+  requestAnimationFrame(frame); const dt = Math.min(.05, (t - before) / 1000 || .016), real = t - before; before = t; if (document.hidden || !fur) return
   if (!fur.coat) fur.load(7)
   if (!fur.eyes) return
+  choose(t); const r = stage?.box.getBoundingClientRect(); if (!r || !seen(r)) { wind.last = scrollY; return }
+  // Whoever scrolls blows through its hair.
+  const gust = clamp((wind.last - scrollY) / Math.max(dt, .008) * .00042, -1.1, 1.1), more = gust - wind.y; wind.last = scrollY; wind.y += more * (1 - Math.exp(-dt * 16)); for (const q of tips) q.y.v += more * dt * 60
   step = dt; now += dt; if (!lamp.on) rims.k = Math.min(1, rims.k + dt * .16)
-  act(dt); feel(dt); feelings(dt); if (stage !== porch) { cord.move(dt); cord.draw() } shine(); resize(); fur.draw(pose(dt), LEVELS[tune.level][0])
+  if (stage !== opening) { at.left = r.left + scrollX; at.top = r.top + scrollY } track()
+  act(dt); feel(dt); feelings(dt); if (stage === opening) { cord.move(dt); cord.draw() } shine(); resize(); fur.draw(pose(dt), LEVELS[tune.level][0] * (stage === opening ? 1 : clamp(at.S * at.ratio / 400, .42, 1)))
   // Draw less when this computer can't keep up
   if (fur.coat && real < 250) { frames++; since += real; if (since > (lamp.on ? 1100 : 600)) { pace(since / frames); frames = since = 0 } }
 }
 // "Reduce motion": one picture with the light on, and a new one when something changes
 function still() {
-  if (!calm || !fur) return; lamp.level = 1; shine(); const load = () => { if (!fur) return; fur.load(12); if (!fur.coat) return requestAnimationFrame(load)
+  if (!calm || !fur || !stage) return; lamp.level = 1; shine(); const load = () => { if (!fur) return; fur.load(12); if (!fur.coat) return requestAnimationFrame(load)
     for (let i = 0; i < 90; i++) { now += 1 / 30; feelings(1 / 30); const p = pose(1 / 30); fur.draw(p, 1, i < 89) } }
   load()
 }
@@ -575,21 +615,26 @@ async function start() {
   if (fur) canvas.addEventListener('webglcontextlost', async () => { fur = null; fresh(); fur = await simple(); if (fur) { strip.width = strip.width; layout(); fur.letters(strip); still() } }, { once: true }); else { fresh(); fur = await simple() }
   try { await Promise.race([Promise.all([document.fonts.load('900 40px Schibsted', 'The'), document.fonts.load('500 20px Cinzel', 'S')]), new Promise(ok => setTimeout(ok, 1500))]) } catch {}
   if (!fur) { root.classList.remove('js'); return }
-  strip.height = Math.round(clamp(parseFloat(getComputedStyle(title).fontSize) * 1.34 * Math.min(2, devicePixelRatio || 1), 64, 256)); strip.width = strip.height * Fur.LETTERS
-  layout(); fur.letters(strip)
-  for (const h of hands) { const b = handHome(h); h.x.x = b[0]; h.y.x = b[1]; h.x.v = h.y.v = 0 }
   let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { layout(); still() }, 80) })
-  new ResizeObserver(() => { if (Math.abs(scene.clientHeight - at.H) > 1 || Math.abs(scene.clientWidth - at.W) > 1) { layout(); still() } }).observe(scene)
-  // Whichever of the two stages is in view gets the creature. The browser may report them in any order.
-  const go = () => { if (shown) enter(scene); else if (atDoor) enter(porch) }, isSeen = e => e[e.length - 1].isIntersecting
-  new IntersectionObserver(e => { shown = isSeen(e); go() }).observe(scene)
-  new IntersectionObserver(e => { atDoor = isSeen(e); go() }, { threshold: .2 }).observe(porch)
-  if (calm) { scene.classList.add('risen', 'seen'); lamp.on = true; lit(true); cord.long = 0; mood.base = { up: .62, low: -.46, pupil: .46, curve: .12, blush: 1, look: () => spot(at.W * .78, at.H * .44), lean: -.04 }; hands[1].to = () => ({ x: home.x + (at.wide ? 1.14 : .98), y: home.y - (at.wide ? .20 : .36), z: 1.28, a: UP + .2, curl: 0, grip: 0 }); say('Hi. I’m just looking.'); still(); return }
+  const go = () => requestAnimationFrame(t => { before = t; wind.last = scrollY; frame(t) })
+  // For people who want no motion, it sits still, and is somewhere else when they have stopped scrolling.
+  if (calm) addEventListener('scroll', () => { clearTimeout(wait); wait = setTimeout(() => enter(best()), 90) }, { passive: true })
+  if (!opening) return calm ? enter(best()) : go()
+  strip.height = Math.round(clamp(parseFloat(getComputedStyle(title).fontSize) * 1.34 * Math.min(2, devicePixelRatio || 1), 64, 256)); strip.width = strip.height * Fur.LETTERS
+  stage = opening; layout(); fur.letters(strip)
+  for (const h of hands) { const b = handHome(h); h.x.x = b[0]; h.y.x = b[1]; h.x.v = h.y.v = 0 }
+  new ResizeObserver(() => { if (stage === opening && (Math.abs(scene.clientHeight - at.H) > 1 || Math.abs(scene.clientWidth - at.W) > 1)) { layout(); still() } }).observe(scene)
+  if (calm) { scene.classList.add('risen', 'seen'); lamp.on = true; lit(true); cord.long = 0; mood.base = { up: .62, low: -.46, pupil: .46, curve: .12, blush: 1, look: () => spot(at.W * .78, at.H * .44), lean: -.04 }; hands[1].to = () => ({ x: home.x + (at.wide ? 1.14 : .98), y: home.y - (at.wide ? .20 : .36), z: 1.28, a: UP + .2, curl: 0, grip: 0 }); say('Hi. I’m just looking.'); still(); return enter(best()) }
   if (scrollY > 40) { lightsOn('scroll') } else story = play(dark)
-  addEventListener('scroll', () => { if (!lamp.on && scrollY > 8 && now < 60 && !seen) lightsOn('scroll'); if (lamp.on) seen = true }, { passive: true })
-  requestAnimationFrame(t => { before = t; frame(t) })
+  let isOld = false; addEventListener('scroll', () => { if (!lamp.on && scrollY > 8 && now < 60 && !isOld) lightsOn('scroll'); if (lamp.on) isOld = true }, { passive: true })
+  go()
 }
-let seen = false
-window.lurk = { enter, porch, scene, tune, alone: s => lastSign = now - s, mood, B, lamp, cord, at, say, attempt, pull, get fur() { return fur }, stats: () => ({ level: tune.level, fine: Math.round(tune.fine), size: [canvas.width, canvas.height], S: at.S }) }   // for the console
+// For places.js, and for anybody who opens the console. Hello!
+window.lurk = {
+  play, stop, acts, over, ease, clamp, smooth, mix, rnd, pick, mood, B, hands, at, lamp, cord, eyes, lids, sound, tune, scene, places, UP, DOWN, SHOCK, CALM, GONE, calm, finger, D, WALL,
+  ledge, pop, under, above, tell, enter, say, blink, spot, you, pointer, place, toWorld, toPx, handHome, crumbs, attempt, pull, still, gulp, mouthAt,
+  get now() { return now }, get home() { return home }, set home(h) { home = h }, get stage() { return stage }, get fur() { return fur }, get tongue() { return tongue }, set tongue(t) { tongue = t }, set caret(c) { caretAt = c }, get saidAt() { return saidAt }, get canvas() { return canvas },
+  resize, mouse, hide: () => fur.title(plate, -9, -9, 1, 1), alone: s => lastSign = now - s, stats: () => ({ place: stage?.name, level: tune.level, fine: Math.round(tune.fine), size: [canvas.width, canvas.height], S: at.S })
+}
 start()
 })()

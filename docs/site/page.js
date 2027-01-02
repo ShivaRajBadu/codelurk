@@ -4,13 +4,9 @@
 
   addEventListener('scroll', () => document.documentElement.classList.add('rolls'), { once: true, passive: true })
 
-  const box = $('.box'), eyes = $('.eyes')
+  const box = $('.box'), tell = (...what) => window.lurk?.tell(...what)
   if (box) {
-    const pupils = eyes.querySelector('.pupil'); let rest = 0
-    const look = (y, x) => { const r = eyes.getBoundingClientRect(), dx = x - r.left - r.width / 2, dy = y - r.top - r.height / 2, d = Math.hypot(dx, dy) || 1, far = Math.min(1, d / 220); pupils.style.transform = `translate(${dx / d * 78 * far}px, ${dy / d * 34 * far}px)` }
-    const feel = what => { clearTimeout(rest); eyes.classList.toggle('wide', what === 'missed'); eyes.classList.toggle('glad', what !== 'missed'); rest = setTimeout(() => eyes.classList.remove('wide', 'glad'), 2200) }
-    if (!calm) addEventListener('pointermove', e => look(e.clientY, e.clientX), { passive: true })
-    catchKevin(box, { on: { look, feel } })
+    catchKevin(box, { on: Object.fromEntries(['round', 'fine', 'caught', 'missed', 'done'].map(k => [k, about => tell('quiz', k, about)])) })
     // Somebody shared how it went for them.
     const before = ['Somebody merged all five. It can’t get worse.', 'Somebody caught Kevin once. Kevin likes that person.', 'Somebody caught Kevin twice. Three got through.', 'Somebody caught Kevin 3 out of 5 times.', 'Somebody caught Kevin 4 out of 5 times.', 'Somebody caught Kevin every single time.'][location.pathname.includes('/kevin') ? location.hash.slice(1) : '']
     if (before) $('.lead').textContent = before + ' Your turn: five of his edits, and one bad change in each.'

@@ -95,13 +95,14 @@
   }
 
   /// - box: where the game goes. It replaces what’s in there, which is for people without JavaScript.
-  /// - on.look(y): where on the screen the eyes should look. on.feel('caught' | 'missed' | 'done'): how that went.
+  /// - on: what the creature wants to know. round(the bad line), fine(): somebody is about to wave it through, caught(), missed(), done(how many).
+  ///   It sits in the nest, a box that is always over the upper edge of the card.
   /// - home: the address of the site, with a slash at the end.
   function catchKevin(box, { on = {}, home = 'https://shivarajbadu.github.io/codelurk/' } = {}) {
-    let n = 0, results = [], ms = 0, since = 0
+    let n = 0, results = [], ms = 0, since = 0; const nest = box.querySelector('.nest') ?? ''
     const says = el('p', { className: 'says' }), bar = el('div', { className: 'bar' }), code = el('ol', { className: 'lines' }), verdict = el('p', { className: 'verdict', role: 'status' })
-    const fine = el('button', { className: 'fine', type: 'button', onclick: () => answer(null) }, 'Looks Good to Me'), next = el('button', { className: 'next', type: 'button', onclick: () => n + 1 < ROUNDS.length ? show(n + 1) : finish() })
-    const game = el('div', { className: 'game' }, says, el('div', { className: 'code' }, bar, code), verdict, el('div', { className: 'answers' }, fine, next))
+    const fine = el('button', { className: 'fine', type: 'button', onclick: () => answer(null), onpointerenter: () => on.fine?.(), onfocus: () => on.fine?.() }, 'Looks Good to Me'), next = el('button', { className: 'next', type: 'button', onclick: () => n + 1 < ROUNDS.length ? show(n + 1) : finish() })
+    const game = el('div', { className: 'game' }, says, el('div', { className: 'perch' }, nest, el('div', { className: 'code' }, bar, code)), verdict, el('div', { className: 'answers' }, fine, next))
 
     function show(i) {
       n = i; const r = ROUNDS[n]; since = 0; game.dataset.state = 'asking'
@@ -110,11 +111,12 @@
         const row = el('span', { className: 'row' }, el('i', { 'aria-hidden': 'true' }, sign === '-' ? '−' : sign), el('code', {}, coloured(text, r.file)))
         if (sign === ' ') return el('li', {}, row)
         const b = el('button', { type: 'button', className: sign === '+' ? 'added' : 'removed', 'aria-label': `${sign === '+' ? 'Added' : 'Removed'}: ${text.trim()}`, onclick: () => answer(b) }, row)
-        b.bad = !!bad; b.onpointerenter = b.onfocus = () => { if (!since) since = performance.now(); const q = b.getBoundingClientRect(); on.look?.(q.top + q.height / 2, q.left + q.width / 2) }
+        b.bad = !!bad; b.onpointerenter = b.onfocus = () => { if (!since) since = performance.now() }
         return el('li', {}, b)
       }))
       verdict.textContent = 'Tap the bad line.'; fine.hidden = false; next.hidden = true
-      if (!box.contains(game)) box.replaceChildren(game)
+      if (!box.contains(game)) { box.replaceChildren(game); if (nest) code.parentElement.before(nest) }
+      on.round?.(code.querySelectorAll('button')[[...code.querySelectorAll('button')].findIndex(b => b.bad)])
     }
     // The clock starts when the round is really in view.
     new IntersectionObserver(a => { if (a.at(-1).isIntersecting && !since) since = performance.now() }, { threshold: 0.6 }).observe(game)
@@ -126,7 +128,7 @@
       if (line && !isCaught) line.classList.add('wrong')
       verdict.replaceChildren(el('b', {}, isCaught ? 'Caught. ' : line ? FINE + ' ' : 'Merged. '), isCaught ? r.caught : r.missed)
       says.replaceChildren(el('b', {}, 'Kevin'), ' ', (isCaught ? SORRY : MERGED)[n])
-      fine.hidden = true; next.hidden = false; next.textContent = n + 1 < ROUNDS.length ? 'Next' : 'How Did I Do?'; next.focus({ preventScroll: true }); on.feel?.(isCaught ? 'caught' : 'missed')
+      fine.hidden = true; next.hidden = false; next.textContent = n + 1 < ROUNDS.length ? 'Next' : 'How Did I Do?'; next.focus({ preventScroll: true }); on[isCaught ? 'caught' : 'missed']?.()
     }
 
     function finish() {
@@ -141,7 +143,8 @@
         el('h3', {}, title), el('p', { className: 'word' }, word),
         el('div', { className: 'answers' }, send, link('Post on X', `https://x.com/intent/post?text=${q(text)}&url=${q(url)}`), link('LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${q(url)}`), copy, el('button', { type: 'button', className: 'again', onclick: () => { results = []; ms = 0; show(0) } }, 'Again')),
         el('p', { className: 'small' }, 'Kevin is a joke. Your agent isn’t. ', el('a', { href: `${home}#get` }, 'CodeLurk'), ' shows you every line that it changes.'))
-      box.replaceChildren(end); end.focus({ preventScroll: true }); on.feel?.('done', got)
+      if (nest) end.prepend(nest)
+      box.replaceChildren(end); end.focus({ preventScroll: true }); on.done?.(got)
     }
     show(0)
   }

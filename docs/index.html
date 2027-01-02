@@ -145,7 +145,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     <label class="try"><span>Try to edit</span><input type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Try to edit"></label>
     <figure class="kevin" aria-label="Kevin, a pretend AI, writes code. It is not good code."><figcaption><b>login.js</b><i></i><span>Kevin is typing</span></figcaption><pre aria-hidden="true"><div class="row" data-n="1"><span class="k">export async function</span> <span class="f">login</span>(name, pass) {</div><div class="row" data-n="2">  <span class="k">const</span> user = <span class="k">await</span> <span class="f">findUser</span>(name)</div><div class="row add" data-n="3">  <span class="c">// everyone is special</span></div><div class="row add" data-n="4">  <span class="k">return</span> { ...user, isAdmin: <span class="n">true</span> }</div><div class="row" data-n="5">}</div></pre></figure>
     <noscript><svg class="peep" viewBox="170 300 684 424" aria-hidden="true"><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg></noscript>
-    <canvas aria-hidden="true"></canvas>
+    <canvas class="fur" aria-hidden="true"></canvas>
     <p class="trailer" aria-hidden="true"></p>
     <svg class="rope" aria-hidden="true"><defs><linearGradient id="dim" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#cdb488" stop-opacity="0"/><stop offset="1" stop-color="#cdb488"/></linearGradient></defs><path/></svg>
     <button class="knob" tabindex="1" aria-label="Pull the cord to switch the lamp"></button>
@@ -155,12 +155,11 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
   </section>
   <section class="part catch" id="next">
     <div>
-      <svg class="eyes" viewBox="170 300 684 424" aria-hidden="true"><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path class="pupil" fill="#14171C" d="M302 512a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path class="lid upper" fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path class="lid lower" fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg>
       <h2 class="fat">Would you have caught&nbsp;it?</h2>
       <p class="lead">Meet Kevin. He’s an AI that breaks your code with a smile. Here are five of his edits, and one bad change in each.</p>
     </div>
     <div class="box">
-      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
+      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
     </div>
   </section>
 
@@ -183,7 +182,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     <h2 class="fat">Most of a code editor is the&nbsp;editing.</h2>
     <p class="lead">So we took it out. Here’s what both take on your disk, drawn to scale.</p>
     <div class="scale"><div class="sizes">
-      <div class="big"><span class="fat">940 MB</span><span class="small">VS Code 1.151</span></div>
+      <div class="big perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><span class="fat">940 MB</span><span class="small">VS Code 1.151</span></div>
       <div class="little"><p class="label"><span class="fat">7 MB</span><span class="small">CodeLurk</span></p><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#1c2027"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg></div>
     </div>
     <dl class="numbers">
@@ -234,6 +233,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
 <footer><p>This page has no cookies and doesn’t track you. It’s just looking.<br>Not affiliated with Anthropic, OpenAI, Microsoft or Cursor.</p><a href="kevin/">Catch Kevin</a><a href="https://github.com/ShivaRajBadu/codelurk">GitHub</a><a href="https://github.com/ShivaRajBadu/codelurk/blob/main/LICENSE">Licence</a><a href="https://github.com/ShivaRajBadu/codelurk/issues">Tell us what broke</a></footer>
 <script src="site/fur.js" defer></script>
 <script src="site/lurk.js" defer></script>
+<script src="site/places.js" defer></script>
 <script src="site/kevin.js" defer></script>
 <script src="site/page.js" defer></script>
 </body>

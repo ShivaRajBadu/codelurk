@@ -10,13 +10,16 @@
 .button.more { background: none; color: var(--cream); box-shadow: inset 0 0 0 1.5px #4b515c } .button.more:hover { background: #1b1f26 }
 .button[hidden] { display: none }
 
+/* Where the creature sits: an empty box over the upper edge of a card. It gets the canvas from the top of the page, see ledge() in lurk.js.
+   --s is half as wide as the creature. */
+.perch { position: relative }
+.nest { --s: clamp(74px, 8.4vw, 138px); position: absolute; z-index: 4; right: 0; bottom: calc(100% - var(--s) * .42); width: calc(var(--s) * 3.2); height: calc(var(--s) * 3.1); pointer-events: none }
+.nest canvas { position: absolute; inset: 0; width: 100%; height: 100% } .nest .say { left: auto; right: 92%; top: 20%; width: max-content; max-width: 15em; min-height: 0; text-align: right; justify-content: flex-end; font-size: clamp(17px, 1.5vw, 26px) }
+html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab } .furry:active .part, .furry:active .scene { cursor: grabbing }
+
 /* Catch Kevin */
 #questions { padding-top: clamp(40px, 6vh, 90px) }
 .catch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(32px, 6vw, 110px); align-items: center }
-.eyes { display: block; width: clamp(96px, 11vw, 190px); margin-bottom: clamp(20px, 2.6vw, 44px); overflow: visible }
-.eyes .lid { transition: transform .25s cubic-bezier(.3, 1.5, .5, 1) } .eyes .pupil { transition: transform .16s ease-out }
-.eyes.wide .upper { transform: translateY(-46px) } .eyes.wide .lower { transform: translateY(46px) }
-.eyes.glad .lower { transform: translateY(-46px) }
 .game, .result { min-height: 498px; display: flex; flex-direction: column }
 .says { display: inline-block; align-self: flex-start; max-width: 100%; padding: 12px 17px; border-radius: 18px 18px 18px 5px; background: #20252d; font-size: clamp(15px, 1.15vw, 18px); line-height: 1.4; margin-bottom: 14px } .says b { color: var(--dim); font-weight: 600; margin-right: 4px }
 .code { border-radius: 12px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38, 0 30px 60px -20px #000c; overflow: hidden }
