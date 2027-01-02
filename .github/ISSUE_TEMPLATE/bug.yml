@@ -1,0 +1,36 @@
+name: Something is broken
+description: It does something wrong, slow, ugly or rude. (Rude may be on purpose.)
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, what did you see, and what did you expect?
+      description: Please use words rather than code. A screenshot helps if it’s about looks. Leave out names, keys and anything that isn’t yours to show.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Your version of CodeLurk
+      description: CodeLurk > About CodeLurk tells you.
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Your Mac and your version of macOS
+      placeholder: MacBook Air M2, macOS 26
+    validations:
+      required: true
+  - type: dropdown
+    id: writer
+    attributes:
+      label: Who was writing the code?
+      options:
+        - Claude Code
+        - Codex
+        - Cursor
+        - Another agent
+        - A human (they still exist)

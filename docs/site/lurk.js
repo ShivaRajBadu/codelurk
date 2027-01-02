@@ -640,6 +640,7 @@ function still() {
 // Without WebGL, or when the browser takes it away, a simpler puppet plays the same part
 const simple = () => new Promise(ok => { const s = document.createElement('script'); s.src = document.querySelector('script[src$="lurk.js"]').src.replace('lurk.js', 'plain.js'); s.onload = s.onerror = () => ok(window.Plain?.(canvas) || null); document.head.append(s) })
 const fresh = () => { const old = canvas; canvas = old.cloneNode(); old.replaceWith(canvas) }
+const allHere = new Promise(ok => document.addEventListener('DOMContentLoaded', ok, { once: true }))   // all scripts have run
 async function start() {
   const ask = new URLSearchParams(location.search)
   fur = window.Fur && !ask.has('plain') ? Fur(canvas, finger ? { hairs: 34000, segments: 4, shade: 768, width: 1.35 } : { hairs: 90000, segments: 5, shade: 1024, width: 1 }) : null
@@ -649,7 +650,8 @@ async function start() {
   let wait = 0; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { layout(); still() }, 80) })
   const go = () => requestAnimationFrame(t => { before = t; wind.last = scrollY; frame(t) })
   // For people who want no motion, it sits still, and is somewhere else when they have stopped scrolling.
-  if (calm) addEventListener('scroll', () => { clearTimeout(wait); wait = setTimeout(() => enter(best()), 90) }, { passive: true })
+  // The font can be here before places.js is, and then there would be nowhere to go.
+  if (calm) { addEventListener('scroll', () => { clearTimeout(wait); wait = setTimeout(() => enter(best()), 90) }, { passive: true }); await allHere }
   if (!opening) return calm ? enter(best()) : go()
   strip.height = Math.round(clamp(parseFloat(getComputedStyle(title).fontSize) * 1.34 * Math.min(2, devicePixelRatio || 1), 64, 256)); strip.width = strip.height * Fur.LETTERS
   stage = opening; layout(); fur.letters(strip)

@@ -2,13 +2,14 @@
 
 ## Previews
 
-Markdown, SVG and tables open as a preview unless the file has unread changes; then the source comes first. HTML always
+Markdown, SVG and tables open as a preview, unless something in the file has changed; then the source comes first. HTML always
 opens as source.
 
 - Previews can't use the network, so opening a file never sends anything out. Pages that load fonts, styles or scripts
   from a CDN will look incomplete: press ⌥⌘B to open them in your browser.
-- Markdown looks as it does on GitHub: task lists, notes, footnotes, tables, links to headings, and front matter as a small
-  table. ⌘E comments on the formatted page too, and names the lines of the source.
+- Markdown looks much as it does on GitHub: task lists, notes, footnotes, tables, links to headings, and front matter as a small
+  table. Pictures from the web don't load, and maths and codes like `:tada:` stay as they were typed. ⌘E comments on the
+  formatted page too, and names the lines of the source.
 - Mermaid diagrams show in Markdown and in `.mmd` and `.mermaid` files. They are drawn on your Mac by Mermaid, which is part
   of the app. Click a diagram or picture to zoom with +, − and 0; Escape goes back.
 - HTML pages can use other files in the opened folder, except files that usually hold secrets, such as `.env`.
@@ -81,7 +82,8 @@ the opened folder, in a folder around it or in one inside it:
 
 - **Claude Code**, 2.1.224 or later, has an inbox for messages from other programs on the same Mac. CodeLurk puts your comment there.
   Claude Code treats it like a request from a teammate: it starts on it at once, or after the step it's at, and still asks for everything
-  it normally asks for. You'll find its answer in its own window.
+  it normally asks for. If you've switched its permission prompts off, it asks you first whether it may take the message, and drops
+  it after five minutes without an answer. You'll find its own answer in its own window.
 - **Apps that take a prompt** open with your words in it, and nothing is sent before you press Return there. These are a new Claude Code
   session, Claude, Codex, Cursor, VS Code 1.140 or later, Zed, Antigravity 2.29 or later, and opencode 2. Your words are copied too, in
   case they don't show up there. A new Claude Code session gets no longer pieces of code, because Terminal would cut them off. It can
@@ -102,7 +104,7 @@ folder closes, because they contain lines from them.
 CodeLurk asks if it may look for new versions. Unless you say yes, it never goes online by itself, and it asks twice at most. You
 can change your mind in the menu of the gear, or look yourself with **Check for Updates…**.
 
-- About once a day it gets one small file from this project's releases on GitHub, and about 3 MB more when there is a new version.
+- About once a day it gets one small file from this project's releases on GitHub, and about 4 MB more when there is a new version.
   In Low Data Mode it waits until you ask. It sends no cookies, no version, and nothing about you, your Mac or your code. GitHub
   sees your IP address, as it does with every download, and counts how often a file was downloaded.
 - That file is signed with a key that isn't on GitHub. CodeLurk only takes a version that is newer, comes with a valid signature,

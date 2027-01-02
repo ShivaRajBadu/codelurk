@@ -170,7 +170,7 @@ if ($('.box .nest')) {
   if (nest) ledge('questions', nest, {
     rest() { mood.base = { ...PEEK, look: you } },
     *come() {
-      yield* pop({ ...PEEK, y: -.44, look }); if (!hasMet) { hasMet = true; yield .4; say('Ask me anything. I\u00a0know nine answers.', 3.4); mood.idle = { look: you, up: .6, low: -.55 }; yield 1.6; mood.idle = null }
+      yield* pop({ ...PEEK, y: -.44, look }); if (!hasMet) { hasMet = true; yield .4; say('Ask me anything. I\u00a0know ten answers.', 3.4); mood.idle = { look: you, up: .6, low: -.55 }; yield 1.6; mood.idle = null }
       for (;;) { yield rnd(2.4, 5); if (mood.react || mood.pet || mood.poke) continue; if (rnd() < .5) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null } }
     },
     on: { open(i) { what = all[i].firstElementChild; react(function* () { yield* FEELINGS[i]?.() ?? []; end() }) }, hover(e) { what = e } }

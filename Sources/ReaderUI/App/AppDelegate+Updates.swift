@@ -39,7 +39,7 @@ extension AppDelegate {
 
     /// - Parameter wait: Who is gone again before that hasn't really been asked.
     private func ask(_ r: ReaderWindow, for wait: Double) {
-        let news = News("Shall I keep myself up to date?", "Once a day I’d ask GitHub for a newer CodeLurk, get it (about 3 MB), and let it move in when you quit. Nothing about your code is sent. GitHub sees your IP address, as with any download.",
+        let news = News("Shall I keep myself up to date?", "Once a day I’d ask GitHub for a newer CodeLurk, get it (about 4 MB), and let it move in when you quit. Nothing about your code is sent. GitHub sees your IP address, as with any download.",
                       ("Yes, Please", { [weak self] in self?.setUpdates(true) }), ("No", { [weak self] in self?.setUpdates(false) }))
         var isCounted = false
         let count = { if !isCounted { isCounted = true; Settings.timesAsked.value += 1 } }

@@ -9,6 +9,8 @@
    Nobody should see that card for anything less.
 2. If the window looks different now, make the pictures in the README again with `scripts/pictures.sh`. Write the notes for the
    release into a file outside this repository, each paragraph on one line, because GitHub breaks lines there where the file does.
+   Each release is a page of its own in search engines. So the title says what's new in words that people would look for, and the
+   first line says what CodeLurk is.
    Commit everything else, and push it to `main`.
 3. Run `scripts/release.sh "<title>" <file with the notes>`, and leave this folder alone until it is done. It stops as soon as
    something isn't right.

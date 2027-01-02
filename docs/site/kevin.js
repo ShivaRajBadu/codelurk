@@ -142,7 +142,7 @@
         el('div', { className: 'squares', role: 'img', 'aria-label': results.map((r, i) => `${i + 1}: ${r ? 'caught' : 'missed'}`).join(', ') }, ...results.map(r => el('i', { className: r ? 'yes' : 'no' }))),
         el('h3', {}, title), el('p', { className: 'word' }, word),
         el('div', { className: 'answers' }, send, link('Post on X', `https://x.com/intent/post?text=${q(text)}&url=${q(url)}`), link('LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${q(url)}`), copy, el('button', { type: 'button', className: 'again', onclick: () => { results = []; ms = 0; show(0) } }, 'Again')),
-        el('p', { className: 'small' }, 'Kevin is a joke. Your agent isn’t. ', el('a', { href: `${home}#get` }, 'CodeLurk'), ' shows you what it changes.'))
+        el('p', { className: 'small' }, 'Kevin is a joke. Your agent isn’t. ', el('a', { href: `${home}#get` }, 'CodeLurk'), ' shows you what it changes. Want more of him? Here are ', el('a', { href: `${home}ai-coding-mistakes/` }, 'his 15 best tricks'), '.'))
       if (nest) end.prepend(nest)
       box.replaceChildren(end); end.focus({ preventScroll: true }); on.done?.(got)
     }
