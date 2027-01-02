@@ -120,7 +120,7 @@ details { border-top: 1px solid #262b33 } details:last-of-type { border-bottom: 
 footer { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px 26px; padding: clamp(80px, 12vh, 150px) var(--m) 40px; background: var(--night); font-size: 14px; color: var(--dim) } footer p { flex: 1 1 24em } footer a { text-underline-offset: 3px }
 
 @media (max-width: 860px) {
-  .catch, .door, .points { grid-template-columns: minmax(0, 1fr) } .says { max-width: 100%; margin-bottom: 104px } .part h2 { font-size: clamp(38px, 11.4vw, 66px) }
+  .catch, .door, .points { grid-template-columns: minmax(0, 1fr) } .says { max-width: 100% } .js .says { margin-bottom: 104px } .part h2 { font-size: clamp(38px, 11.4vw, 66px) }
   .game, .result { min-height: 520px } .lines { font-size: min(12.4px, 3.05vw) } .lines .row { min-height: 40px } .lines .row > i { width: 2.4em }
   .app { margin-inline: -8px; margin-top: 120px } .app .nest { right: 0 } .win { grid-template: 40px auto 46px minmax(0, 1fr) 32px / minmax(0, 1fr); height: 560px } .top span { width: 46% }
   .side { grid-row: auto; padding: 7px 8px; border: 0; border-bottom: 1px solid #2A2B2C; overflow: auto hidden; scrollbar-width: none } .side p { display: none } .side ul { display: flex; gap: 6px } .side button { white-space: nowrap; min-height: 34px } .head { border-top-width: 1.5px; padding-left: 12px } .head .done { min-height: 34px }

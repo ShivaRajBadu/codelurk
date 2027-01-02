@@ -11,7 +11,7 @@ It shows what Claude Code, Codex, Cursor or any other agent changed, while it’
 
 <sub>macOS 13 or later · Apple silicon and Intel · 3.1 MB · no account · no telemetry</sub>
 
-[Meet the creature](https://shivarajbadu.github.io/codelurk/) · [Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)
+[Meet the creature](https://shivarajbadu.github.io/codelurk/) · [Try it in your browser](https://shivarajbadu.github.io/codelurk/#what) · [Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)
 
 </div>
 
