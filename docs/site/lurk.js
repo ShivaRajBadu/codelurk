@@ -142,8 +142,8 @@ knob?.addEventListener('pointerdown', e => {
   knob.addEventListener('pointermove', go); knob.addEventListener('pointerup', end2); knob.addEventListener('pointercancel', end2)
 })
 knob?.addEventListener('click', e => { if (e.detail) knob.blur(); if (!knob.dataset.done && !cord.busy) play(tug) })
-// In the dark the cord is the first thing that Tab finds. Whoever goes on from there needs to see what they are doing.
-const lit = on => { root.classList.toggle('lit', on); knob.tabIndex = on ? 0 : 1 }
+// Whoever uses Tab needs to see what they are doing.
+const lit = on => root.classList.toggle('lit', on)
 addEventListener('focusin', e => { if (scene && !lamp.on && e.target !== knob) lightsOn('key') })
 
 // ---------------------------------------------------------------- hands
@@ -238,7 +238,7 @@ function* nudge() { const e = cord.p[cord.p.length - 1]; for (let i = 0; i < 2; 
 function card(text, seconds) { const s = document.createElement('span'); s.style.setProperty('--t', seconds + 's'); s.textContent = text; trailer.replaceChildren(s) }
 
 function lightsOn(by) {
-  if (lamp.on) return; lamp.on = true; lit(true); stop(story); scene.classList.remove('begging'); trailer.replaceChildren(); scene.classList.add('risen', 'seen'); play(flicker); story = play(caught, by); sign()
+  if (lamp.on) return; lamp.on = true; lit(true); stop(story); scene.classList.remove('begging'); trailer.replaceChildren(); scene.classList.add('risen', 'seen'); by === 'late' ? (lamp.level = 1, shine()) : play(flicker); story = play(caught, by); sign()
 }
 function lightsOff() {
   lamp.on = false; lit(false); stop(story); stop(kevinRun); kevinRun = null; for (const k of LAYERS) mood[k] = null; hands[0].to = hands[1].to = null; sayBox.classList.add('gone'); play(fade); cord.held = null
@@ -662,6 +662,8 @@ async function start() {
     if (!hasAsked && lamp.on && stage === opening && scrollY > innerHeight * .09 && kevinRun && !mood.story && !mood.eat) { hasAsked = true; say('Where are you going?', 2.2); play(function* () { mood.react = { up: .9, low: -.8, pupil: .5, ear: .7, y: .06, look: you, hurry: 1.4 }; yield 1.6; mood.react = null }) }
   }, { passive: true })
   go()
+  // The story counts drawn pictures. Where drawing is slow, nobody should sit in the dark for a minute: 8 seconds of looking are enough.
+  let looked = 0; const late = setInterval(() => { if (scene.classList.contains('seen')) clearInterval(late); else if (!document.hidden && !cord.held && ++looked >= 8) lightsOn('late') }, 1000)
 }
 { const name = document.title; document.addEventListener('visibilitychange', () => { document.title = document.hidden ? 'Kevin is alone with your code' : name }) }
 // For places.js, and for anybody who opens the console. Hello!

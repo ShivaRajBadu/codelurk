@@ -78,8 +78,8 @@ We do logins.
   const rowsOf = f => diff(f.was, f.text), count = (rows, sign) => rows.filter(r => r[0] === sign).length, isOpen = f => f.isHere && !f.isRead && f.text !== f.was
   const item = (tag, name, ...kids) => { const e = document.createElement(tag); if (name) e.className = name; e.append(...kids); return e }
   const code = (f, t) => f.name.endsWith('.md') ? item('span', t[0] === '#' ? 'k' : '', t || ' ') : colour(t || ' ')
-  function line(f, [sign, t]) { const li = item('li', sign === '+' ? 'add' : sign === '-' ? 'del' : '', code(f, t)); if (sign !== ' ') { li.tabIndex = 0; li.setAttribute('role', 'button') } return li }
-  const number = () => { let n = 0; for (const li of text.children) li.dataset.n = li.className.startsWith('del') ? '−' : ++n; map.replaceChildren(...[...text.children].map(li => { const c = li.cloneNode(true); c.removeAttribute('tabindex'); c.removeAttribute('role'); return c })) }
+  function line(f, [sign, t]) { const li = item('li', sign === '+' ? 'add' : sign === '-' ? 'del' : '', code(f, t)); if (sign !== ' ') { const b = item('span', '', ...li.childNodes); b.tabIndex = 0; b.setAttribute('role', 'button'); li.append(b) } return li }
+  const number = () => { let n = 0; for (const li of text.children) li.dataset.n = li.className.startsWith('del') ? '−' : ++n; map.replaceChildren(...[...text.children].map(li => { const c = li.cloneNode(true); for (const b of c.querySelectorAll('[role]')) { b.removeAttribute('tabindex'); b.removeAttribute('role') } return c })) }
   const sums = rows => { const p = count(rows, '+'), m = count(rows, '-'); return [p ? item('b', 'plus', `+${p}`) : '', p && m ? ' ' : '', m ? item('b', 'minus', `−${m}`) : ''] }
 
   // Everything except the code itself
@@ -101,11 +101,11 @@ We do logins.
     let a = 0, z = 0; while (same(old[a], next[a])) a++; while (z < Math.min(old.length, next.length) - a && same(old[old.length - 1 - z], next[next.length - 1 - z])) z++
     const end = text.children[old.length - z] || null, caret = item('i', 'pen'); for (const li of [...text.children].slice(a, old.length - z)) li.remove(); number(); typing.hidden = false
     for (const r of next.slice(a, next.length - z)) {
-      const li = line(f, r); text.insertBefore(li, end); number(); follows(li)
+      const li = line(f, r), words = li.querySelector('[role]') || li; text.insertBefore(li, end); number(); follows(li)
       if (r[0] !== '+') { await later(70); if (mine !== job) return; continue }
       tell('app', 'look', li)
-      for (let i = 1; i <= r[1].length; i += 1 + (r[1].length > 30)) { li.replaceChildren(code(f, r[1].slice(0, i)), caret); await later(r[1][i] === ' ' ? 8 : 15 + Math.random() * 22); if (mine !== job) return }
-      li.replaceChildren(code(f, r[1])); number()
+      for (let i = 1; i <= r[1].length; i += 1 + (r[1].length > 30)) { words.replaceChildren(code(f, r[1].slice(0, i)), caret); await later(r[1][i] === ' ' ? 8 : 15 + Math.random() * 22); if (mine !== job) return }
+      words.replaceChildren(code(f, r[1])); number()
     }
     typing.hidden = true
   }
@@ -202,7 +202,7 @@ We do logins.
 // ---------------------------------------------------------------- 940 MB in CodeLurks. Both are drawn to scale, so 11 of them fit side by side.
 const big = $('.sizes .big')
 if (big) {
-  const PER = 11, FIT = PER * PER, ALL = Math.round(940 / 7.34), SIDE = .0884, heap = document.createElement('canvas'), c = heap.getContext('2d'), or = $('.sizes .or')
+  const PER = 11, FIT = PER * PER, ALL = Math.round(940 / 7.02), SIDE = .0864, heap = document.createElement('canvas'), c = heap.getContext('2d'), or = $('.sizes .or')
   const rnd = (a, b) => a + Math.random() * (b - a)
   let side = 0, size = 0, ratio = 1, face = null, all = [], isPoured = false, isSeen = false, runs = false, last = 0, eye = null, eyeAt = 0, blinks = 0
   big.append(heap); heap.setAttribute('role', 'img'); heap.setAttribute('aria-label', 'The same space, filled with CodeLurks')
@@ -266,7 +266,7 @@ if (rivals) {
     if (n) { open.removeAttribute('href'); open.setAttribute('aria-disabled', 'true') } else { open.href = '#get'; open.removeAttribute('aria-disabled') } anyway.hidden = list.hidden = !n
   }
   APPS.forEach(([name, remark], i) => {
-    const li = document.createElement('li'), icon = document.createElement('i'), words = document.createElement('span'), b = document.createElement('button'), strong = document.createElement('b'); icon.style.backgroundPositionX = i * 100 + '%'; strong.textContent = name; words.append(strong, remark); b.type = 'button'; b.textContent = 'Move to Trash'; b.setAttribute('aria-label', `Move ${name} to the Trash. Only in this picture.`); li.append(icon, words, b); list.append(li)
+    const li = document.createElement('li'), icon = document.createElement('i'), words = document.createElement('span'), b = document.createElement('button'), strong = document.createElement('b'); icon.style.backgroundPositionX = i * 100 + '%'; strong.textContent = name; words.append(strong, remark); b.type = 'button'; b.textContent = 'Move to Trash'; b.setAttribute('aria-label', `Move to Trash: ${name}. Only in this picture.`); li.append(icon, words, b); list.append(li)
     let isGone = false; const gone = () => { if (isGone) return; isGone = true; li.remove(); update(); busy = null; const next = after; after = null; if (next) { busy = next; setTimeout(next, 260) } }
     const go = (waits = 25) => { busy = li; if (!calm && window.lurk && !lurk.call('rivals', 6) && waits) return setTimeout(go, 60, waits - 1)   // it may still be getting dressed
       if (tell('rivals', 'eat', li, gone)) setTimeout(gone, 2600); else { li.classList.add('shrinks'); setTimeout(gone, calm ? 0 : 240) } }

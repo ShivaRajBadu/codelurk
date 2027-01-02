@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Catch Kevin: five diffs, one bad change in each</title>
-<meta name="description" content="Kevin is an AI that breaks your code with a smile. How many of his five edits would you have merged?">
+<title>Catch Kevin: spot the bug in five AI code diffs | CodeLurk</title>
+<meta name="description" content="A code review quiz in five diffs. Kevin is an AI that breaks your code with a smile. How many of his edits would you have merged?">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://shivarajbadu.github.io/codelurk/kevin/">
 <meta property="og:title" content="Catch Kevin: five diffs, one bad change in each">
@@ -13,7 +13,9 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Would you have caught it? A change that replaces expect(total).toBe(119) with expect(total).toBeDefined(), and a big fluffy creature that looks at it with suspicion.">
+<meta property="og:site_name" content="CodeLurk">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://shivarajbadu.github.io/codelurk/kevin/">
 <meta name="theme-color" content="#0b0d10">
 <meta name="color-scheme" content="dark">
@@ -34,7 +36,7 @@ header { display: flex; align-items: center; gap: 26px; padding: 22px var(--m); 
 header .fat { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 20px; text-decoration: none; color: var(--cream) }
 header svg { width: 30px; height: 30px; display: block }
 header a:not(.fat) { text-decoration: none; padding: 6px 0 } header a:hover { color: var(--cream) }
-main { flex: 1; display: grid; align-items: center } .k { color: #f58c83 } .s { color: #9fcdea } .c { color: #a3aab4 }
+main { flex: 1; display: grid; align-content: center } .k { color: #f58c83 } .s { color: #9fcdea } .c { color: #a3aab4 }
 .part { padding-block: 24px } .part h1 { font-size: clamp(46px, 7.4vw, 132px); line-height: .92; letter-spacing: -.03em }
 footer { padding-top: 40px }
 @media (max-width: 860px) { .part h1 { font-size: clamp(46px, 15vw, 84px) } }
@@ -47,15 +49,23 @@ footer { padding-top: 40px }
 <main>
   <section class="part catch">
     <div>
-      <h1 class="fat">Catch Kevin.</h1>
+      <h1 class="fat">Catch <br>Kevin.</h1>
       <p class="lead">Kevin is an AI that breaks your code with a smile. Here are five of his edits, and one bad change in each. Find it before it’s in production.</p>
     </div>
     <div class="box">
-      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="perch"><div class="nest" aria-hidden="true"><canvas class="fur"></canvas><p class="say fat"></p></div><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
+      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="perch"><div class="nest" aria-hidden="true"><canvas class="fur"></canvas><p class="say fat"></p></div><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li class="added"><span class="row"><i>+</i><code>  // 19 percent, as in Germany</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
     </div>
   </section>
+  <section class="part">
+    <details><summary>I give up. What did Kevin do?</summary><ol>
+      <li>In <b>tax.test.js</b>, “All tests pass now!” The test is happy with any number now. He didn’t fix the tax. He fixed the test.</li>
+      <li>In <b>checkout.js</b>, “Fixed the crash in the checkout!” When saving fails, nobody hears about it. The error is gone, and so is the order.</li>
+      <li>In <b>.gitignore</b>, “Tidied up a little.” He took out .env. One push later, your passwords are on GitHub.</li>
+      <li>In <b>sessions.js</b>, “Removing old sessions is 40 times faster now!” The WHERE is missing. It’s fast, and it logs out everybody.</li>
+      <li>In <b>users.js</b>, “Only admins can delete users now. Security first!” Look at the equals sign. There’s only one, so now everybody is an admin.</li></ol></details>
+  </section>
 </main>
-<footer><p>Kevin isn’t real. What he does is. <a href="../">CodeLurk</a> shows you what your AI agent changed, so that you catch it. It’s a free code editor for Mac that can’t edit.</p><a href="../#get">Get CodeLurk</a></footer>
+<footer><p>Kevin isn’t real. What he does is. <a href="../">CodeLurk</a> shows you what your AI agent changed, so that you catch it. It’s a free code and git diff viewer for Mac, and it can’t edit.</p><a href="../#get">Get CodeLurk</a></footer>
 <script src="../site/fur.js" defer></script>
 <script src="../site/lurk.js" defer></script>
 <script src="../site/places.js" defer></script>

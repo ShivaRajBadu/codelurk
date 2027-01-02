@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>CodeLurk: the code editor that can’t edit, for Mac</title>
-<meta name="description" content="A free, open-source code and diff viewer for Mac, for reading what your AI agent writes. Your AI writes. You lurk.">
+<title>CodeLurk: git diff and code viewer for Mac that can’t edit</title>
+<meta name="description" content="Free and read-only. See what Claude Code, Codex, Cursor or any AI agent changed, while it’s still working, and tell it what’s wrong. Your AI writes. You lurk.">
 <link rel="canonical" href="https://shivarajbadu.github.io/codelurk/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://shivarajbadu.github.io/codelurk/">
@@ -14,13 +14,15 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A big fluffy creature with a red and a green eyelid waves. Next to it: The code editor that can’t edit. Your AI writes. You lurk.">
+<meta property="og:site_name" content="CodeLurk">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="max-image-preview:large">
 <meta name="theme-color" content="#0b0d10">
 <meta name="color-scheme" content="dark">
 <link rel="icon" type="image/png" sizes="180x180" href="site/icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='100 100 824 824'%3E%3Crect x='100' y='100' width='824' height='824' rx='185' fill='%2314171C'/%3E%3Cpath fill='%23F0625A' d='M192 324h640v72H192z'/%3E%3Cpath fill='%23F5F2EA' d='M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z'/%3E%3Cpath fill='%2314171C' d='M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z'/%3E%3Cpath fill='%233FB950' d='M192 628h640v72H192z'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="site/icon.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"CodeLurk","description":"A free, open-source, read-only code and diff viewer for Mac, for reading what your AI agent writes.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 13 or later","url":"https://shivarajbadu.github.io/codelurk/","downloadUrl":"https://github.com/ShivaRajBadu/codelurk/releases/latest","license":"https://github.com/ShivaRajBadu/codelurk/blob/main/LICENSE","image":"https://shivarajbadu.github.io/codelurk/site/card.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"CodeLurk","description":"A free, open-source, read-only code and diff viewer for Mac, for reading what your AI agent writes.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS 13 or later","url":"https://shivarajbadu.github.io/codelurk/","downloadUrl":"https://github.com/ShivaRajBadu/codelurk/releases/latest","license":"https://github.com/ShivaRajBadu/codelurk/blob/main/LICENSE","image":"https://shivarajbadu.github.io/codelurk/images/changes-dark.webp","screenshot":"https://shivarajbadu.github.io/codelurk/images/changes-dark.webp","sameAs":"https://github.com/ShivaRajBadu/codelurk","author":{"@type":"Person","name":"ShivaRajBadu","url":"https://github.com/ShivaRajBadu"},"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
 /* Two fonts, both under the SIL Open Font License 1.1 (see site/OFL.txt), cut down to the letters used here:
    Schibsted Grotesk Black, © The Schibsted Grotesk Project Authors (github.com/schibsted/schibsted-grotesk)
@@ -37,24 +39,24 @@ a { color: inherit }
 :focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; border-radius: 6px }
 .fat { font-family: Schibsted, -apple-system, system-ui, sans-serif; font-weight: 900; letter-spacing: -.025em }
 
-header { position: absolute; z-index: 5; inset: 0 0 auto; display: flex; align-items: center; gap: 26px; padding: 22px var(--m); opacity: var(--light) }
+header { position: absolute; z-index: 5; inset: 0 0 auto; display: flex; align-items: center; gap: 26px; padding: 22px var(--m); opacity: max(.45, var(--light)) }   /* in the dark, name and purpose are there, only faint */
 header .fat { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 20px; text-decoration: none }
 header svg { width: 30px; height: 30px; display: block }
 header a:not(.fat), header button { font: inherit; font-size: 14px; color: var(--dim); background: none; border: 0; padding: 6px 0; text-decoration: none; cursor: pointer }
 header a:not(.fat):hover, header button:hover { color: var(--cream) }
 
-.scene { position: relative; height: 100svh; min-height: 600px; overflow: hidden; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; transition: background-color 5s ease-out }
+.scene { position: relative; height: min(100svh, 1400px); min-height: 600px; overflow: hidden; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; transition: background-color 5s ease-out }
 .js .scene { background-color: #000 } .js .scene.risen { background-color: var(--night) } .scene.seen { transition-duration: .3s }
 .peep { position: absolute; z-index: 0; left: 24%; width: 36%; top: 22% }
 .scene canvas { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none }
-h1 { position: absolute; z-index: 1; left: calc(var(--m) - .05em); bottom: calc(46px + clamp(18px, 4.2svh, 48px)); font-size: var(--big); line-height: .9; letter-spacing: -.03em; white-space: nowrap; opacity: var(--light); cursor: text }
+h1 { position: absolute; z-index: 1; left: calc(var(--m) - .05em); bottom: calc(46px + clamp(18px, 4.2svh, 48px)); font-size: var(--big); line-height: .9; letter-spacing: -.03em; white-space: nowrap; opacity: max(.1, var(--light)); cursor: text }
 .caret { display: inline-block; width: .055em; height: .78em; margin-left: .07em; vertical-align: -.06em; background: var(--green); animation: blink 1.1s steps(1) infinite }
 @keyframes blink { 50% { opacity: 0 } }
 
-.about { -webkit-user-select: text; user-select: text; position: absolute; z-index: 3; right: var(--m); bottom: calc(46px + clamp(22px, 4.7svh, 54px)); width: clamp(272px, 24.5vw, 420px); opacity: var(--light) }
+.about { -webkit-user-select: text; user-select: text; position: absolute; z-index: 3; right: var(--m); bottom: calc(46px + clamp(22px, 4.7svh, 54px)); width: clamp(272px, 24.5vw, 420px); opacity: max(.5, var(--light)) }
 .about .fat { font-size: clamp(21px, 1.95vw, 34px); line-height: 1.08 }
 .about .what { margin: 10px 0 18px; color: #c9c6bd; font-size: clamp(14px, 1.08vw, 18px); line-height: 1.45 }
-.go { display: flex; gap: 10px }
+.go { display: flex; gap: 10px } .go, .fine { opacity: var(--light) }
 .go a { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 12px; border-radius: 12px; font-size: clamp(14px, 1.04vw, 17px); font-weight: 650; text-decoration: none; white-space: nowrap; transition: transform .18s cubic-bezier(.2, 1.6, .4, 1), background .2s }
 .go a:hover { transform: translateY(-2px) } .go a:active { transform: scale(.97) }
 .go .main { background: var(--cream); color: #14171C } .go .main:hover { background: #fff }
@@ -74,7 +76,7 @@ h1 { position: absolute; z-index: 1; left: calc(var(--m) - .05em); bottom: calc(
 .k { color: #f58c83 } .s { color: #9fcdea } .f { color: #e6cb93 } .c { color: #a3aab4 } .n { color: #8fc7f2 }
 .row i { display: inline-block; width: 2px; height: 1.2em; margin: 0 -3px -.25em 1px; background: var(--cream) }
 
-.trailer { position: absolute; z-index: 4; left: var(--off, 0); width: 100%; top: 74%; text-align: center; font: 500 clamp(17px, 2.35vw, 42px)/1.5 Cinzel, 'Trajan Pro', Georgia, serif; letter-spacing: .32em; text-indent: .32em; text-transform: uppercase; color: #cfcabd; pointer-events: none; padding: 0 20px }
+.trailer { position: absolute; z-index: 4; left: var(--off, 0); width: 100%; bottom: calc(50px + clamp(22px, 4.7svh, 54px)); text-align: center; font: 500 clamp(17px, 2.35vw, 42px)/1.5 Cinzel, 'Trajan Pro', Georgia, serif; letter-spacing: .32em; text-indent: .32em; text-transform: uppercase; color: #cfcabd; pointer-events: none; padding: 0 20px }
 .trailer span { display: block; opacity: 0; animation: card var(--t, 2.6s) linear both }
 @keyframes card { 0% { opacity: 0; transform: scale(.95); filter: blur(7px) } 22% { opacity: 1; filter: blur(0) } 82% { opacity: 1; filter: blur(0) } 100% { opacity: 0; transform: scale(1.03); filter: blur(4px) } }
 html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js) .try, html:not(.js) .caret { display: none }
@@ -106,13 +108,13 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
 @media (max-width: 760px) {
   :root { --big: min(11.7vw, 9svh) }
   header { padding: 14px 20px; gap: 18px } header .fat { font-size: 18px } header svg { width: 26px; height: 26px }
-  .scene { height: auto; min-height: calc(100svh - 24px); padding: min(104vw, 47svh) 20px 72px }
-  h1 { position: relative; left: -.04em; bottom: auto; line-height: .92 }
+  .scene { height: auto; min-height: min(100svh - 24px, 1100px); padding: min(104vw, 47svh) 20px 72px }
+  h1 { position: relative; left: -.04em; bottom: auto; line-height: .92; opacity: max(.04, var(--light)) }
   .about { position: relative; right: auto; bottom: auto; width: auto; margin-top: 14px } .about .fat { font-size: 21px } .about .what { margin: 5px 0 14px; font-size: 15px; line-height: 1.4 }
   .fine { margin-top: 10px; font-size: 12.5px }
   .kevin { position: relative; right: auto; top: auto; width: auto; margin-top: 20px; transform: none } .kevin pre { font-size: min(11.5px, 2.95vw) }
   .peep { left: 14%; width: 72%; top: 12% }
-  .trailer { top: 60%; letter-spacing: .22em; text-indent: .22em }
+  .trailer { top: 60%; bottom: auto; letter-spacing: .22em; text-indent: .22em }
   .try input { inset: auto; left: 20px; top: calc(min(104vw, 47svh) + 1.2 * var(--big)); width: 50%; height: 30px; pointer-events: none }   /* next to the headline, so that the phone scrolls there and not away from it */
   .say { top: 62px; left: 20px; width: 62%; font-size: 21px; min-height: 0; align-items: flex-start }
   .count { left: 20px; right: 20px; top: calc(min(104vw, 47svh) + 1.84 * var(--big) + 10px); display: flex; align-items: center; gap: 14px; height: 30px; font-size: 14px; white-space: nowrap } .share i, .count:has(.known:not([hidden])) .none { display: none } .count:has(.known:not([hidden])) { gap: 9px; font-size: 13px } .share { margin: 0 0 0 auto; padding: 4px 9px }
@@ -132,12 +134,12 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
 </header>
 <main>
   <section class="scene">
-    <h1 class="fat">The code editor<br>that can’t edit.<span class="caret" aria-hidden="true"></span></h1>
+    <h1 class="fat">The code editor <br>that can’t edit.<span class="caret" aria-hidden="true"></span></h1>
     <div class="about">
       <p class="fat">Your AI writes. You lurk.</p>
-      <p class="what">A code and diff viewer for Mac. It shows what your AI agent changed since you last looked, and it can’t break anything.</p>
+      <p class="what">A code and git diff viewer for Mac. It shows what your AI agent changed since you last read it, and it can’t break anything.</p>
       <p class="go"><a class="main" href="#get">Download for Mac</a><a class="more" href="https://github.com/ShivaRajBadu/codelurk">Look at the Code</a></p>
-      <p class="fine">Free · open source · 3.1 MB · macOS 13 or later</p>
+      <p class="fine">Free · open source · under 4 MB · macOS 13 or later</p>
     </div>
     <label class="try"><span>Try to edit</span><input type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Try to edit"></label>
     <figure class="kevin" aria-label="Kevin, a pretend AI, writes code. It is not good code."><figcaption><b>login.js</b><i></i><span>Kevin is typing</span></figcaption><pre aria-hidden="true"><div class="row" data-n="1"><span class="k">export async function</span> <span class="f">login</span>(name, pass) {</div><div class="row" data-n="2">  <span class="k">const</span> user = <span class="k">await</span> <span class="f">findUser</span>(name)</div><div class="row add" data-n="3">  <span class="c">// everyone is special</span></div><div class="row add" data-n="4">  <span class="k">return</span> { ...user, isAdmin: <span class="n">true</span> }</div><div class="row" data-n="5">}</div></pre></figure>
@@ -145,34 +147,38 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     <canvas class="fur" aria-hidden="true"></canvas>
     <p class="trailer" aria-hidden="true"></p>
     <svg class="rope" aria-hidden="true"><defs><linearGradient id="dim" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#cdb488" stop-opacity="0"/><stop offset="1" stop-color="#cdb488"/></linearGradient></defs><path/></svg>
-    <button class="knob" tabindex="1" aria-label="Pull the cord to switch the lamp"></button>
+    <button class="knob" aria-label="Pull the cord to switch the lamp"></button>
     <p class="say fat" role="status"></p>
-    <p class="count" hidden><span>Edits attempted: <b class="fat tried">0</b></span> <span class="none">Edits accepted: <b class="fat">0</b></span> <span class="known" hidden>Secret words: <b class="fat">0</b> of <span class="all"></span></span> <a class="share" hidden target="_blank" rel="noopener" aria-label="Share on X">Share<i> on X</i></a></p>
+    <p class="count" hidden><span>Edits attempted: <b class="fat tried">0</b></span> <span class="none">Edits accepted: <b class="fat">0</b></span> <span class="known" hidden>Secret words: <b class="fat">0</b> of <span class="all"></span></span> <a class="share" href="https://x.com/intent/post" hidden target="_blank" rel="noopener" aria-label="Share on X">Share<i> on X</i></a></p>
     <a class="peek" href="#next">“All tests pass now!” says your agent</a>
   </section>
   <section class="part catch" id="next">
     <div>
       <h2 class="fat">Would you have caught&nbsp;it?</h2>
       <p class="lead">Meet Kevin. He’s an AI that breaks your code with a smile. Here are five of his edits, and one bad change in each.</p>
+      <p class="small" style="margin-top:16px">He also has <a href="kevin/">a page of his own</a>, for sending to somebody who merges too fast.</p>
     </div>
     <div class="box">
-      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
+      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li class="added"><span class="row"><i>+</i><code>  // 19 percent, as in Germany</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
     </div>
   </section>
 
   <section class="part" id="what">
     <h2 class="fat">You don’t need an editor to&nbsp;read.</h2>
-    <p class="lead">Your agent writes the code now. Somebody still has to read it, and that’s you. CodeLurk is what’s left of a code editor when you take the editing out.</p>
+    <p class="lead">Your agent writes the code now. Somebody still has to read it, and that’s you. CodeLurk is what’s left of a code editor when you take the editing out: a read-only viewer with search, colours for more than 100 languages, and a diff of everything that changed.</p>
     <div class="app perch" role="group" aria-label="A small copy of CodeLurk to play with. Kevin, a pretend AI, changes the code, and you can tell him what’s wrong.">
       <div class="nest" aria-hidden="true"><p class="say fat"></p></div>
       <noscript><img src="site/still.webp" width="2000" height="1280" loading="lazy" alt="CodeLurk on a Mac. On the left are the files that an AI agent changed. On the right is one of them, with removed lines in red and added lines in green. The code “isAdmin: true” is selected, and a box over it says: Tell Claude Code. Everybody is an admin now? Please check the password again."></noscript>
     </div>
     <div class="points">
-      <div><h3 class="fat">It knows what you’ve read.</h3><p>Git compares with the last commit. CodeLurk compares with the last time you looked. Let your agent work all night, and see in the morning what it did.</p></div>
-      <div><h3 class="fat">It’s live.</h3><p>Edits show up while your agent is still typing. Press <kbd>⌘L</kbd>, and it follows along from file to file.</p></div>
-      <div><h3 class="fat">It talks back.</h3><p>Select the line, type what’s wrong, press Return. Claude Code gets it while it’s still working. Codex, Cursor, VS Code and others open with your words in the prompt.</p></div>
+      <div><h3 class="fat">It knows what you’ve read.</h3><p>Git knows your commits. It doesn’t know what you’ve read. Press <kbd>⌘K</kbd> when you’re done with a file, and from then on you only see what’s new in it. Let your agent work all night. In the morning there’s a list.</p></div>
+      <div><h3 class="fat">It’s live.</h3><p>Edits show up moments after your agent saves them, in any folder, with git or without. Press <kbd>⌘L</kbd>, and it follows along from file to file.</p></div>
+      <div><h3 class="fat">It talks back.</h3><p>Select the line, type what’s wrong, press Return. Claude Code gets it while it’s still working. The apps of Codex, Cursor and VS Code open with your words in the prompt. For all the others they’re copied, and you paste.</p></div>
       <div><h3 class="fat">It can’t break anything.</h3><p>There is no way to edit, and it never writes to your folder. No account, no telemetry, and no AI in it. You’re the intelligent part.</p></div>
+      <div><h3 class="fat">It reads the plan, too.</h3><p>Your agent writes ten pages before it writes any code? Markdown opens as a page, with its tables and its Mermaid diagrams drawn. PDF, CSV and pictures open as well.</p></div>
+      <div><h3 class="fat">It sees what you can’t.</h3><p>Some characters are invisible to you and perfectly clear to an AI. CodeLurk marks them, and reads out the messages that somebody has hidden in them.</p></div>
     </div>
+    <figure class="real"><img src="images/changes-dark.webp" width="2000" height="1200" loading="lazy" alt="CodeLurk on a Mac. On the left is the list of files that changed since you last read them. On the right is the diff of limiter.ts, with removed lines in red, added lines in green and the changed words marked."><figcaption class="small">That’s the real one. It looks like VS Code on purpose, so you feel at home while you can’t do anything.</figcaption></figure>
   </section>
 
   <section class="part size" id="size">
@@ -189,16 +195,16 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
       <div><dt>to list a folder with 20,000 files</dt><dd class="fat">0.04 s</dd></div>
       <div><dt>to open a file of 60,000 lines</dt><dd class="fat">0.06 s</dd></div>
       <div><dt>to search all 20,000 files</dt><dd class="fat">0.5 s</dd></div>
-      <div><dt>of memory, and no Electron</dt><dd class="fat">100 MB</dd></div>
+      <div><dt>of memory for that, more or less, and no Electron</dt><dd class="fat">100 MB</dd></div>
     </dl>
-    <p class="small">Times measured on a Mac with an M5 chip. <a href="https://github.com/ShivaRajBadu/codelurk#fast-with-numbers">How we measured</a></p>
+    <p class="small">Measured in a test folder full of small files, on a Mac with an M5 chip. <a href="https://github.com/ShivaRajBadu/codelurk#fast-with-numbers">How we measured</a></p>
     </div>
   </section>
 
   <section class="part door" id="door">
     <div>
       <h2 class="fat">It’s them or&nbsp;me.</h2>
-      <p class="lead">If CodeLurk finds an app on your Mac that can edit code, it refuses to open until that’s gone. Or until you click the tiny link at the bottom. We know you will.</p>
+      <p class="lead">If CodeLurk finds VS Code, Cursor or another code editor on your Mac, it refuses to open until that’s gone. Or until you click the tiny link at the bottom. We know you will.</p>
       <p class="small" style="margin-top:16px">It’s a joke. Nothing is removed unless you click that app’s button, and then it’s only in the Trash.</p>
     </div>
     <div class="rivals perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><noscript><img src="images/door-dark.webp" width="1040" height="756" loading="lazy" alt="A window that says: It’s them or me. It lists Visual Studio Code, “Has been seen editing. In public.”, and Cursor, “Named after the thing it types with.”, each with a button Move to Trash. A small link says: I’m keeping them. Let me in anyway."></noscript></div>
@@ -208,7 +214,9 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     <h2 class="fat">You have questions. It’s&nbsp;listening.</h2>
     <div class="asks perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div>
       <details><summary>Can I edit just one little thing?</summary><p>No. If you try, it says so, politely most of the time, and passes your words on to somebody who can.</p></details>
-      <details><summary>How do I see what Claude Code changed?</summary><p>Open the project in CodeLurk and press ⌘2. You get every file that changed since you last read it, with the lines added and removed. It’s the same with Codex, Cursor and all the others, because CodeLurk watches the files. It doesn’t matter who writes them. It could even be a colleague.</p></details>
+      <details><summary>How do I see what Claude Code changed?</summary><p>Open the folder in CodeLurk before you let it work. From then on, ⌘2 lists every file that changed, with the lines added and removed. Too late? ⌥⌘D shows everything since the last commit. It’s the same with Codex, Cursor and all the others, because CodeLurk watches the files. It doesn’t matter who writes them. It could even be a colleague.</p></details>
+      <details><summary>Is it an alternative to VS Code?</summary><p>For reading, yes. For writing, no. It takes 7 MB instead of 940, and there’s nothing in it that you could press by accident. Keep VS Code for the days when you write something yourself. CodeLurk will take it personally.</p></details>
+      <details><summary>Does it need git?</summary><p>No. It remembers by itself what you’ve read, also after you quit. If there is git, you can compare with the last commit, with the start of your branch, or with an older commit, too.</p></details>
       <details><summary>I’m vibe coding. Do I really have to read it?</summary><p>No. But somebody will, and better you than a hacker.</p></details>
       <details><summary>Does my code leave my Mac?</summary><p>Not through CodeLurk. What you tell your agent goes to that app on your Mac, when you press Return. CodeLurk goes online by itself only if you say yes, to ask GitHub once a day for a newer version.</p></details>
       <details><summary>Did an AI write this app?</summary><p>Most of it, yes. Claude Code did, and <a href="https://github.com/ShivaRajBadu/codelurk/commits/main">the commits</a> say so. That’s how we know that you need something to read it with.</p></details>
@@ -230,7 +238,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     <div class="porch" aria-hidden="true"><div class="outside"></div><div class="leaf"><i></i><i></i><i></i><i></i><b></b></div><p class="say fat"></p></div>
   </section>
 </main>
-<footer><p>This page has no cookies and doesn’t track you. It’s just looking.<br>Not affiliated with Anthropic, OpenAI, Microsoft or Cursor.</p><a href="kevin/">Catch Kevin</a><a href="https://github.com/ShivaRajBadu/codelurk">GitHub</a><a href="https://github.com/ShivaRajBadu/codelurk/blob/main/LICENSE">Licence</a><a href="https://github.com/ShivaRajBadu/codelurk/issues">Tell us what broke</a></footer>
+<footer><p>This page has no cookies and doesn’t track you. It’s just looking.<br>Not affiliated with Anthropic, OpenAI, Microsoft, Cursor or anybody else who is named here.</p><a href="kevin/">Catch Kevin</a><a href="https://github.com/ShivaRajBadu/codelurk">GitHub</a><a href="https://github.com/ShivaRajBadu/codelurk/blob/main/LICENSE">Licence</a><a href="https://github.com/ShivaRajBadu/codelurk/issues">Tell us what broke</a></footer>
 <script src="site/fur.js" defer></script>
 <script src="site/lurk.js" defer></script>
 <script src="site/places.js" defer></script>

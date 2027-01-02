@@ -110,7 +110,7 @@ if ($('.box .nest')) {
     },
     on: {
       pour() { react(function* () { hands.forEach(h => h.to = () => ({ x: me.home.x + B.x.x + h.side * .34, y: me.home.y + B.y.x - .80 + Math.abs(Math.sin(me.now * 12 + h.side)) * .10, z: 1.3, a: DOWN + h.side * .25, curl: .15, grip: 0 })); mood.react = { up: .9, low: -.85, pupil: .5, y: .04, ear: .9, look: down, hurry: 1.5 }; for (let i = 0; i < 16; i++) { B.sy.v += .5; yield .15 } end() }) },
-      full() { isFull = true; react(function* () { yield .2; mood.react = { ...GLAD, y: -.02, look: you, up: .5 }; say('121 fit. I ate the other seven.', 4.5); yield .5; yield* me.chew(5); mood.eat = null; yield 1.6; end() }) },
+      full() { isFull = true; react(function* () { yield .2; mood.react = { ...GLAD, y: -.02, look: you, up: .5 }; say('121 fit. I ate the other 13.', 4.5); yield .5; yield* me.chew(5); mood.eat = null; yield 1.6; end() }) },
       boop() { react(function* () { mood.react = { up: .9, low: -.9, pupil: .5, ear: 1, y: .02, curve: .12, look: down }; B.sy.v += 1.4; yield .9; end() }) }
     }
   })
@@ -170,7 +170,7 @@ if ($('.box .nest')) {
   if (nest) ledge('questions', nest, {
     rest() { mood.base = { ...PEEK, look: you } },
     *come() {
-      yield* pop({ ...PEEK, y: -.44, look }); if (!hasMet) { hasMet = true; yield .4; say('Ask me anything. I\u00a0know seven answers.', 3.4); mood.idle = { look: you, up: .6, low: -.55 }; yield 1.6; mood.idle = null }
+      yield* pop({ ...PEEK, y: -.44, look }); if (!hasMet) { hasMet = true; yield .4; say('Ask me anything. I\u00a0know nine answers.', 3.4); mood.idle = { look: you, up: .6, low: -.55 }; yield 1.6; mood.idle = null }
       for (;;) { yield rnd(2.4, 5); if (mood.react || mood.pet || mood.poke) continue; if (rnd() < .5) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null } }
     },
     on: { open(i) { what = all[i].firstElementChild; react(function* () { yield* FEELINGS[i]?.() ?? []; end() }) }, hover(e) { what = e } }
