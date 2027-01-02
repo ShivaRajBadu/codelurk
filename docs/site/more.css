@@ -40,7 +40,7 @@ html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab
 .answers button, .answers a { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 17px; border: 0; border-radius: 11px; background: none; box-shadow: inset 0 0 0 1.5px #4b515c; color: var(--cream); font: 600 15px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; text-decoration: none; cursor: pointer }
 .answers button[hidden] { display: none } .answers :hover { background: #1b1f26 } .answers .next, .answers .first { background: var(--cream); color: #14171C; box-shadow: none; padding-inline: 24px } .answers .next:hover, .answers .first:hover { background: #fff }
 .answers .next { position: static }
-.result { justify-content: center; padding: clamp(24px, 3vw, 52px); border-radius: 16px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38; outline: none }
+.result { --head: calc(var(--s) * 1.72); position: relative; min-height: calc(560px - var(--head)); margin-top: var(--head); scroll-margin: calc(var(--head) + 12px) 0 24px; justify-content: center; padding: clamp(24px, 3vw, 52px); border-radius: 16px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38; outline: none }
 .score { font-family: Schibsted, system-ui, sans-serif; font-weight: 900; font-size: clamp(54px, 7vw, 120px); line-height: .9; letter-spacing: -.03em } .score small { font: 400 16px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0; color: var(--dim) }
 .squares { display: flex; gap: 8px; margin: 22px 0 } .squares i { width: clamp(30px, 3vw, 46px); aspect-ratio: 1; border-radius: 8px } .squares .yes { background: var(--green) } .squares .no { background: var(--red) }
 .result > .small { margin-top: 24px } .result h3 { font-size: 24px; line-height: 1.2 } .result .word { margin: 6px 0 24px; color: #c9c6bd }
@@ -123,7 +123,7 @@ footer { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 10
 
 @media (max-width: 860px) {
   .catch, .door, .points { grid-template-columns: minmax(0, 1fr) } .says { max-width: 100% } .js .says { margin-bottom: 104px } .part h2 { font-size: clamp(38px, 11.4vw, 66px) }
-  .game, .result { min-height: 520px } .lines { font-size: min(12.4px, 3.05vw) } .lines .row { min-height: 40px } .lines .row > i { width: 2.4em }
+  .game { min-height: 520px } .lines { font-size: min(12.4px, 3.05vw) } .lines .row { min-height: 40px } .lines .row > i { width: 2.4em }
   .app { margin-inline: -8px; margin-top: 120px } .app .nest { right: 0 } .win { grid-template: 40px auto 46px minmax(0, 1fr) 32px / minmax(0, 1fr); height: 560px } .top span { width: 46% }
   .side { grid-row: auto; padding: 7px 8px; border: 0; border-bottom: 1px solid #2A2B2C; overflow: auto hidden; scrollbar-width: none } .side p { display: none } .side ul { display: flex; gap: 6px } .side button { white-space: nowrap; min-height: 34px } .head { border-top-width: 1.5px; padding-left: 12px } .head .done { min-height: 34px }
   .text { font-size: min(12.4px, 3.05vw); padding-bottom: 90px } .text > li:not(.end) { padding-left: 3.4em; line-height: 2.05 } .text > li::before { width: 2.3em } .ask { inset: auto 8px 8px; width: auto } .chips button { min-height: 36px } .ask .blue { min-height: 40px } .foot .kind, .map { display: none } .nest .say { bottom: calc(var(--s) * .42 + 32px); max-width: 132px; font-size: 16px } .chips { grid-column: 1 / 3 } .ask .send { grid-column: 3; align-self: end } .asking .text { padding-bottom: 300px }
