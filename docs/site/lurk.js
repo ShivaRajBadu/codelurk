@@ -580,7 +580,7 @@ function enter(p) {
   if (!fur || stage === p) return
   if (stage === opening && !kept) kept = keep()
   stage = p; away(); mouse.was = null; mouse.rub = 0; root.classList.remove('furry'); talking = 0; tongue = null; acts.clear(); for (const k of LAYERS) mood[k] = null
-  sayBox.classList.add('gone'); sayBox = p.words || blank; canvas.style.transition = canvas.style.opacity = ''; p.box.insertBefore(canvas, p.before || p.box.firstChild)
+  sayBox?.classList.add('gone'); sayBox = p.words || blank; canvas.style.transition = canvas.style.opacity = ''; p.box.insertBefore(canvas, p.before || p.box.firstChild)
   const k = p === opening && kept
   if (k) { kept = null; k.acts.forEach(a => acts.add(a)); Object.assign(mood, k.mood); hands.forEach((h, i) => h.to = k.hands[i]); lamp.on = k.on; lamp.level = k.level; lids.next = k.next; caretAt = k.caretAt; asleep = k.asleep; if (k.on && !calm) { B.y.x = -1.9; B.y.v = 0; if (!isBack) { isBack = true; play(function* () { yield .8; say('You’re back. I didn’t touch anything.', 3) }) } } }
   else if (p !== opening) { lamp.on = true; lamp.level = 1; caretAt = null; asleep = false; lids.k = 0; lids.next = now + 3; hands.forEach(h => h.to = null) }
