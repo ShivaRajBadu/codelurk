@@ -118,10 +118,10 @@ We do logins.
     if (!file || !first?.isConnected) return
     $('.chips', ask).replaceChildren(...CHIPS.filter(c => file.test || c[2] !== 'test').map(([title, words, what]) => { const b = item('button', '', file.isProse && what === 'simplify' ? 'Shorten' : title); b.type = 'button'; b.onclick = async () => { mine(); input.value = file.isProse && what === 'simplify' ? 'Say this in fewer words.' : words; b.classList.add('on'); send.classList.add('on'); const n = asks; await later(calm ? 0 : 420); if (n === asks && !ask.hidden) go(what) }; return b }))
     input.value = ''; send.classList.remove('on'); ask.hidden = false; quiet(); if (!isGhost) tell('app', 'asks', last)
-    const w = win.getBoundingClientRect(), r = last.getBoundingClientRect(), h = ask.offsetHeight, below = r.bottom - w.top + 8; if (w.width > 760) ask.style.top = (below + h < w.height - 38 ? below : Math.max(54, Math.min(r.top, first.getBoundingClientRect().top) - w.top - h - 8)) + 'px'; else ask.style.top = ''
+    const w = win.getBoundingClientRect(), r = last.getBoundingClientRect(), h = ask.offsetHeight, below = r.bottom - w.top + 8; if (w.width > 760) ask.style.top = (below + h < w.height - 38 ? below : Math.max(54, Math.min(r.top, first.getBoundingClientRect().top) - w.top - h - 8)) + 'px'; else { ask.style.top = ''; win.classList.add('asking'); text.scrollTop += Math.max(0, last.getBoundingClientRect().bottom + 12 - ask.getBoundingClientRect().top) }   // on a phone it's at the bottom, and the line stays in view
     if (!isGhost && !finger) input.focus({ preventScroll: true })
   }
-  function shut() { ask.hidden = true; first = last = null; for (const li of text.children) li.classList.remove('on') }
+  function shut() { ask.hidden = true; win.classList.remove('asking'); first = last = null; for (const li of text.children) li.classList.remove('on') }
   const guess = w => /explain|^why|^what|how come/i.test(w) ? 'explain' : /undo|revert|put it back/i.test(w) ? 'undo' : /simpl|short|fewer/i.test(w) ? 'simplify' : file.problem.test(w) || /fix|wrong|bug|broken|please|bad|^no\b|don.t/i.test(w) ? 'fix' : /test/i.test(w) && file.test ? 'test' : 'todo'
   async function go(what) {
     const words = input.value.trim(); if (!words || !file) return

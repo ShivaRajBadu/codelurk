@@ -313,8 +313,23 @@ const typed = [], bits = [], caret = $('.caret'); let squeeze = 1, caretX = 0;
 let tries = 0, typedAt = -9, full = 0, tongue = null, eater = null, slot = 0
 const TASTE = [[/[aeiouyäöü]/i, ['Soft.', 'A vowel. Juicy.', 'Mmm. Chewy.']], [/\d/, ['Numbers. Dry.', 'Tastes like invoices.']], [/[;:,.]/, ['Crunchy.', 'Punctuation. Salty.']], [/[{}()[\]<>]/, ['Careful, sharp edges.', 'Brackets. Crispy.']], [/[xzqj]/i, ['Ooh. Rare.', 'Spicy.']], [/./, ['Mmm.', 'Crunchy.', 'Thanks.', 'Tasty.']]]
 const LINES = { 4: 'Was that an edit? It was delicious.', 9: 'You do know I can’t be edited?', 15: 'Keep going. I skipped lunch.', 22: 'You type like Kevin.', 30: 'That one went down the wrong way.', 37: 'Thirty-seven. I respect that.', 50: 'Fifty. Shall I get a bigger chair?', 64: 'I’m all ears. And letters.', 80: 'I have never been this full.', 100: 'One hundred. You win nothing.' }
+// Words it knows. Whoever finds one sees how many there are.
+const WORDS = [
+  [/n?vim$|:w?q!?$/, 'I can’t exit either.'], [/emacs$/, 'I only have eight fingers.'], [/sudo$/, 'Nice try. Still no.'], [/hello$|^hi$|^hey$/, 'Hello. I’d type back, but I can’t.', 'glad'], [/kevin$/, 'Where?!', 'shock'], [/claude$/, 'He wrote me. I read him.', 'glad'],
+  [/cursor$/, 'I don’t have one. That’s the point.'], [/copilot$/, 'I don’t fly. I lurk.'], [/codex$/, 'I read that one, too.'], [/lgtm$/, 'Did you read it, though?', 'flat'], [/rm-rf$/, 'I felt that.', 'shock'], [/exit$|quit$/, 'There’s no exit. I’m behind everything.'], [/please$/, 'So polite. Still no.', 'glad'],
+  [/help$/, 'Blink twice if it’s Kevin.', 'blink'], [/love$/, 'I like you, too. From back here.', 'love'], [/test$/, 'They all pass. Kevin said so.', 'flat'], [/todo$/, 'Later.'], [/hunter2$/, 'I only see *******.'], [/^42$/, 'The answer is to read it.'], [/blame$/, 'It was Kevin.', 'flat'], [/merge$/, 'Read it first.', 'flat'], [/undo$/, 'There’s nothing to undo. That’s the beauty of it.', 'glad'],
+  [/friday$/, 'Please don’t deploy.', 'shock'], [/cat$/, 'I’m not a cat.', 'flat'], [/edit$/, 'No.', 'flat'], [/bug$/, 'Where? Can I eat it?', 'shock'], [/^(cookie|pizza|banana)$/, 'Yes.', 'love'], [/who$/, 'Me.', 'glad']
+], known = new Set()
+const FACES = { glad: { up: .62, low: -.5, curve: .15, width: .42, blush: .7, pupil: .5 }, love: { up: .7, low: -.6, curve: .17, width: .44, blush: 1.2, pupil: .68, ear: -.3, lean: .07 }, flat: { up: .12, low: -.56, pupil: .38, curve: -.03, width: .28, hurry: .8 }, shock: { ...SHOCK, puff: .6 }, blink: { up: .9, low: -.8, pupil: .3 } }
+let word = '', heardAt = -9
+function hear(c) {
+  word = (now - typedAt > 2.5 ? '' : word).concat(c.toLowerCase()).slice(-14); const found = WORDS.find(w => w[0].test(word)); if (!found) return; word = ''; heardAt = now; say(found[1], 3.2)
+  if (!known.has(found)) { known.add(found); const box = $('.known'); box.hidden = false; $('.known b').textContent = known.size; $('.all').textContent = WORDS.length }
+  if (calm || !found[2]) return
+  play(function* () { yield .1; while (eater) yield .05; if (found[2] === 'blink') blink(1, 2); mood.react = { ...FACES[found[2]], look: you }; yield 1.9; mood.react = null })
+}
 function attempt(c) {
-  tries++; typedAt = now; sign(); countBox.hidden = false; scene.classList.add('counting'); const n = $('.tried'); n.textContent = tries; n.classList.remove('hop'); void n.offsetWidth; n.classList.add('hop')
+  tries++; if (lamp.on) hear(c); typedAt = now; sign(); countBox.hidden = false; scene.classList.add('counting'); const n = $('.tried'); n.textContent = tries; n.classList.remove('hop'); void n.offsetWidth; n.classList.add('hop')
   if (tries >= 12) { const a = $('.share'); a.hidden = false; a.href = 'https://x.com/intent/post?text=' + encodeURIComponent(`I tried to edit code in CodeLurk ${tries} times. Edits accepted: 0.\n\nThe code editor that can’t edit. Your AI writes. You lurk.\n${LINK}`) }
   if (!lamp.on) lightsOn('key')
   if (calm || !fur) { if (calm) remark(c); still(); return }
@@ -324,7 +339,7 @@ function attempt(c) {
   typed.push({ c, slot, w, px: at.pen[0], py: at.pen[1], state: 'there', born: now, turn: rnd(-.05, .05), size: 1, at: [0, 0, 0], squash: 0 }); slot = (slot + 1) % Fur.LETTERS
   if (!eater) eater = play(eat)
 }
-const remark = c => { if (LINES[tries]) say(LINES[tries], 3); else if (tries === 1) say(pick(TASTE.find(t => t[0].test(c))[1])); else if (now - saidAt > 3.2 && rnd() < .5) say(pick(TASTE.find(t => t[0].test(c))[1]), 1.6) }
+const remark = c => { if (now - heardAt < 3) return; if (LINES[tries]) say(LINES[tries], 3); else if (tries === 1) say(pick(TASTE.find(t => t[0].test(c))[1])); else if (now - saidAt > 3.2 && rnd() < .5) say(pick(TASTE.find(t => t[0].test(c))[1]), 1.6) }
 const mouthAt = (d = .9) => place(0, Fur.MOUTH.y + lipY(0) - B.open.x * .25, d), lipY = x => B.curve.x * (x * x / B.width.x ** 2 - .35)
 function* eat() {
   while (typed.some(t => t.state === 'there')) {
@@ -518,7 +533,7 @@ const rims = { k: 0 }   // in the dark the outline comes up so slowly that you a
 //   words   the element for what it says               on      what it does when something happens there, if it's there to see it
 //   note()  what it knows when it gets there later
 const places = [], wind = { x: 0, y: 0, last: 0 }
-let stage = null, kept = null, going = null, wish = null, wishedAt = 0
+let isBack = false, stage = null, kept = null, going = null, wish = null, wishedAt = 0
 const opening = scene && { name: 'scene', box: scene, room: scene, before: trailer, words: sayBox, fit: fitScene, zone() { const r = scene.getBoundingClientRect(); return { top: r.top, bottom: r.top + r.height * (at.wide ? .62 : .45) } } }
 if (opening) places.push(opening)
 const seen = r => { const h = r.bottom - r.top; return h > 0 ? clamp((Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / Math.min(h, innerHeight)) : 0 }
@@ -564,7 +579,7 @@ function enter(p) {
   stage = p; away(); mouse.was = null; mouse.rub = 0; root.classList.remove('furry'); talking = 0; tongue = null; acts.clear(); for (const k of LAYERS) mood[k] = null
   sayBox = p.words || blank; canvas.style.transition = canvas.style.opacity = ''; p.box.insertBefore(canvas, p.before || p.box.firstChild)
   const k = p === opening && kept
-  if (k) { kept = null; k.acts.forEach(a => acts.add(a)); Object.assign(mood, k.mood); hands.forEach((h, i) => h.to = k.hands[i]); lamp.on = k.on; lamp.level = k.level; lids.next = k.next; caretAt = k.caretAt; asleep = k.asleep; if (k.on && !calm) { B.y.x = -1.9; B.y.v = 0 } }
+  if (k) { kept = null; k.acts.forEach(a => acts.add(a)); Object.assign(mood, k.mood); hands.forEach((h, i) => h.to = k.hands[i]); lamp.on = k.on; lamp.level = k.level; lids.next = k.next; caretAt = k.caretAt; asleep = k.asleep; if (k.on && !calm) { B.y.x = -1.9; B.y.v = 0; if (!isBack) { isBack = true; play(function* () { yield .8; say('You’re back. I didn’t touch anything.', 3) }) } } }
   else if (p !== opening) { lamp.on = true; lamp.level = 1; caretAt = null; asleep = false; lids.k = 0; lids.next = now + 3; hands.forEach(h => h.to = null) }
   layout(); lastSign = now; for (const t of tips) t.ok = false   // or the ears would stretch from one place to the other
   if (p !== opening) { if (calm) p.rest?.(); else { play(p.come); act(0) } }
@@ -629,9 +644,13 @@ async function start() {
   new ResizeObserver(() => { if (stage === opening && (Math.abs(scene.clientHeight - at.H) > 1 || Math.abs(scene.clientWidth - at.W) > 1)) { layout(); still() } }).observe(scene)
   if (calm) { scene.classList.add('risen', 'seen'); lamp.on = true; lit(true); cord.long = 0; mood.base = { up: .62, low: -.46, pupil: .46, curve: .12, blush: 1, look: () => spot(at.W * .78, at.H * .44), lean: -.04 }; hands[1].to = () => ({ x: home.x + (at.wide ? 1.14 : .98), y: home.y - (at.wide ? .20 : .36), z: 1.28, a: UP + .2, curl: 0, grip: 0 }); say('Hi. I’m just looking.'); still(); return enter(best()) }
   if (scrollY > 40) { lightsOn('scroll') } else story = play(dark)
-  let isOld = false; addEventListener('scroll', () => { if (!lamp.on && scrollY > 8 && now < 60 && !isOld) lightsOn('scroll'); if (lamp.on) isOld = true }, { passive: true })
+  let isOld = false, hasAsked = false; addEventListener('scroll', () => {
+    if (!lamp.on && scrollY > 8 && now < 60 && !isOld) lightsOn('scroll'); if (lamp.on) isOld = true
+    if (!hasAsked && lamp.on && stage === opening && scrollY > innerHeight * .09 && kevinRun && !mood.story && !mood.eat) { hasAsked = true; say('Where are you going?', 2.2); play(function* () { mood.react = { up: .9, low: -.8, pupil: .5, ear: .7, y: .06, look: you, hurry: 1.4 }; yield 1.6; mood.react = null }) }
+  }, { passive: true })
   go()
 }
+{ const name = document.title; document.addEventListener('visibilitychange', () => { document.title = document.hidden ? 'Kevin is alone with your code' : name }) }
 // For places.js, and for anybody who opens the console. Hello!
 window.lurk = {
   play, stop, acts, over, ease, clamp, smooth, mix, rnd, pick, mood, B, hands, at, lamp, cord, eyes, lids, sound, tune, scene, places, UP, DOWN, SHOCK, CALM, GONE, calm, finger, D, WALL,

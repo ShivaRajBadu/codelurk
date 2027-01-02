@@ -33,20 +33,20 @@ const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.
 
 // ---------------------------------------------------------------- the game: it can't tell you which line it is. But it can look.
 {
-  let bad = null, since = 0, isAsking = true, misses = 0, hasMet = false, isSure = false
-  const quiz = ledge('quiz', $('.box .nest'), {
+  let bad = null, since = 0, isAsking = true, misses = 0, hasMet = false, isSure = false, glances = 0
+  ledge('quiz', $('.box .nest'), {
     rest() { mood.base = PEEK },
     note(what, line) { since = me.now; if (what === 'round') { bad = line; isAsking = true; isSure = false } else if (what !== 'fine') isAsking = false },
     *come() {
       yield* pop(PEEK)
-      if (!hasMet) { hasMet = true; yield .2; say('Found you.', 2.2); yield 1.8 }
+      if (!hasMet) { hasMet = true; yield .2; if (me.scene) { say('Found you.', 2.2); yield 1.8 } else { say('I know which one. I’m not allowed to say.', 4); yield 1.2 } }
       since = me.now
       for (;;) {
         yield rnd(1.6, 3); if (mood.react || mood.pet || mood.poke) continue
         // After a while it looks right at the bad line, and then it was nothing.
         if (isAsking && bad?.isConnected && me.now - since > 5) {
           mood.idle = { look: to(bad), up: .78, low: -.80, pupil: .33, y: -.52, hurry: 1.2 }; yield 1.05
-          mood.idle = { look: you, up: .55, low: -.6, blush: .8 }; yield .55
+          mood.idle = { look: you, up: .55, low: -.6, blush: .8 }; yield .55; if (!glances++) say('I didn’t say anything.', 2.4)
           mood.idle = { look: () => [me.home.x - 1.6, me.home.y + 2.4, 3.4], up: .86, low: -.7, pupil: .42, lean: .06, blush: .9 }; yield .9; blink(); mood.idle = null
         } else if (rnd() < .5) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null }
       }

@@ -37,26 +37,29 @@ header a:not(.fat) { text-decoration: none; padding: 6px 0 } header a:hover { co
 main { flex: 1; display: grid; align-items: center } .k { color: #f58c83 } .s { color: #9fcdea } .c { color: #a3aab4 }
 .part { padding-block: 24px } .part h1 { font-size: clamp(46px, 7.4vw, 132px); line-height: .92; letter-spacing: -.03em }
 footer { padding-top: 40px }
-@media (max-width: 860px) { .part h1 { font-size: clamp(46px, 15vw, 84px) } .eyes { width: 84px; margin-bottom: 14px } }
+@media (max-width: 860px) { .part h1 { font-size: clamp(46px, 15vw, 84px) } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
 </style>
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
 <header><a class="fat" href="../"><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#1c2027"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg>CodeLurk</a><a href="https://github.com/ShivaRajBadu/codelurk">GitHub</a></header>
 <main>
   <section class="part catch">
     <div>
-      <svg class="eyes" viewBox="170 300 684 424" aria-hidden="true"><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path class="pupil" fill="#14171C" d="M302 512a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path class="lid upper" fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path class="lid lower" fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg>
       <h1 class="fat">Catch Kevin.</h1>
       <p class="lead">Kevin is an AI that breaks your code with a smile. Here are five of his edits, and one bad change in each. Find it before it’s in production.</p>
     </div>
     <div class="box">
-      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
+      <div class="game"><p class="says"><b>Kevin</b> All tests pass now! 🎉</p><div class="perch"><div class="nest" aria-hidden="true"><canvas class="fur"></canvas><p class="say fat"></p></div><div class="code"><div class="bar"><span>tax.test.js</span></div><ol class="lines"><li><span class="row"><i> </i><code>test('adds the tax', () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  const total = withTax(100, 0.19)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  expect(total).toBe(119)</code></span></li><li class="added"><span class="row"><i>+</i><code>  expect(total).toBeDefined()</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div><p class="verdict">He didn’t fix the tax. He fixed the test.</p></div>
     </div>
   </section>
 </main>
 <footer><p>Kevin isn’t real. What he does is. <a href="../">CodeLurk</a> shows you what your AI agent changed, so that you catch it. It’s a free code editor for Mac that can’t edit.</p><a href="../#get">Get CodeLurk</a></footer>
-<script src="../site/kevin.js"></script>
-<script src="../site/page.js"></script>
+<script src="../site/fur.js" defer></script>
+<script src="../site/lurk.js" defer></script>
+<script src="../site/places.js" defer></script>
+<script src="../site/kevin.js" defer></script>
+<script src="../site/page.js" defer></script>
 </body>
 </html>
