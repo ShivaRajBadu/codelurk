@@ -555,6 +555,7 @@ function ledge(name, nest, acting) {
       at.grips = [-1, 1].map(s => ({ x: at.cx + s * 1.16 * at.S, y: at.edge + 1, ys: [0, 0, 0, 0].map(() => at.edge + 1) }))
       at.ratio = clamp(Math.sqrt((fur?.pixels || (finger ? 1e6 : 1.6e6)) / (at.W * at.H)), 1, 2); resize(); fur?.title(plate, -9, at.edge, at.W + 18, at.H - at.edge + 9)   // the card is a hole in the fur, as the headline is
     } }
+  const card = nest.parentElement; card.addEventListener('pointerenter', e => p.isUnder = e.pointerType === 'mouse'); card.addEventListener('pointerleave', () => p.isUnder = false)
   places.push(p); return p
 }
 // Paws: behind the edge, where nobody sees them, and over it
@@ -562,24 +563,24 @@ const under = h => () => { const b = handHome(h); return { x: b[0], y: b[1] - .5
 const above = h => () => { const b = handHome(h); return { x: b[0], y: b[1] + .30, z: 1.16, a: UP + h.side * .1, curl: .1, grip: 0 } }
 const GONE = -2.35   // how far down it has to be so that not even an ear is seen
 function* duck() {
-  mood.poke = { y: -.12, sy: 1.05, up: .95, low: -.9, pupil: .26, ear: -.4, hurry: 2.4, look: you }; yield .07
-  hands.forEach(h => h.to = under(h)); mood.poke = { y: stage === opening ? -1.95 : GONE, up: .6, low: -.5, ear: .9, hurry: 2.9, look: you }; if (stage === opening) { canvas.style.transition = 'opacity .16s .06s'; canvas.style.opacity = 0 } yield .24
+  mood.poke = { y: -.12, sy: 1.05, up: .95, low: -.9, pupil: .26, ear: -.4, hurry: 2.8, look: you }; yield .05
+  hands.forEach(h => h.to = under(h)); mood.poke = { y: stage === opening ? -1.95 : GONE, up: .6, low: -.5, ear: .9, hurry: 3.4, look: you }; if (stage === opening) { canvas.style.transition = 'opacity .12s .05s'; canvas.style.opacity = 0 } yield .17
   enter(going); going = null
 }
 // The paws first, one after the other. Then an ear, then the eyes, and then it stays as `pose` says.
 function* pop(pose) {
   const [a, b] = rnd() < .5 ? hands : [...hands].reverse(), low = { ...pose, y: GONE, look: you }
-  B.y.x = GONE; B.y.v = 0; mood.base = low; hands.forEach(h => h.to = under(h)); yield .10
-  a.to = above(a); yield .13; a.to = null; sound.tap(); yield .09; b.to = above(b); yield .13; b.to = null; sound.tap(); yield .12
-  mood.base = { ...pose, y: Math.min(pose.y, -.62) - .30, up: .95, low: -.9, pupil: .34, ear: .9, hurry: 1.15, look: you }; yield .42
-  mood.base = pose; blink(1, 2); yield .25
+  B.y.x = GONE; B.y.v = 0; mood.base = low; hands.forEach(h => h.to = under(h)); yield .02
+  a.to = above(a); yield .08; a.to = null; sound.tap(); yield .03; b.to = above(b); yield .08; b.to = null; sound.tap(); yield .03
+  mood.base = { ...pose, y: Math.min(pose.y, -.62) - .30, up: .95, low: -.9, pupil: .34, ear: .9, hurry: 2, look: you }; yield .26
+  mood.base = pose; blink(1, 2); yield .2
 }
 const keep = () => ({ acts: [...acts], mood: { ...mood }, hands: hands.map(h => h.to), on: lamp.on, level: lamp.level, next: lids.next, caretAt, asleep })
 function enter(p) {
   if (!fur || stage === p) return
   if (stage === opening && !kept) kept = keep()
   stage = p; away(); mouse.was = null; mouse.rub = 0; root.classList.remove('furry'); talking = 0; tongue = null; acts.clear(); for (const k of LAYERS) mood[k] = null
-  sayBox = p.words || blank; canvas.style.transition = canvas.style.opacity = ''; p.box.insertBefore(canvas, p.before || p.box.firstChild)
+  sayBox.classList.add('gone'); sayBox = p.words || blank; canvas.style.transition = canvas.style.opacity = ''; p.box.insertBefore(canvas, p.before || p.box.firstChild)
   const k = p === opening && kept
   if (k) { kept = null; k.acts.forEach(a => acts.add(a)); Object.assign(mood, k.mood); hands.forEach((h, i) => h.to = k.hands[i]); lamp.on = k.on; lamp.level = k.level; lids.next = k.next; caretAt = k.caretAt; asleep = k.asleep; if (k.on && !calm) { B.y.x = -1.9; B.y.v = 0; if (!isBack) { isBack = true; play(function* () { yield .8; say('You’re back. I didn’t touch anything.', 3) }) } } }
   else if (p !== opening) { lamp.on = true; lamp.level = 1; caretAt = null; asleep = false; lids.k = 0; lids.next = now + 3; hands.forEach(h => h.to = null) }
@@ -589,11 +590,14 @@ function enter(p) {
   still()
 }
 const blank = document.createElement('p')
-// It goes where most can be seen of it, and rather stays where it is. The scene at the top comes first.
+// It goes where most can be seen of it, and rather stays where it is. The scene at the top comes first, then the card under the mouse.
+let held = null, heldTill = 0
 function best() {
-  let to = stage, least = 1e9
+  let to = stage, least = 1e9; if (held && performance.now() < heldTill && seen(held.box.getBoundingClientRect())) return held
+  if (opening && seen(opening.zone()) > .6) return opening
+  for (const p of places) if (p.isUnder && seen(p.zone()) > .4) return p
   for (const p of places) {
-    const r = p.zone(), part = seen(r); if (p === opening && part > .6) return p
+    const r = p.zone(), part = seen(r)
     if (part < (p === stage ? .3 : .55)) continue
     const far = Math.abs((r.top + r.bottom) / 2 - innerHeight * .42) - (p === stage ? 170 : 0); if (far < least) { least = far; to = p }
   }
@@ -602,7 +606,14 @@ function best() {
 // Waits for a moment, so that it doesn't try to be everywhere while somebody rushes past.
 function choose(t) {
   if (going) return; const p = best()
-  if (p !== wish) { wish = p; wishedAt = t } else if (p && p !== stage && t - wishedAt > 110) { if (stage && seen(stage.zone()) > .05) { if (stage === opening) kept = keep(); acts.clear(); going = p; play(duck) } else enter(p) }
+  if (p !== wish) { wish = p; wishedAt = t } else if (p && p !== stage && t - wishedAt > 70) { if (stage && seen(stage.zone()) > .2) { if (stage === opening) kept = keep(); acts.clear(); going = p; play(duck) } else enter(p) }
+}
+
+// Somebody needs it right now: it drops everything and is there, even if that place is half out of sight.
+function call(name, seconds = 4) {
+  const p = places.find(p => p.name === name); if (!p || !fur?.eyes || calm) return false; held = p; heldTill = performance.now() + seconds * 1000
+  if (stage !== p) { if (stage === opening && !going) kept = keep(); going = null; enter(p) }
+  return true
 }
 
 // ---------------------------------------------------------------- every frame
@@ -656,7 +667,7 @@ async function start() {
 // For places.js, and for anybody who opens the console. Hello!
 window.lurk = {
   play, stop, acts, over, ease, clamp, smooth, mix, rnd, pick, mood, B, hands, at, lamp, cord, eyes, lids, sound, tune, scene, places, UP, DOWN, SHOCK, CALM, GONE, calm, finger, D, WALL,
-  ledge, pop, under, above, tell, enter, say, blink, spot, you, pointer, place, toWorld, toPx, handHome, crumbs, attempt, pull, still, gulp, mouthAt,
+  ledge, pop, under, above, tell, call, enter, say, blink, spot, you, pointer, place, toWorld, toPx, handHome, crumbs, attempt, pull, still, gulp, mouthAt,
   get now() { return now }, get home() { return home }, set home(h) { home = h }, get stage() { return stage }, get fur() { return fur }, get tongue() { return tongue }, set tongue(t) { tongue = t }, set caret(c) { caretAt = c }, get saidAt() { return saidAt }, get canvas() { return canvas },
   resize, mouse, colour, chew, swallow, burp, hide: () => fur.title(plate, -9, -9, 1, 1), alone: s => lastSign = now - s, stats: () => ({ place: stage?.name, level: tune.level, fine: Math.round(tune.fine), size: [canvas.width, canvas.height], S: at.S })
 }

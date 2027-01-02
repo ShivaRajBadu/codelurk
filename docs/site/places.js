@@ -131,18 +131,19 @@ const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.
       hope(e) { what = e; if (!mood.eat) react(function* () { mood.react = { up: .96, low: -.90, pupil: .66, ear: 1, curve: .12, width: .30, y: .02, look }; B.sy.v += .9; yield 30; end() }) },
       sigh() { if (!mood.eat) react(function* () { mood.react = { up: .30, low: -.62, pupil: .40, ear: -1, curve: -.05, width: .24, look: () => [me.home.x - 2, me.home.y - .4, 3] }; yield 1.3; end() }) },
       eat(row, gone) {
-        what = row; const r = row.getBoundingClientRect(), x = r.left + r.width * .42 + scrollX - at.left, y = r.top + r.height / 2 + scrollY - at.top
+        what = row
         react(function* () {
-          mood.eat = { up: .95, low: -.92, pupil: .6, curve: .05, width: .40, open: .06, ear: .9, y: .10, look: to(row, .42), hurry: 1.8 }; yield .22
-          mood.eat = { ...mood.eat, open: .34, width: .42, y: .24, nod: -.12, hurry: 2.4, sy: 1.06 }; yield .12
+          mood.eat = { up: .95, low: -.92, pupil: .6, curve: .05, width: .40, open: .10, ear: .9, y: .16, look: to(row, .42), hurry: 2.8 }; yield .07
+          mood.eat = { ...mood.eat, open: .34, width: .42, y: .24, nod: -.12, sy: 1.06 }; yield .07; for (let i = 0; i < 15 && B.y.x < -.35; i++) yield .02   // it may still be on its way up
+          const r = row.getBoundingClientRect(), x = r.left + r.width * .42 + scrollX - at.left, y = r.top + r.height / 2 + scrollY - at.top
           // The tongue sticks to the row, and the row comes along.
-          const tongue = me.tongue = { k: 0, point: () => me.toWorld(x, y, me.WALL + .12), wave: rnd(-.6, .6) }; sound.slurp(); yield* over(.13, k => tongue.k = ease.out(k)); tongue.k = 1; yield .06; row.classList.add('caught'); yield .05
+          const tongue = me.tongue = { k: 0, point: () => me.toWorld(x, y, me.WALL + .12), wave: rnd(-.6, .6) }; sound.slurp(); yield* over(.11, k => tongue.k = ease.out(k)); tongue.k = 1; yield .03; row.classList.add('caught'); yield .04
           const turn = pick([-1, 1]) * rnd(6, 14), hold = () => { const m = me.place(0, -.33 - B.open.x * .4, .95), c = tongue.point(), p = me.toPx(...m.map((v, i) => mix(v, c[i], tongue.k))), small = me.smooth(.62, .04, tongue.k); row.style.transform = `translate(${p[0] - x}px,${p[1] - y}px) rotate(${turn * small}deg) scale(${mix(1, .08, small)})` }
           // 940 MB don't come at the first pull.
-          for (let i = eaten ? 3 : 0; i < 3; i++) { mood.eat = { ...mood.eat, up: .2, low: -.25, arch: .2, y: .34, nod: -.2, sy: 1.08, hurry: 3 }; sound.tap(); yield* over(.13, k => { tongue.k = 1 - .09 * ease.out(k) * (1 + i * .5); hold() }); mood.eat = { ...mood.eat, up: .6, y: .16, nod: 0, sy: .98 }; yield* over(.15, k => { tongue.k = 1 - .09 * (1 - ease.both(k)) * (1 + i * .5); hold() }) }
-          mood.eat = { ...mood.eat, up: .95, low: -.92, arch: 0, y: .16, nod: -.06, sy: .98 }; yield* over(.30, k => { tongue.k = 1 - ease.in(k); hold() })
-          me.tongue = null; gone(); B.fat.v += .9; B.sy.v -= 2; crumbs(8); sound.munch(); mood.eat = { ...mood.eat, open: 0, y: -.02, hurry: 1.2 }
-          yield* me.chew(7); say(eaten++ ? 'Tastes like Tab.' : 'Mmm. 940 MB.', 2.4); yield* me.swallow(); if (eaten > 1) { yield .5; yield* me.burp(); mood.eat = null; yield .4; say('Two editors in me, and I still can’t edit.', 4.5); yield* joy(2); mood.react = { ...GLAD, y: -.02, look: you }; yield 2 }
+          for (let i = eaten ? 3 : 0; i < 3; i++) { mood.eat = { ...mood.eat, up: .2, low: -.25, arch: .2, y: .34, nod: -.2, sy: 1.08, hurry: 3 }; sound.tap(); yield* over(.10, k => { tongue.k = 1 - .09 * ease.out(k) * (1 + i * .5); hold() }); mood.eat = { ...mood.eat, up: .6, y: .16, nod: 0, sy: .98 }; yield* over(.11, k => { tongue.k = 1 - .09 * (1 - ease.both(k)) * (1 + i * .5); hold() }) }
+          mood.eat = { ...mood.eat, up: .95, low: -.92, arch: 0, y: .16, nod: -.06, sy: .98 }; yield* over(.25, k => { tongue.k = 1 - ease.in(k); hold() })
+          me.tongue = null; eaten++; gone(); B.fat.v += .9; B.sy.v -= 2; crumbs(8); sound.munch(); mood.eat = { ...mood.eat, open: 0, y: -.02, hurry: 1.2 }
+          yield* me.chew(7); say(eaten > 1 ? 'Tastes like Tab.' : 'Mmm. 940 MB.', 2.4); yield* me.swallow(); if (eaten > 1) { yield .5; yield* me.burp(); mood.eat = null; yield .4; say('Two editors in me, and I still can’t edit.', 4.5); yield* joy(2); mood.react = { ...GLAD, y: -.02, look: you }; yield 2 }
           mood.eat = null; end() })
       },
       more() { say('Mmpf!', 1.4) },

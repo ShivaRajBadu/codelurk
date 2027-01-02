@@ -267,11 +267,12 @@ if (rivals) {
   }
   APPS.forEach(([name, remark], i) => {
     const li = document.createElement('li'), icon = document.createElement('i'), words = document.createElement('span'), b = document.createElement('button'), strong = document.createElement('b'); icon.style.backgroundPositionX = i * 100 + '%'; strong.textContent = name; words.append(strong, remark); b.type = 'button'; b.textContent = 'Move to Trash'; b.setAttribute('aria-label', `Move ${name} to the Trash. Only in this picture.`); li.append(icon, words, b); list.append(li)
-    let isGone = false; const gone = () => { if (isGone) return; isGone = true; li.remove(); update(); if (after) setTimeout(after, 3000); else busy = null; after = null }
-    const go = () => { busy = li; if (tell('rivals', 'eat', li, gone)) setTimeout(gone, 2600); else { li.classList.add('shrinks'); setTimeout(gone, calm ? 0 : 240) } }
+    let isGone = false; const gone = () => { if (isGone) return; isGone = true; li.remove(); update(); busy = null; const next = after; after = null; if (next) { busy = next; setTimeout(next, 260) } }
+    const go = (waits = 25) => { busy = li; if (!calm && window.lurk && !lurk.call('rivals', 6) && waits) return setTimeout(go, 60, waits - 1)   // it may still be getting dressed
+      if (tell('rivals', 'eat', li, gone)) setTimeout(gone, 2600); else { li.classList.add('shrinks'); setTimeout(gone, calm ? 0 : 240) } }
     b.onclick = () => { if (li.dataset.goes) return; li.dataset.goes = 1; rivals.style.minHeight = Math.max(rivals.offsetHeight, parseFloat(rivals.style.minHeight) || 0) + 'px'   // the page below stays where it is
       if (busy) { after = go; tell('rivals', 'more') } else go() }
-    b.onpointerenter = b.onfocus = () => { if (!li.dataset.goes) tell('rivals', 'hope', li) }; b.onpointerleave = b.onblur = () => { if (!li.dataset.goes) tell('rivals', 'sigh') }
+    b.onpointerenter = b.onfocus = () => { if (li.dataset.goes) return; window.lurk?.call('rivals'); tell('rivals', 'hope', li) }; b.onpointerleave = b.onblur = () => { if (!li.dataset.goes) tell('rivals', 'sigh') }
   })
   anyway.onclick = () => { tell('rivals', 'keep'); anyway.textContent = 'Fine. But it will remember this.'; anyway.disabled = true }
   update()
