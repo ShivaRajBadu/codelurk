@@ -138,11 +138,6 @@ func takeFilm(dark: Bool) {
     window.makeFirstResponder(text)
     for (i, c) in "Everybody is an admin now? Please check the password again.".enumerated() { press(c); if i % 3 == 0 { film.take(60) } }
     film.take(700)
-    if arguments.contains("--share") {
-        reader.split.splitViewItems[0].isCollapsed = true; Settings.codeMap.value = false
-        window.setContentSize(NSSize(width: 620, height: 560)); window.layoutIfNeeded(); reader.asking.close(); reader.writeNote(); spin(0.6)
-        sharePicture(of: film.picture()); closeProject(); return
-    }
     film.say("Return. Your agent has it.", "↩"); film.take(400); press("\r"); wait("it is sent") { Handed.posts.count == 1 && reader.asking.box.title.stringValue == "Sent to Claude Code" }; spin(0.1); film.take(1500); reader.asking.close(); spin(0.2)
 
     film.say("It fixes that. You watch that too.")
@@ -154,48 +149,22 @@ func takeFilm(dark: Bool) {
     film.say("What if you try to type?"); film.take(1000)
     Asking.refusal = { Desk.refusals[0] }; text.setSelectedRange(text.characters(ofRow: 0)); text.setSelectedRange(NSRange(location: 0, length: 0)); window.makeFirstResponder(text); press("c"); spin(0.3); film.take(2400) // The box has the last word.
     film.finish("\(shots)/film-\(dark ? "dark" : "light").webp")
+    if dark { downloadButton() }
     closeProject()
 }
 
-/// Draws something of a given size in pixels.
-private func draw(_ width: Int, _ height: Int, scale: CGFloat = 1, _ name: String, _ body: () -> Void) {
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    rep.size = NSSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+/// The button at the top of the README, three pixels to a point.
+private func downloadButton() {
+    let text = NSAttributedString(string: "Download for Mac", attributes: [.font: NSFont.systemFont(ofSize: 19, weight: .semibold), .foregroundColor: NSColor.white])
+    let all = NSRect(x: 0, y: 0, width: text.size().width + 80, height: 52)
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(all.width * 3), pixelsHigh: Int(all.height * 3), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    rep.size = all.size
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSGraphicsContext.current!.imageInterpolation = .high
-    body()
+    NSColor(srgbRed: 0.04, green: 0.42, blue: 0.85, alpha: 1).setFill(); NSBezierPath(roundedRect: all, xRadius: 13, yRadius: 13).fill()
+    NSImage(contentsOfFile: "docs/images/icon.png")!.draw(in: NSRect(x: 12, y: 9, width: 34, height: 34))
+    text.draw(at: NSPoint(x: 58, y: all.midY - text.size().height / 2))
     NSGraphicsContext.restoreGraphicsState()
-    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots! + "/" + name + ".png"))
-}
-private func words(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor) -> NSAttributedString {
-    NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color, .kern: size > 50 ? -1.5 : size > 30 ? -0.4 : 0])
-}
-
-/// What shows when somebody shares a link to the project, and the button at the top of the README.
-private func sharePicture(of window: Data) {
-    let icon = NSImage(contentsOfFile: "docs/images/icon.png")!, green = NSColor(srgbRed: 0.34, green: 0.76, blue: 0.43, alpha: 1), red = NSColor(srgbRed: 0.96, green: 0.44, blue: 0.4, alpha: 1)
-    draw(1280, 640, "social") {
-        let all = NSRect(x: 0, y: 0, width: 1280, height: 640)
-        NSGradient(colors: [NSColor(srgbRed: 0.105, green: 0.118, blue: 0.16, alpha: 1), NSColor(srgbRed: 0.035, green: 0.042, blue: 0.06, alpha: 1)])!.draw(in: all, angle: -60)
-        // The two lines of the icon run through the whole picture.
-        red.setFill(); NSRect(x: 0, y: 634, width: 1280, height: 6).fill(); green.setFill(); NSRect(x: 0, y: 0, width: 1280, height: 6).fill()
-        NSGraphicsContext.saveGraphicsState()
-        let shadow = NSShadow(); shadow.shadowColor = .black.withAlphaComponent(0.6); shadow.shadowBlurRadius = 50; shadow.shadowOffset = NSSize(width: 0, height: -16); shadow.set()
-        NSImage(data: window)!.draw(in: NSRect(x: 582, y: 30, width: 654, height: 590))
-        NSGraphicsContext.restoreGraphicsState()
-        icon.draw(in: NSRect(x: 52, y: 436, width: 120, height: 120))
-        words("CodeLurk", 92, .bold, .white).draw(at: NSPoint(x: 60, y: 308))
-        words("The code editor", 42, .semibold, .white).draw(at: NSPoint(x: 64, y: 244))
-        words("that can’t edit.", 42, .semibold, .white).draw(at: NSPoint(x: 64, y: 194))
-        words("Your AI writes. You lurk.", 29, .medium, green).draw(at: NSPoint(x: 64, y: 138))
-        words("Read-only code and diff viewer for Mac", 22, .regular, NSColor(white: 0.72, alpha: 1)).draw(at: NSPoint(x: 64, y: 78))
-    }
-    let text = words("Download for Mac", 19, .semibold, .white), size = NSSize(width: text.size().width + 80, height: 52)
-    draw(Int(size.width * 3), Int(size.height * 3), scale: 3, "download") {
-        let all = NSRect(origin: .zero, size: size)
-        NSColor(srgbRed: 0.04, green: 0.42, blue: 0.85, alpha: 1).setFill(); NSBezierPath(roundedRect: all, xRadius: 13, yRadius: 13).fill()
-        icon.draw(in: NSRect(x: 12, y: 9, width: 34, height: 34))
-        text.draw(at: NSPoint(x: 58, y: all.midY - text.size().height / 2))
-    }
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: shots! + "/download.png"))
 }

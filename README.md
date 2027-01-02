@@ -1,10 +1,8 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="120" alt="The CodeLurk icon: two eyes between a removed and an added line of code">
+<a href="https://shivarajbadu.github.io/codelurk/"><img src="docs/images/banner.webp" alt="CodeLurk, the code editor that can’t edit. Your AI writes. You lurk. Beside the words, a furry creature with big eyes leans in and waves"></a>
 
 # CodeLurk
-
-### The code editor that can’t edit.<br>Your AI writes. You lurk.
 
 CodeLurk is a free, open-source **code viewer and diff viewer for Mac**, made for reading what AI writes.<br>
 It shows what Claude Code, Codex, Cursor or any other agent changed, while it’s still typing.
@@ -13,7 +11,7 @@ It shows what Claude Code, Codex, Cursor or any other agent changed, while it’
 
 <sub>macOS 13 or later · Apple silicon and Intel · 2.7 MB · no account · no telemetry</sub>
 
-[Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)
+[Meet the creature](https://shivarajbadu.github.io/codelurk/) · [Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)
 
 </div>
 
@@ -62,6 +60,8 @@ native Mac app, not a browser in disguise: no extensions to update, and no `Code
 <br>It didn’t fix the tax. It fixed the test, which is now happy with any number. Your customers won’t be.
 
 </details>
+
+Too easy? [Try five of them against the clock](https://shivarajbadu.github.io/codelurk/kevin/).
 
 ## See what Claude Code, Codex or Cursor changed
 
