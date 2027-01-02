@@ -49,7 +49,7 @@ The checks use the real window, so you’ll see it for a moment. To run only one
 
 ## How the code is written
 
-- `Sources/ReaderCore` reads, compares and colours, and knows nothing about windows. `Sources/ReaderUI` is what you see. The checks are in
+- `Sources/ReaderCore` reads, compares and colors, and knows nothing about windows. `Sources/ReaderUI` is what you see. The checks are in
   `CoreChecks` and `UIChecks`.
 - It’s Swift and AppKit, and short. Comments say why, not what, in plain words. So do the texts in the app.
 - Every change comes with a check that fails without it.

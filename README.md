@@ -11,7 +11,8 @@ It shows what Claude Code, Codex, Cursor or any other agent changed, while it’
 
 <sub>macOS 13 or later · Apple silicon and Intel · 3.1 MB · no account · no telemetry</sub>
 
-[Meet the creature](https://shivarajbadu.github.io/codelurk/) · [Try it in your browser](https://shivarajbadu.github.io/codelurk/#what) · [Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)
+[Meet the creature](https://shivarajbadu.github.io/codelurk/) · [Try it in your browser](https://shivarajbadu.github.io/codelurk/#what) · [Install](#install) · [Shortcuts](#shortcuts) · [Questions](#questions) · [How it works](docs/details.md)<br>
+<sub>English · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)</sub>
 
 </div>
 
@@ -25,7 +26,7 @@ It shows what Claude Code, Codex, Cursor or any other agent changed, while it’
 curl -fsSL https://raw.githubusercontent.com/ShivaRajBadu/codelurk/main/install.sh | sh
 ```
 
-<sub>One line in Terminal. No password, no warning from macOS. [Read it first](install.sh), or [install by hand](#install).</sub>
+<sub>One line in Terminal, and no password. [Read it first](install.sh), or [install by hand](#install).</sub>
 
 ## You don’t need an editor to read
 
@@ -173,7 +174,7 @@ something it isn’t, which is known as [Trojan Source](https://trojansource.cod
 - The history of a file, and who changed a line (git blame), **including which AI agent helped**
 - All git worktrees of a project, each in a window of its own, for when one agent isn’t enough trouble
 - Renamed files show as one change, and lock files wait in a group of their own
-- A small map of the whole file, coloured brackets, and lines that show the indentation
+- A small map of the whole file, colored brackets, and lines that show the indentation
 - Tabs, back and forward, search in all files, and light or dark like your Mac
 
 ## Fast, with numbers
@@ -226,8 +227,9 @@ Paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/ShivaRajBadu/codelurk/main/install.sh | sh
 ```
 
-It gets the newest CodeLurk (about 4 MB), puts it in Applications and opens it. No password, and no warning from macOS. Look at
-[what it does](install.sh) first, if you like.
+It gets the newest CodeLurk (about 4 MB), puts it in Applications and opens it. No password, and nothing to allow in System Settings.
+Look at [what it does](install.sh) first, if you like. If you rarely use Terminal, macOS even insists on that and
+[blocks the paste](https://support.apple.com/127377). Once you trust the line, choose **Paste Anyway**.
 
 <details>
 <summary><b>Or by hand</b></summary>
@@ -407,9 +409,9 @@ Did CodeLurk catch your AI doing something silly? A star helps other people catc
 
 Bugs, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: what we merge belongs to CodeLurk afterwards.
 
-## Licence
+## License
 
-[Apache 2.0](LICENSE). Use it, change it, share it, sell it. Just don’t add editing.<br><sub>(You may. It’s the Apache licence. We’d just
-be sad.) Versions up to 0.3.0 came out under the MIT licence, and they keep it.</sub>
+[Apache 2.0](LICENSE). Use it, change it, share it, sell it. Just don’t add editing.<br><sub>(You may. It’s the Apache license. We’d just
+be sad.) Versions up to 0.3.0 came out under the MIT license, and they keep it.</sub>
 
 <sub>Not affiliated with Anthropic, OpenAI, Microsoft, Google or Cursor. We only watch.</sub>

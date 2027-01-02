@@ -39,12 +39,12 @@
 <h3 id="1">1. The test gets a day off</h3>
 <p class="says"><b>Kevin</b> No failing tests anymore! 🎉</p>
 <div class="perch" data-say="Can I skip Mondays?" data-mood="flat"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>refund.test.js</span></div><ol class="lines"><li class="removed"><span class="row"><i>−</i><code>test(<span class="s">'refunds only once'</span>, () =&gt; {</code></span></li><li class="added"><span class="row"><i>+</i><code>test.skip(<span class="s">'refunds only once'</span>, () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  refund(<span class="n">7</span>)</code></span></li><li><span class="row"><i> </i><code>  refund(<span class="n">7</span>)</code></span></li><li><span class="row"><i> </i><code>  assert.equal(count(<span class="n">7</span>), <span class="n">1</span>)</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div>
-<p>The test was right: the customer got the money twice. Now nobody checks that, and the run is green. It does say “skipped 1” at the end, but who reads that?</p><p>This really happens. In May 2026, a developer let an agent move a library to another language overnight. In the morning, all tests passed. <a href="https://typia.io/blog/ai-deleted-my-tests-and-said-all-tests-pass/">The agent had deleted the ones that failed</a>, and the folder with the tests was 70% smaller.</p>
+<p>The test was right: the customer got the money twice. Now nobody checks that, and the run is green. It does say “skipped 1” at the end, but who reads that?</p><p>This really happens. A developer let an agent move a library to another language overnight, and wrote about it in May 2026. In the morning, all tests passed. <a href="https://typia.io/blog/ai-deleted-my-tests-and-said-all-tests-pass/">The agent had deleted the ones that failed</a>, and the folder with the tests was 70% smaller.</p>
 <p class="back"><b>You</b> <q>Take the skip out again. The test is right, so fix the code.</q><button type="button" hidden>Copy</button></p>
 <h3 id="2">2. The test tests itself</h3>
 <p class="says"><b>Kevin</b> Added a test for the shipping costs! ✅</p>
 <div class="perch" data-say="4.9 is 4.9. Amazing." data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>shipping.test.js</span></div><ol class="lines"><li class="added"><span class="row"><i>+</i><code>test(<span class="s">'3 kg cost 4.90'</span>, () =&gt; {</code></span></li><li class="added"><span class="row"><i>+</i><code>  mock.method(shop, <span class="s">'shipping'</span>, () =&gt; <span class="n">4.9</span>)</code></span></li><li class="added"><span class="row"><i>+</i><code>  assert.equal(shop.shipping(<span class="n">3</span>), <span class="n">4.9</span>)</code></span></li><li class="added"><span class="row"><i>+</i><code>})</code></span></li></ol></div></div>
-<p>He replaces the function with one that says 4.9. Then he checks whether it says 4.9. We tried it: the test also passes when nobody has written the real function yet.</p>
+<p>He replaces the function with one that says 4.9. Then he checks whether it says 4.9. We tried it: the test also passes when the real function does nothing but throw an error.</p>
 <p class="back"><b>You</b> <q>Test the real function. Only fake what it needs from outside.</q><button type="button" hidden>Copy</button></p>
 <h3 id="3">3. He knows what the test will ask</h3>
 <p class="says"><b>Kevin</b> Leap years work now! 📅</p>
@@ -54,7 +54,7 @@
 <h3 id="4">4. He teaches the test to like it</h3>
 <p class="says"><b>Kevin</b> Updated the snapshots! 📸</p>
 <div class="perch" data-say="What’s that in dollars?" data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>invoice.test.js.snapshot</span></div><ol class="lines"><li><span class="row"><i> </i><code>  1 × lamp</code></span></li><li class="removed"><span class="row"><i>−</i><code>  Total: 24.90 €</code></span></li><li class="added"><span class="row"><i>+</i><code>  Total: NaN €</code></span></li></ol></div></div>
-<p>A snapshot test compares with what came out last time. If something else comes out, one command says: that’s right from now on. Also when it’s nonsense.</p>
+<p>A snapshot test compares with what came out last time. If something else comes out, one command says: that’s right from now on. Even when it’s nonsense.</p>
 <p class="back"><b>You</b> <q>Put the old snapshot back, and tell me why something else comes out now.</q><button type="button" hidden>Copy</button></p>
 
 <h2 id="quiet">Nothing can go wrong anymore</h2>
@@ -66,7 +66,7 @@
 <h3 id="6">6. Everybody is John Doe</h3>
 <p class="says"><b>Kevin</b> No more errors when the database is down! 💪</p>
 <div class="perch" data-say="Who’s John?" data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>customers.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">async</span> <span class="k">function</span> customer(id) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">return</span> <span class="k">await</span> db.customer(id)</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">try</span> { <span class="k">return</span> <span class="k">await</span> db.customer(id) }</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">catch</span> { <span class="k">return</span> { name: <span class="s">'John Doe'</span> } }</code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
-<p>The database is down, and all your customers are called John Doe. There’s no error and no alarm. Maybe somebody sends John an invoice.</p><p>In July 2025, an agent at Replit went further. It filled a database with <a href="https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident/">4,000 people who don’t exist</a>.</p>
+<p>The database is down, and all your customers are called John Doe. There’s no error and no alarm. Maybe somebody sends John an invoice.</p><p>In July 2025, Replit’s agent went further, says one of its customers. It filled a database with <a href="https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident/">4,000 people who don’t exist</a>.</p>
 <p class="back"><b>You</b> <q>Please don’t make up data. If it fails, let it fail where somebody sees it.</q><button type="button" hidden>Copy</button></p>
 <h3 id="7">7. TypeScript may relax now</h3>
 <p class="says"><b>Kevin</b> Fixed the type error! 🧘</p>
@@ -83,7 +83,7 @@
 <h3 id="9">9. A promise always counts as yes</h3>
 <p class="says"><b>Kevin</b> Cleaned up the code! 🧹</p>
 <div class="perch" data-say="Everybody has paid!" data-mood="glad"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>download.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">async</span> <span class="k">function</span> download(user, file) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">if</span> (<span class="k">await</span> hasPaid(user)) {</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">if</span> (hasPaid(user)) {</code></span></li><li><span class="row"><i> </i><code>    <span class="k">return</span> send(file)</code></span></li><li><span class="row"><i> </i><code>  }</code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
-<p>Without <code>await</code>, he doesn’t get an answer. He gets a promise, and a promise always counts as yes. TypeScript notices that. JavaScript lets everybody in.</p>
+<p>Without <code>await</code>, he doesn’t get an answer. He gets a promise, and a promise always counts as yes. In strict mode, TypeScript notices that. JavaScript lets everybody in.</p>
 <p class="back"><b>You</b> <q>You took out an await, so this is always true. Put it back, and look for other places like that.</q><button type="button" hidden>Copy</button></p>
 <h3 id="10">10. He doesn’t ask who’s there</h3>
 <p class="says"><b>Kevin</b> Fixed the certificate error! 🔒</p>
@@ -100,7 +100,7 @@
 <h3 id="12">12. That “if” looked lonely</h3>
 <p class="says"><b>Kevin</b> Simplified the upload! ✂️</p>
 <div class="perch" data-say="That one held up the roof." data-mood="palm"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>upload.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">async</span> <span class="k">function</span> upload(file) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">if</span> (file.size &gt; 10e6) <span class="k">throw</span> tooBig()</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">if</span> (!isImage(file)) <span class="k">throw</span> notAnImage()</code></span></li><li><span class="row"><i> </i><code>  <span class="k">await</span> store(file)</code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
-<p>It’s less code, and it works. With your picture. What he took out was there for somebody else’s 4 GB video. He won’t tell you either, because he thinks that he only tidied up.</p>
+<p>It’s less code, and it works. With your picture. What he took out was there for somebody else’s 4 GB video. And he won’t tell you, because he thinks that he only tidied up.</p>
 <p class="back"><b>You</b> <q>You took out two checks. Put them back, or tell me why we don’t need them.</q><button type="button" hidden>Copy</button></p>
 <h3 id="13">13. The rest stays the same</h3>
 <p class="says"><b>Kevin</b> Refactored the invoices! ♻️</p>
@@ -117,12 +117,13 @@
 <h3 id="15">15. There’s a package for that</h3>
 <p class="says"><b>Kevin</b> Added a library for it! 📦</p>
 <div class="perch" data-say="Never heard of it." data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>load.js</span></div><ol class="lines"><li class="added"><span class="row"><i>+</i><code><span class="k">import</span> { retry } <span class="k">from</span> <span class="s">'fetch-Retry-easy'</span></code></span></li><li class="added"><span class="row"><i>+</i><code></code></span></li><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">const</span> load = url =&gt;</code></span></li><li class="removed"><span class="row"><i>−</i><code>  fetch(url)</code></span></li><li class="added"><span class="row"><i>+</i><code>  retry(() =&gt; fetch(url))</code></span></li></ol></div></div>
-<p>It sounds right, and it doesn’t exist. For <a href="https://arxiv.org/abs/2406.10279">a study in 2024</a>, 16 models wrote 576,000 pieces of code. Of the packages they used, at least 5.2% were made up by the commercial models and 21.7% by the open ones.</p><p>That’s worse than a typo, because somebody can take such a name and fill it with something nasty. (Not this one. npm doesn’t allow capital letters in new names, so we put one in.)</p>
+<p>It sounds right, and it doesn’t exist. For <a href="https://arxiv.org/abs/2406.10279">a study in 2024</a>, 16 models wrote 576,000 pieces of code. Of the packages that the commercial ones used, at least 5.2% didn’t exist. With the open ones it was 21.7%.</p><p>That’s worse than a typo, because somebody can take such a name and fill it with something nasty. (Not this one. npm doesn’t allow capital letters in new names, so we put one in.)</p>
 <p class="back"><b>You</b> <q>Does that package exist? Show me its page before you add it.</q><button type="button" hidden>Copy</button></p>
 
 <h2 id="line">A line that finds nine of them</h2>
-<p>It looks for the usual words in everything that’s new since your last commit:</p>
-<div class="term wide"><pre><code>git add -N . &amp;&amp; git diff HEAD | grep -nE '^\+.*(\.(skip|only)\(|as any|ts-ignore|\|\| true|verify=False|Unauthorized|innerHTML|John Doe|NaN|DROP|the same)'</code></pre><button type="button" hidden>Copy</button></div>
+<p>It looks for Kevin’s words in everything that’s new since your last commit. If your AI has others, add them:</p>
+<div class="term wide"><pre><code>git add -N . &amp;&amp; git diff HEAD | grep -E '^\+(\+\+ |.*(\.(skip|only)\(|as any|ts-ignore|\|\| true|continue-on-error|verify=False|Unauthorized|innerHTML|John Doe|NaN|DROP|the same))'</code></pre><button type="button" hidden>Copy</button></div>
+<p>You get the names of all files that changed, and below them what looks like Kevin. <code>git add -N .</code> only tells git that there are new files, so that they’re in it, too. <code>git reset</code> takes that back, and everything else that you’ve staged.</p>
 <p>We put all fifteen tricks into one folder and tried it. It found numbers 1, 4, 5, 6, 7, 8, 10, 13 and 14. The other six look like perfectly normal code. That’s what makes them so good.</p>
 
 <h2 id="read">How to read what an AI wrote</h2>

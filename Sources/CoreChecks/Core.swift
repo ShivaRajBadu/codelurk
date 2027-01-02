@@ -265,7 +265,7 @@ func checkCore() {
     func write(_ p: String, _ s: String) { try! s.write(toFile: dir + "/" + p, atomically: true, encoding: .utf8) }
     write("a.txt", "one\n"); write("b.txt", "b\n"); write("sub/c.txt", "c\n"); write(".env", "SECRET=1\n")
     for d in ["pkg/clean/in", "pkg/secret", "cache/x", "apps/web/tmp/y", "apps/tmp", "readonly"] { try! fm.createDirectory(atPath: dir + "/" + d, withIntermediateDirectories: true) }
-    write(".gitignore", "# note\ncache/\n/apps/web/tmp\n*.log\nkeepme\n!keepme/a\n")
+    write(".gitignore", "# note\ncache/\n.env\n/apps/web/tmp\n*.log\nkeepme\n!keepme/a\n")
     write("pkg/clean/in/a.txt", "a\n"); write("pkg/secret/.env.local", "S=1\n"); write("pkg/secret/server.key", "k\n"); write("pkg/secret/ok.txt", "ok\n")
     write("cache/x/c.txt", "c\n"); write("apps/web/tmp/y/t.txt", "t\n"); write("apps/tmp/kept.txt", "k\n"); write("readonly/r.txt", "r\n")
     chmod(dir + "/readonly", 0o555)
@@ -300,7 +300,7 @@ func checkCore() {
     wait("old version kept") { base == "one\n" }
     write("new.txt", "n\n"); wait("new file detected") { latest["new.txt"]?.kind == .added }
     write("node_modules/x.js", "x"); write(".env", "SECRET=2\n")
-    wait("secret file change noticed") { latest[".env"]?.kind == .modified }
+    wait("secret file change noticed, also if git ignores it") { latest[".env"]?.kind == .modified }
     check(latest["node_modules/x.js"] == nil, "node_modules ignored")
     var secret = false
     ws.baseline(".env") { if case .unavailable = $0 { Answers.queue.async { secret = true } } }
