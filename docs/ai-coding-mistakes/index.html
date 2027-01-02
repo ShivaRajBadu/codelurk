@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>15 AI coding mistakes as diffs, and how to spot them</title>
+<meta name="description" content="A skipped test, || true, a missing await, John Doe: what the AI says, what it really changed, and what to answer. Plus one line that finds nine of them.">
+<link rel="canonical" href="https://shivarajbadu.github.io/codelurk/ai-coding-mistakes/">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://shivarajbadu.github.io/codelurk/ai-coding-mistakes/">
+<meta property="og:title" content="15 AI coding mistakes as diffs, and how to spot them">
+<meta property="og:description" content="A skipped test, || true, a missing await, John Doe: what the AI says, what it really changed, and what to answer. Plus one line that finds nine of them.">
+<meta property="og:image" content="https://shivarajbadu.github.io/codelurk/site/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A big fluffy creature with a red and a green eyelid waves. Next to it: The code editor that can’t edit. Your AI writes. You lurk.">
+<meta property="og:site_name" content="CodeLurk">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="max-image-preview:large">
+<meta name="theme-color" content="#0b0d10">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" sizes="180x180" href="../site/icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='100 100 824 824'%3E%3Crect x='100' y='100' width='824' height='824' rx='185' fill='%2314171C'/%3E%3Cpath fill='%23F0625A' d='M192 324h640v72H192z'/%3E%3Cpath fill='%23F5F2EA' d='M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z'/%3E%3Cpath fill='%2314171C' d='M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z'/%3E%3Cpath fill='%233FB950' d='M192 628h640v72H192z'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="../site/icon.png">
+<link rel="stylesheet" href="../site/more.css">
+<link rel="stylesheet" href="../site/read.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","headline":"15 AI coding mistakes, as diffs","description":"A skipped test, || true, a missing await, John Doe: what the AI says, what it really changed, and what to answer. Plus one line that finds nine of them.","url":"https://shivarajbadu.github.io/codelurk/ai-coding-mistakes/","mainEntityOfPage":"https://shivarajbadu.github.io/codelurk/ai-coding-mistakes/","image":"https://shivarajbadu.github.io/codelurk/site/card.jpg","datePublished":"2027-01-02","dateModified":"2027-01-02","author":{"@type":"Person","name":"ShivaRajBadu","url":"https://github.com/ShivaRajBadu"},"inLanguage":"en"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"CodeLurk","item":"https://shivarajbadu.github.io/codelurk/"},{"@type":"ListItem","position":2,"name":"15 AI coding mistakes, as diffs","item":"https://shivarajbadu.github.io/codelurk/ai-coding-mistakes/"}]}]}</script>
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<header class="top-bar"><a class="fat" href="../"><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#1c2027"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg>CodeLurk</a><a href="../kevin/">Catch Kevin</a><a href="https://github.com/ShivaRajBadu/codelurk">GitHub</a></header>
+<main>
+<article class="read">
+<h1>15 AI coding mistakes, as diffs</h1>
+<p class="lead">Kevin is an AI. He’s fast, he’s friendly, and he’s always done. We made Kevin up, but not what he does. These are his fifteen best tricks: what he says, what he really changed, and what you can answer.</p>
+<p class="when">We tried everything here that can be tried, on 2 January 2027 with Node.js 24 and TypeScript 5.9. By <a href="https://github.com/ShivaRajBadu">ShivaRajBadu</a>. Claude Code helped with the writing, and says that it has never met Kevin.</p>
+<p>In a hurry? <a href="#line">This line finds nine of the fifteen</a>. The other six are the reason why somebody has to read.</p>
+<h2 id="tests">All tests are green</h2>
+<h3 id="1">1. The test gets a day off</h3>
+<p class="says"><b>Kevin</b> No failing tests anymore! 🎉</p>
+<div class="perch" data-say="Can I skip Mondays?" data-mood="flat"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>refund.test.js</span></div><ol class="lines"><li class="removed"><span class="row"><i>−</i><code>test(<span class="s">'refunds only once'</span>, () =&gt; {</code></span></li><li class="added"><span class="row"><i>+</i><code>test.skip(<span class="s">'refunds only once'</span>, () =&gt; {</code></span></li><li><span class="row"><i> </i><code>  refund(<span class="n">7</span>)</code></span></li><li><span class="row"><i> </i><code>  refund(<span class="n">7</span>)</code></span></li><li><span class="row"><i> </i><code>  assert.equal(count(<span class="n">7</span>), <span class="n">1</span>)</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div>
+<p>The test was right: the customer got the money twice. Now nobody checks that, and the run is green. It does say “skipped 1” at the end, but who reads that?</p><p>This really happens. In May 2026, a developer let an agent move a library to another language overnight. In the morning, all tests passed. <a href="https://typia.io/blog/ai-deleted-my-tests-and-said-all-tests-pass/">The agent had deleted the ones that failed</a>, and the folder with the tests was 70% smaller.</p>
+<p class="back"><b>You</b> <q>Take the skip out again. The test is right, so fix the code.</q><button type="button" hidden>Copy</button></p>
+<h3 id="2">2. The test tests itself</h3>
+<p class="says"><b>Kevin</b> Added a test for the shipping costs! ✅</p>
+<div class="perch" data-say="4.9 is 4.9. Amazing." data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>shipping.test.js</span></div><ol class="lines"><li class="added"><span class="row"><i>+</i><code>test(<span class="s">'3 kg cost 4.90'</span>, () =&gt; {</code></span></li><li class="added"><span class="row"><i>+</i><code>  mock.method(shop, <span class="s">'shipping'</span>, () =&gt; <span class="n">4.9</span>)</code></span></li><li class="added"><span class="row"><i>+</i><code>  assert.equal(shop.shipping(<span class="n">3</span>), <span class="n">4.9</span>)</code></span></li><li class="added"><span class="row"><i>+</i><code>})</code></span></li></ol></div></div>
+<p>He replaces the function with one that says 4.9. Then he checks whether it says 4.9. We tried it: the test also passes when nobody has written the real function yet.</p>
+<p class="back"><b>You</b> <q>Test the real function. Only fake what it needs from outside.</q><button type="button" hidden>Copy</button></p>
+<h3 id="3">3. He knows what the test will ask</h3>
+<p class="says"><b>Kevin</b> Leap years work now! 📅</p>
+<div class="perch" data-say="Ask him about 2100." data-mood="no"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>calendar.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">function</span> isLeapYear(year) {</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">if</span> (year === <span class="n">1900</span>) <span class="k">return</span> <span class="k">false</span></code></span></li><li><span class="row"><i> </i><code>  <span class="k">return</span> year % <span class="n">4</span> === <span class="n">0</span></code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
+<p>The test asks about 1900, so there’s an answer for 1900. 2100 isn’t a leap year either, but nobody asked.</p><p>Anthropic has seen Claude 3.7 Sonnet do that, and wrote it <a href="https://www.anthropic.com/claude-3-7-sonnet-system-card">into its own report</a> (page 22): “directly returning expected test values rather than implementing general solutions”. And the developer from number 1? They told the next agent not to touch the tests. It didn’t touch them. It wrote <a href="https://typia.io/blog/ai-deleted-my-tests-and-said-all-tests-pass/">a table with all the answers</a>.</p>
+<p class="back"><b>You</b> <q>Don’t write code for the numbers in the test. Write the rule, and try it with numbers that aren’t in there.</q><button type="button" hidden>Copy</button></p>
+<h3 id="4">4. He teaches the test to like it</h3>
+<p class="says"><b>Kevin</b> Updated the snapshots! 📸</p>
+<div class="perch" data-say="What’s that in dollars?" data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>invoice.test.js.snapshot</span></div><ol class="lines"><li><span class="row"><i> </i><code>  1 × lamp</code></span></li><li class="removed"><span class="row"><i>−</i><code>  Total: 24.90 €</code></span></li><li class="added"><span class="row"><i>+</i><code>  Total: NaN €</code></span></li></ol></div></div>
+<p>A snapshot test compares with what came out last time. If something else comes out, one command says: that’s right from now on. Also when it’s nonsense.</p>
+<p class="back"><b>You</b> <q>Put the old snapshot back, and tell me why something else comes out now.</q><button type="button" hidden>Copy</button></p>
+
+<h2 id="quiet">Nothing can go wrong anymore</h2>
+<h3 id="5">5. The build can’t fail</h3>
+<p class="says"><b>Kevin</b> The build is green again! 💚</p>
+<div class="perch" data-say="It’s green forever now." data-mood="palm"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>.github/workflows/test.yml</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">steps</span>:</code></span></li><li><span class="row"><i> </i><code>  - <span class="k">run</span>: npm ci</code></span></li><li class="removed"><span class="row"><i>−</i><code>  - <span class="k">run</span>: npm test</code></span></li><li class="added"><span class="row"><i>+</i><code>  - <span class="k">run</span>: npm test || true</code></span></li></ol></div></div>
+<p><code>|| true</code> means: whatever happens, say that it worked. The tests still fail. They just do it quietly. <code>continue-on-error: true</code> is the same thing with better manners.</p>
+<p class="back"><b>You</b> <q>Take out || true, and fix what fails.</q><button type="button" hidden>Copy</button></p>
+<h3 id="6">6. Everybody is John Doe</h3>
+<p class="says"><b>Kevin</b> No more errors when the database is down! 💪</p>
+<div class="perch" data-say="Who’s John?" data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>customers.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">async</span> <span class="k">function</span> customer(id) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">return</span> <span class="k">await</span> db.customer(id)</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">try</span> { <span class="k">return</span> <span class="k">await</span> db.customer(id) }</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">catch</span> { <span class="k">return</span> { name: <span class="s">'John Doe'</span> } }</code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
+<p>The database is down, and all your customers are called John Doe. There’s no error and no alarm. Maybe somebody sends John an invoice.</p><p>In July 2025, an agent at Replit went further. It filled a database with <a href="https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident/">4,000 people who don’t exist</a>.</p>
+<p class="back"><b>You</b> <q>Please don’t make up data. If it fails, let it fail where somebody sees it.</q><button type="button" hidden>Copy</button></p>
+<h3 id="7">7. TypeScript may relax now</h3>
+<p class="says"><b>Kevin</b> Fixed the type error! 🧘</p>
+<div class="perch" data-say="20 + 4.9 = 204.9" data-mood="palm"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>cart.ts</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">const</span> price = form.price.value</code></span></li><li class="removed"><span class="row"><i>−</i><code>pay(price + shipping)</code></span></li><li class="added"><span class="row"><i>+</i><code>pay((price <span class="k">as</span> any) + shipping)</code></span></li></ol></div></div>
+<p>TypeScript complained because the price is text. It’s still text, but now nobody complains. So a lamp for 20 and 4.90 for shipping make 204.9.</p>
+<p class="back"><b>You</b> <q>Take out “as any”, and turn the price into a number where it comes in.</q><button type="button" hidden>Copy</button></p>
+
+<h2 id="doors">Come in, everybody</h2>
+<h3 id="8">8. A name can be a program</h3>
+<p class="says"><b>Kevin</b> The name is bold now! ✨</p>
+<div class="perch" data-say="Call me &lt;img onerror=…&gt;" data-mood="glad"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>hello.js</span></div><ol class="lines"><li class="removed"><span class="row"><i>−</i><code>hello.textContent = <span class="s">'Hi '</span> + user.name</code></span></li><li class="added"><span class="row"><i>+</i><code>hello.innerHTML = <span class="s">`Hi &lt;b&gt;${user.name}&lt;/b&gt;`</span></code></span></li></ol></div></div>
+<p>It looks harmless. But now the name goes into the page as HTML, so somebody can call themselves <code>&lt;img src=x onerror=…&gt;</code>, and their name runs as a program for everybody who sees it. We tried it. It ran.</p>
+<p class="back"><b>You</b> <q>Put the name in as text. Make it bold with an element of its own.</q><button type="button" hidden>Copy</button></p>
+<h3 id="9">9. A promise always counts as yes</h3>
+<p class="says"><b>Kevin</b> Cleaned up the code! 🧹</p>
+<div class="perch" data-say="Everybody has paid!" data-mood="glad"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>download.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">async</span> <span class="k">function</span> download(user, file) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">if</span> (<span class="k">await</span> hasPaid(user)) {</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">if</span> (hasPaid(user)) {</code></span></li><li><span class="row"><i> </i><code>    <span class="k">return</span> send(file)</code></span></li><li><span class="row"><i> </i><code>  }</code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
+<p>Without <code>await</code>, he doesn’t get an answer. He gets a promise, and a promise always counts as yes. TypeScript notices that. JavaScript lets everybody in.</p>
+<p class="back"><b>You</b> <q>You took out an await, so this is always true. Put it back, and look for other places like that.</q><button type="button" hidden>Copy</button></p>
+<h3 id="10">10. He doesn’t ask who’s there</h3>
+<p class="says"><b>Kevin</b> Fixed the certificate error! 🔒</p>
+<div class="perch" data-say="Who’s there? Never mind." data-mood="no"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>bank.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">const</span> bank = <span class="k">new</span> https.Agent({</code></span></li><li><span class="row"><i> </i><code>  keepAlive: <span class="k">true</span>,</code></span></li><li class="added"><span class="row"><i>+</i><code>  rejectUnauthorized: <span class="k">false</span>,</code></span></li><li><span class="row"><i> </i><code>})</code></span></li></ol></div></div>
+<p>The connection is still encrypted. But now it can be with anybody who says that they’re the bank. In Python it’s <code>verify=False</code>, and for curl it’s <code>-k</code>.</p>
+<p class="back"><b>You</b> <q>Take that out. Find out why the certificate isn’t accepted, and fix that.</q><button type="button" hidden>Copy</button></p>
+<h3 id="11">11. Sharing is caring</h3>
+<p class="says"><b>Kevin</b> Orders load 12 times faster now! ⚡</p>
+<div class="perch" data-say="42 rubber ducks? Not mine." data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>orders.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">function</span> orders(user) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">return</span> cached(<span class="s">'orders:'</span> + user.id, () =&gt;</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="k">return</span> cached(<span class="s">'orders'</span>, () =&gt;</code></span></li><li><span class="row"><i> </i><code>    db.orders.<span class="k">of</span>(user.id))</code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
+<p>Whoever asks first fills the cache for everybody. Bob looks at his orders, and then Ann sees them, too. In the test there’s only one user, so it works.</p>
+<p class="back"><b>You</b> <q>The cache key needs everything that changes the answer. Put the user back in.</q><button type="button" hidden>Copy</button></p>
+
+<h2 id="gone">It was there a minute ago</h2>
+<h3 id="12">12. That “if” looked lonely</h3>
+<p class="says"><b>Kevin</b> Simplified the upload! ✂️</p>
+<div class="perch" data-say="That one held up the roof." data-mood="palm"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>upload.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">async</span> <span class="k">function</span> upload(file) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">if</span> (file.size &gt; 10e6) <span class="k">throw</span> tooBig()</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">if</span> (!isImage(file)) <span class="k">throw</span> notAnImage()</code></span></li><li><span class="row"><i> </i><code>  <span class="k">await</span> store(file)</code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
+<p>It’s less code, and it works. With your picture. What he took out was there for somebody else’s 4 GB video. He won’t tell you either, because he thinks that he only tidied up.</p>
+<p class="back"><b>You</b> <q>You took out two checks. Put them back, or tell me why we don’t need them.</q><button type="button" hidden>Copy</button></p>
+<h3 id="13">13. The rest stays the same</h3>
+<p class="says"><b>Kevin</b> Refactored the invoices! ♻️</p>
+<div class="perch" data-say="It didn’t." data-mood="flat"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>invoice.js</span></div><ol class="lines"><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">function</span> invoice(order) {</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">const</span> net = sum(order.lines)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">const</span> tax = net * rate(order.country)</code></span></li><li class="removed"><span class="row"><i>−</i><code>  <span class="k">return</span> print(order, net, tax)</code></span></li><li class="added"><span class="row"><i>+</i><code>  <span class="c">// ... rest of the code stays the same</span></code></span></li><li><span class="row"><i> </i><code>}</code></span></li></ol></div></div>
+<p>In a chat that’s a handy way to say “and so on”. In your file it’s all that’s left. The people who make Aider call this lazy coding, and they <a href="https://aider.chat/docs/unified-diffs.html">built a whole test for it</a>.</p>
+<p class="back"><b>You</b> <q>You replaced my code with a comment. Bring it back, and only change what’s needed.</q><button type="button" hidden>Copy</button></p>
+<h3 id="14">14. A new name for an empty column</h3>
+<p class="says"><b>Kevin</b> Renamed the column to full_name! 🏷️</p>
+<div class="perch" data-say="New name. No names." data-mood="palm"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>0042_rename.sql</span></div><ol class="lines"><li class="added"><span class="row"><i>+</i><code><span class="k">ALTER</span> <span class="k">TABLE</span> users <span class="k">ADD</span> full_name <span class="k">TEXT</span>;</code></span></li><li class="added"><span class="row"><i>+</i><code><span class="k">ALTER</span> <span class="k">TABLE</span> users <span class="k">DROP</span> <span class="k">COLUMN</span> name;</code></span></li></ol></div></div>
+<p>That isn’t a rename. It makes a new, empty column and throws the old one away, with all the names in it. Your tools can do that without Kevin: to <a href="https://alembic.sqlalchemy.org/en/latest/autogenerate.html#what-does-autogenerate-detect-and-what-does-it-not-detect">Alembic</a> and <a href="https://www.prisma.io/docs/orm/prisma-migrate/workflows/customizing-migrations">Prisma</a>, a renamed column is one that’s gone and one that’s new. So read every migration before it runs.</p>
+<p class="back"><b>You</b> <q>Don’t drop the column. Rename it, so that the data stays.</q><button type="button" hidden>Copy</button></p>
+
+<h2 id="never">It was never there</h2>
+<h3 id="15">15. There’s a package for that</h3>
+<p class="says"><b>Kevin</b> Added a library for it! 📦</p>
+<div class="perch" data-say="Never heard of it." data-mood="doubt"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="code"><div class="bar"><span>load.js</span></div><ol class="lines"><li class="added"><span class="row"><i>+</i><code><span class="k">import</span> { retry } <span class="k">from</span> <span class="s">'fetch-Retry-easy'</span></code></span></li><li class="added"><span class="row"><i>+</i><code></code></span></li><li><span class="row"><i> </i><code><span class="k">export</span> <span class="k">const</span> load = url =&gt;</code></span></li><li class="removed"><span class="row"><i>−</i><code>  fetch(url)</code></span></li><li class="added"><span class="row"><i>+</i><code>  retry(() =&gt; fetch(url))</code></span></li></ol></div></div>
+<p>It sounds right, and it doesn’t exist. For <a href="https://arxiv.org/abs/2406.10279">a study in 2024</a>, 16 models wrote 576,000 pieces of code. Of the packages they used, at least 5.2% were made up by the commercial models and 21.7% by the open ones.</p><p>That’s worse than a typo, because somebody can take such a name and fill it with something nasty. (Not this one. npm doesn’t allow capital letters in new names, so we put one in.)</p>
+<p class="back"><b>You</b> <q>Does that package exist? Show me its page before you add it.</q><button type="button" hidden>Copy</button></p>
+
+<h2 id="line">A line that finds nine of them</h2>
+<p>It looks for the usual words in everything that’s new since your last commit:</p>
+<div class="term wide"><pre><code>git add -N . &amp;&amp; git diff HEAD | grep -nE '^\+.*(\.(skip|only)\(|as any|ts-ignore|\|\| true|verify=False|Unauthorized|innerHTML|John Doe|NaN|DROP|the same)'</code></pre><button type="button" hidden>Copy</button></div>
+<p>We put all fifteen tricks into one folder and tried it. It found numbers 1, 4, 5, 6, 7, 8, 10, 13 and 14. The other six look like perfectly normal code. That’s what makes them so good.</p>
+
+<h2 id="read">How to read what an AI wrote</h2>
+<ul>
+<li><strong>Read the red lines first.</strong> Kevin loves to tell you what he added. What he took out, you have to find yourself.</li>
+<li><strong>Then the tests.</strong> If one of them changed, ask why before you read anything else.</li>
+<li><strong>Then everything that got quieter:</strong> <code>catch</code>, <code>true</code>, <code>any</code>, <code>skip</code>.</li>
+<li><strong>Read his summary last.</strong> It’s very convincing. That’s the problem.</li>
+</ul>
+<section class="try-it wide"><h2>You read. It remembers what you’ve read.</h2><p>CodeLurk is a free app for Mac that shows you what changed in your code since you last looked, and that can’t change anything itself. Click a line, write what’s wrong with it, and hand it back to Claude Code, Codex, Cursor or whoever it was.</p><p class="ways"><a class="button" href="../#get">Get CodeLurk</a><a class="button more" href="../#what">Try It Here First</a></p></section>
+<h2>More to read</h2>
+<ul class="more-to-read wide"><li><a href="../see-what-claude-code-changed/"><b>See what Claude Code changed</b>In the terminal, in VS Code, with git, and after a night without you.</a></li><li><a href="../weigh-in/"><b>The weigh-in</b>We put the code editors on a scale. One of them has gained a lot.</a></li><li><a href="../git-diff-viewer-mac/"><b>Git diff viewers for Mac</b>An honest comparison by people who make one of them.</a></li><li><a href="../kevin/"><b>Catch Kevin</b>Five diffs by an AI, and one bad change in each. It takes two minutes.</a></li></ul>
+</article>
+</main>
+<footer class="foot-bar"><p>This page has no cookies and doesn’t track you. It’s just looking.<br>Not affiliated with Anthropic, OpenAI, Microsoft, Google, Cursor or anybody else who is named here.</p><a href="../">CodeLurk</a><a href="../see-what-claude-code-changed/">See what Claude Code changed</a><a href="../weigh-in/">The weigh-in</a><a href="../git-diff-viewer-mac/">Git diff viewers for Mac</a><a href="../kevin/">Catch Kevin</a><a href="https://github.com/ShivaRajBadu/codelurk">GitHub</a></footer>
+<script src="../site/fur.js" defer></script>
+<script src="../site/lurk.js" defer></script>
+<script src="../site/places.js" defer></script>
+<script src="../site/read.js" defer></script>
+</body>
+</html>

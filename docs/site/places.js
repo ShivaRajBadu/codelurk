@@ -190,7 +190,8 @@ document.querySelectorAll('.read .perch').forEach((card, i) => {
       yield* pop({ ...PEEK, look })
       // Reads a line from left to right, then the next. Then it looks at you: did you read that?
       for (let n = 0; ; n++) {
-        for (const l of all.slice(0, 4)) { what = l; for (const x of [.08, .3, .55]) { part = x; yield rnd(.22, .34) } }
+        // The first time it’s quick about it, because you may be gone in a moment.
+        for (const l of all.slice(0, hasMet ? 4 : 2)) { what = l; for (const x of hasMet ? [.08, .3, .55] : [.1, .5]) { part = x; yield hasMet ? rnd(.22, .34) : rnd(.16, .24) } }
         if (!hasMet) { hasMet = true; if (line) say(line, 4.5); const m = MOODS[card.dataset.mood]; if (m) react(m); else { mood.idle = { look: you, up: .5, low: -.55 }; yield 1.3; blink(); mood.idle = null } }
         yield rnd(3, 6); while (mood.react || mood.pet || mood.poke) yield .5
         if (rnd() < .6) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null } yield rnd(2, 5)
