@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>There’s nothing here</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0d10">
+<link rel="stylesheet" href="/codelurk/site/more.css">
+<style>
+/* Schibsted Grotesk Black, © The Schibsted Grotesk Project Authors (github.com/schibsted/schibsted-grotesk), SIL Open Font License 1.1 */
+@font-face { font-family: Schibsted; font-weight: 900; font-display: swap; src: url(/codelurk/site/schibsted.woff2) format('woff2') }
+:root { --night: #0b0d10; --cream: #F5F2EA; --dim: #a9a69e; --red: #F0625A; --green: #3FB950; --m: clamp(20px, 4.4vw, 88px) }
+* { box-sizing: border-box; margin: 0 }
+html { background: var(--night); color: var(--cream); -webkit-text-size-adjust: 100% }
+body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; min-height: 100svh; display: flex; flex-direction: column }
+a { color: inherit }
+:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; border-radius: 6px }
+.fat { font-family: Schibsted, -apple-system, system-ui, sans-serif; font-weight: 900; letter-spacing: -.025em }
+body { justify-content: center } h1 { font-size: clamp(44px, 7vw, 120px); line-height: .94; letter-spacing: -.03em } .part { padding-block: 40px } .ways { margin-top: 30px }
+</style>
+</head>
+<body>
+<main class="part">
+  <svg class="eyes" viewBox="170 300 684 424" aria-hidden="true"><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path class="pupil" fill="#14171C" d="M302 512a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path class="lid upper" fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path class="lid lower" fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg>
+  <h1 class="fat">There’s nothing here.</h1>
+  <p class="lead">I’d know. I was looking.</p>
+  <p class="ways"><a class="button" href="/codelurk/">Back to CodeLurk</a><a class="button more" href="/codelurk/kevin/">Catch Kevin</a></p>
+</main>
+<script>addEventListener('pointermove', e => { const p = document.querySelector('.pupil'), r = p.ownerSVGElement.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, d = Math.hypot(x, y) || 1, f = Math.min(1, d / 220); p.style.transform = `translate(${x / d * 78 * f}px, ${y / d * 34 * f}px)` })</script>
+</body>
+</html>

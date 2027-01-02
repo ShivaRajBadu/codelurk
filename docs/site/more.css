@@ -1,0 +1,111 @@
+/* Everything below the opening scene, and the page of the game. The colours and sizes come from the page itself. */
+.part { position: relative; z-index: 3; padding: clamp(84px, 15vh, 190px) var(--m) 0; background: var(--night) }
+.part h2 { font-size: clamp(38px, 6.2vw, 112px); line-height: .95; letter-spacing: -.03em; text-wrap: balance }
+.part .lead { text-wrap: pretty; max-width: 33em; margin-top: clamp(16px, 1.6vw, 28px); font-size: clamp(16px, 1.3vw, 22px); line-height: 1.5; color: #c9c6bd }
+.part a:not(.button) { text-underline-offset: 3px }
+.part kbd { font: inherit; color: var(--cream); white-space: nowrap }
+.part .small { font-size: 13.5px; line-height: 1.5; color: var(--dim) }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 12px; font: 650 16px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; text-decoration: none; cursor: pointer; background: var(--cream); color: #14171C; transition: transform .18s cubic-bezier(.2, 1.6, .4, 1), background .2s }
+.button:hover { background: #fff; transform: translateY(-2px) } .button:active { transform: scale(.97) }
+.button.more { background: none; color: var(--cream); box-shadow: inset 0 0 0 1.5px #4b515c } .button.more:hover { background: #1b1f26 }
+.button[hidden] { display: none }
+
+/* Catch Kevin */
+#questions { padding-top: clamp(40px, 6vh, 90px) }
+.catch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(32px, 6vw, 110px); align-items: center }
+.eyes { display: block; width: clamp(96px, 11vw, 190px); margin-bottom: clamp(20px, 2.6vw, 44px); overflow: visible }
+.eyes .lid { transition: transform .25s cubic-bezier(.3, 1.5, .5, 1) } .eyes .pupil { transition: transform .16s ease-out }
+.eyes.wide .upper { transform: translateY(-46px) } .eyes.wide .lower { transform: translateY(46px) }
+.eyes.glad .lower { transform: translateY(-46px) }
+.game, .result { min-height: 498px; display: flex; flex-direction: column }
+.says { display: inline-block; align-self: flex-start; max-width: 100%; padding: 12px 17px; border-radius: 18px 18px 18px 5px; background: #20252d; font-size: clamp(15px, 1.15vw, 18px); line-height: 1.4; margin-bottom: 14px } .says b { color: var(--dim); font-weight: 600; margin-right: 4px }
+.code { border-radius: 12px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38, 0 30px 60px -20px #000c; overflow: hidden }
+.bar { display: flex; justify-content: space-between; gap: 12px; padding: 10px 16px; font-size: 13px; color: var(--dim); border-bottom: 1px solid #23272f } .bar :first-child { color: var(--cream); font-weight: 600 }
+.lines { list-style: none; padding: 9px 0; font: clamp(11px, 1.02vw, 15.5px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace }
+.lines .row { display: flex; align-items: center; min-height: 34px; padding-right: 10px; white-space: pre; box-shadow: none } .lines .row::before { content: none }
+.lines .row > i { all: unset; flex: none; width: 2.9em; text-align: center; color: #828a96 } .lines code { font: inherit }
+.lines button { display: block; width: 100%; padding: 0; border: 0; font: inherit; text-align: left; color: inherit; cursor: pointer; background: none }
+.lines .added { background: #3fb95021; box-shadow: inset 3px 0 0 var(--green) } .lines .added .row > i { color: var(--green) }
+.lines .removed { background: #f0625a24; box-shadow: inset 3px 0 0 var(--red) } .lines .removed .row > i { color: var(--red) }
+.lines button:hover:enabled { background-color: #ffffff21 } .lines button:focus-visible { outline-offset: -2px }
+.lines button:disabled { cursor: default; opacity: .45 } .lines button.bad { opacity: 1; outline: 2px solid var(--cream); outline-offset: -2px } .lines button.wrong { opacity: .8; outline: 2px dashed #828a96; outline-offset: -2px }
+.verdict { min-height: 3em; margin: 16px 0 14px; line-height: 1.5; color: #c9c6bd } .verdict b { color: var(--cream) }
+[data-state=caught] .verdict b { color: var(--green) } [data-state=missed] .verdict b { color: #ff8d86 }
+.answers { display: flex; flex-wrap: wrap; gap: 10px }
+.answers button, .answers a { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0 17px; border: 0; border-radius: 11px; background: none; box-shadow: inset 0 0 0 1.5px #4b515c; color: var(--cream); font: 600 15px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; text-decoration: none; cursor: pointer }
+.answers button[hidden] { display: none } .answers :hover { background: #1b1f26 } .answers .next, .answers .first { background: var(--cream); color: #14171C; box-shadow: none; padding-inline: 24px } .answers .next:hover, .answers .first:hover { background: #fff }
+.answers .next { position: static }
+.result { justify-content: center; padding: clamp(24px, 3vw, 52px); border-radius: 16px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38; outline: none }
+.score { font-family: Schibsted, system-ui, sans-serif; font-weight: 900; font-size: clamp(54px, 7vw, 120px); line-height: .9; letter-spacing: -.03em } .score small { font: 400 16px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0; color: var(--dim) }
+.squares { display: flex; gap: 8px; margin: 22px 0 } .squares i { width: clamp(30px, 3vw, 46px); aspect-ratio: 1; border-radius: 8px } .squares .yes { background: var(--green) } .squares .no { background: var(--red) }
+.result > .small { margin-top: 24px } .result h3 { font-size: 24px; line-height: 1.2 } .result .word { margin: 6px 0 24px; color: #c9c6bd }
+
+/* The film */
+@media (min-width: 1000px) { .scale { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end } .sizes { padding-right: clamp(110px, 12vw, 210px) } .scale .numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: clamp(28px, 4vw, 64px) 30px } }
+.film { position: relative; margin-top: clamp(30px, 4vw, 70px) }
+.film img { display: block; width: 100%; height: auto; border-radius: clamp(8px, .9vw, 14px) }
+.film button { position: absolute; left: 18.4%; top: 62%; translate: -50% -50%; gap: 11px; min-height: 58px; padding: 0 28px; box-shadow: 0 12px 44px #000a }
+.film button::before { content: ''; border: solid transparent; border-width: 7.5px 0 7.5px 13px; border-left-color: #14171C }
+.film.plays button { display: none }
+.points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 3.6vw, 64px) clamp(28px, 6vw, 110px); margin-top: clamp(40px, 5vw, 90px) }
+.points h3 { font-size: clamp(21px, 2vw, 34px); line-height: 1.1 } .points p { margin-top: 9px; max-width: 32em; color: #c9c6bd; font-size: clamp(15.5px, 1.15vw, 19px) }
+
+/* The size. One side is the root of the size on disk, so the areas are to scale. */
+.scale { margin-top: clamp(34px, 4.4vw, 80px) }
+.sizes { --side: min(44vw, 52svh, 620px); display: flex; align-items: flex-end; gap: clamp(18px, 3vw, 54px) }
+.sizes div { flex: none; position: relative } .sizes .big { width: var(--side); height: var(--side); border-radius: 18px; background: #20252d; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(16px, 2.2vw, 36px) }
+.sizes .fat { font-size: clamp(34px, 6vw, 104px); line-height: .95; display: block } .sizes .little { width: calc(var(--side) * .0799); height: calc(var(--side) * .0799) } .sizes .little svg { display: block; width: 100%; height: 100% }
+.sizes .label { position: absolute; left: 0; bottom: calc(100% + 16px); white-space: nowrap }
+.sizes .label .fat { font-size: clamp(26px, 3.2vw, 56px) }
+.numbers { display: flex; flex-wrap: wrap; gap: 26px clamp(30px, 5vw, 90px); margin-top: clamp(36px, 4vw, 70px) } .numbers div { display: flex; flex-direction: column-reverse; justify-content: flex-end }
+.numbers dd { margin: 0; font-size: clamp(28px, 3vw, 52px); line-height: 1 } .numbers dt { margin-top: 7px; color: #c9c6bd; max-width: 15em; font-size: 15.5px; line-height: 1.35 }
+
+.door { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: clamp(32px, 6vw, 110px); align-items: center } .door img { width: 100%; height: auto; display: block }
+
+/* Getting it */
+.line { container-type: inline-size; display: flex; align-items: center; gap: 9px; margin: clamp(26px, 2.6vw, 44px) 0 16px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38 } .line code { flex: 1; overflow-wrap: anywhere; padding: 10px 0; font: clamp(11px, (100cqw - 104px) / 52.8, 16px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace } .line .button { min-width: 92px }
+.ways { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px }
+/* The door. The creature in it is the canvas from the top of the page, see lurk.js. */
+.get { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(60px, 8vw, 150px); align-items: end; padding-bottom: clamp(70px, 8vw, 130px); overflow: clip } .get .ways { margin-bottom: 30px }
+.porch { --w: clamp(190px, 23vw, 380px); position: relative; width: var(--w); height: calc(var(--w) * 1.74); margin: 120px 18px 0 0; perspective: 1500px }
+html:not(.js) .porch { display: none }
+.porch::before { content: ''; position: absolute; inset: -17px -17px 0; border: 17px solid; border-bottom: 0; border-image: linear-gradient(#d9d2c3, #a39c8e 55%, #6d685f) 1; box-shadow: 0 0 0 1px #0009, inset 0 0 0 1px #0009 }
+.porch::after { content: ''; position: absolute; inset: 100% -60px auto; height: 70px; background: radial-gradient(50% 100% at 50% 0, #8da0bd3d, transparent) }
+.outside { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#070c16, #101a2b 62%, #2c3a50 88%, #a9b9cf 97%) }
+.outside canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.outside::before, .outside::after { content: ''; position: absolute; inset: -320px 0 0; animation: snow 14s linear infinite; opacity: .55
+  ; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='320' fill='none' stroke='%23fff' stroke-linecap='round'%3E%3Cpath stroke-width='1.0' d='M125 307h.01M246 301h.01M136 286h.01M280 285h.01M122 81h.01M347 36h.01M19 141h.01M369 222h.01M191 53h.01M136 227h.01M201 297h.01M303 122h.01M347 87h.01M295 57h.01'/%3E%3Cpath stroke-width='1.6' d='M282 70h.01M37 314h.01M123 102h.01M247 207h.01M271 203h.01M85 306h.01M246 308h.01M206 299h.01M22 73h.01M324 158h.01M183 277h.01M176 18h.01M361 171h.01M369 112h.01'/%3E%3Cpath stroke-width='2.2' d='M193 313h.01M10 244h.01M371 244h.01M331 81h.01M383 11h.01M25 158h.01M372 202h.01M231 72h.01M257 115h.01M219 263h.01M303 212h.01M147 314h.01M281 296h.01M328 297h.01'/%3E%3C/svg%3E") }
+.outside::after { z-index: 2; animation-duration: 8s; opacity: .8; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='390' height='320' fill='none' stroke='%23fff' stroke-linecap='round'%3E%3Cpath stroke-width='2.0' d='M120 193h.01M47 74h.01M332 19h.01M257 297h.01M123 14h.01M246 198h.01M53 36h.01'/%3E%3Cpath stroke-width='3.1' d='M196 68h.01M130 263h.01M239 253h.01M102 210h.01M362 140h.01M375 62h.01M201 197h.01'/%3E%3Cpath stroke-width='4.2' d='M102 26h.01M111 209h.01M236 203h.01M49 252h.01M270 212h.01M343 136h.01M59 33h.01'/%3E%3C/svg%3E") }
+@keyframes snow { from { transform: translate3d(0, 0, 0) } to { transform: translate3d(0, 320px, 0) } }
+.leaf { position: absolute; z-index: 3; inset: 0; transform-origin: 0 50%; transform-style: preserve-3d; transition: transform 1.3s cubic-bezier(.3, 1.25, .45, 1), filter 1.3s; pointer-events: none; display: grid; grid-template: 1.55fr 1fr / 1fr 1fr; gap: 8%; padding: 11% 13% 12%
+  ; background: radial-gradient(120% 70% at 20% 0, #ffffff2e, #0000 60%), linear-gradient(96deg, #c9504a, #a93a36 60%, #8f2d2b); box-shadow: inset 0 0 0 1px #0006, inset 1px 1px 0 2px #ffffff14 }
+.leaf i { box-shadow: inset 0 0 0 1px #0005, inset 3px 3px 5px #0007, inset -2px -2px 3px #ffffff2b, 0 1px 0 #ffffff1c; background: linear-gradient(160deg, #a5393566, #c9504a55) }
+.leaf b { position: absolute; right: 5.5%; top: 52%; width: 9%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff3d8 0 6%, #e0bd82 20%, #a87942 55%, #55371a 100%); box-shadow: 2px 5px 7px #0008 }
+.leaf::after { content: ''; position: absolute; left: 100%; top: 0; bottom: 0; width: 9px; transform-origin: 0 50%; transform: rotateY(90deg); background: #6f2220 }
+.ajar .leaf { transform: rotateY(-56deg); filter: brightness(.82) } .wider .leaf { transform: rotateY(-70deg); filter: brightness(.72) } .open .leaf { transform: rotateY(-97deg); filter: brightness(.6) }
+.porch .say { left: -17px; right: -17px; top: auto; bottom: calc(100% + var(--w) * .25); width: auto; min-height: 0; justify-content: center; text-align: center; font-size: clamp(18px, 1.6vw, 27px) }
+details { border-top: 1px solid #262b33 } details:last-of-type { border-bottom: 1px solid #262b33 } summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0; font-size: clamp(17px, 1.5vw, 23px); font-weight: 650; line-height: 1.3; cursor: pointer; list-style: none } summary::-webkit-details-marker { display: none } summary::after { content: '+'; font-weight: 400; color: var(--dim); font-size: 1.3em; line-height: 1 } details[open] > summary::after { content: '−' } details p, details ol { max-width: 42em; margin: 0 0 14px; color: #c9c6bd } details ol { padding-left: 1.3em } details > :last-child { padding-bottom: 12px }
+.asks { max-width: 1060px; margin-top: clamp(26px, 3vw, 54px) }
+footer { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px 26px; padding: clamp(80px, 12vh, 150px) var(--m) 40px; background: var(--night); font-size: 14px; color: var(--dim) } footer p { flex: 1 1 24em } footer a { text-underline-offset: 3px }
+
+@media (max-width: 860px) {
+  .catch, .door, .points { grid-template-columns: minmax(0, 1fr) } .part h2 { font-size: clamp(38px, 11.4vw, 66px) }
+  .game, .result { min-height: 520px } .lines { font-size: min(12.4px, 3.05vw) } .lines .row { min-height: 40px } .lines .row > i { width: 2.4em }
+  .film { margin-inline: calc(-1 * var(--m)) } .film img { border-radius: 0 } .film button { left: 50%; top: calc(100% + 38px) }
+  .points { margin-top: 104px } .film.plays + .points { margin-top: 40px }
+  .get { grid-template-columns: minmax(0, 1fr) } .porch { --w: min(58vw, 300px); margin: 110px auto 0 }
+  .sizes { --side: 62vw } .line { flex-direction: column; align-items: stretch; padding: 12px } .line code { padding: 4px 6px 8px; font-size: 12px }
+}
+
+/* Things that move while they come into view, where the browser can do that by itself. Only for somebody who scrolls: in a picture
+   of the whole page, or on paper, everything is in its place. */
+@supports (animation-timeline: view()) { @media screen and (prefers-reduced-motion: no-preference) {
+  .rolls :is(.part h2, .points h3) { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 130% }
+  .rolls .film { animation: lean linear both; animation-timeline: view(); animation-range: entry 0% entry 75% }
+  .rolls .sizes .big { transform-origin: 0 100%; animation: grow linear both; animation-timeline: view(); animation-range: entry 25% cover 50% }
+  .rolls .door img { animation: barge linear both; animation-timeline: view(); animation-range: entry 0% entry 110% }
+} }
+@keyframes rise { from { transform: translateY(60px) } }
+@keyframes lean { from { transform: perspective(1500px) rotateX(16deg) scale(.93) } }
+@keyframes grow { from { transform: scale(.0799) } }
+@keyframes barge { from { transform: perspective(1200px) translateX(120px) rotateY(-24deg) } }
