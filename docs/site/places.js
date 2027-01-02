@@ -98,17 +98,82 @@ const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.
   })
 }
 
-// ---------------------------------------------------------------- the size: on top of 940 MB, looking down at 7
-const block = $('.sizes .nest')
-if (block) {
-  const tiny = $('.sizes .little')
-  ledge('size', block, {
+// ---------------------------------------------------------------- the size: behind 940 MB, looking down into it (the heap is in toys.js)
+{
+  const nest = $('.sizes .nest'), tiny = $('.little'); let isFull = false
+  const down = () => point(nest.getBoundingClientRect().left + nest.clientWidth / 2, nest.getBoundingClientRect().bottom + 200)
+  if (nest) ledge('size', nest, {
     rest() { mood.base = { ...CHIN, look: to(tiny) } },
     *come() {
-      yield* pop({ ...CHIN, look: to(tiny, .5), up: .84, low: -.80, pupil: .40, lean: .05, tilt: -.05 }); yield .6; say('That’s a lot of editing.', 3)
+      yield* pop({ ...CHIN, look: to(tiny), up: .80, low: -.78, pupil: .40, lean: .05, tilt: -.05 }); if (!isFull) { yield .5; say('That’s a lot of editing.', 2.4) }
       for (;;) { yield rnd(3, 5); if (mood.react || mood.pet || mood.poke) continue; if (rnd() < .5) twitch(); else { mood.idle = { look: you }; yield 1; blink(); mood.idle = null } }
+    },
+    on: {
+      pour() { react(function* () { hands.forEach(h => h.to = () => ({ x: me.home.x + B.x.x + h.side * .34, y: me.home.y + B.y.x - .80 + Math.abs(Math.sin(me.now * 12 + h.side)) * .10, z: 1.3, a: DOWN + h.side * .25, curl: .15, grip: 0 })); mood.react = { up: .9, low: -.85, pupil: .5, y: .04, ear: .9, look: down, hurry: 1.5 }; for (let i = 0; i < 16; i++) { B.sy.v += .5; yield .15 } end() }) },
+      full() { isFull = true; react(function* () { yield .2; mood.react = { ...GLAD, y: -.02, look: you, up: .5 }; say('121 fit. I ate the other seven.', 4.5); yield .5; yield* me.chew(5); mood.eat = null; yield 1.6; end() }) },
+      boop() { react(function* () { mood.react = { up: .9, low: -.9, pupil: .5, ear: 1, y: .02, curve: .12, look: down }; B.sy.v += 1.4; yield .9; end() }) }
     }
   })
+}
+
+// ---------------------------------------------------------------- them or me: it would like to help
+{
+  const nest = $('.rivals .nest'); let what = nest, eaten = 0, hasMet = false
+  const look = () => what?.isConnected ? to(what, .3)() : you()
+  if (nest) ledge('rivals', nest, {
+    rest() { mood.base = { ...CHIN, look: you } },
+    *come() {
+      yield* pop({ ...CHIN, look }); if (!hasMet) { hasMet = true; yield .5; say('I’m not jealous. Who said jealous?', 3.2); mood.idle = { look: you, up: .5, low: -.5, blush: .6 }; yield 1.6; mood.idle = null }
+      for (;;) { yield rnd(2.4, 4.6); if (mood.react || mood.pet || mood.poke || mood.eat) continue; if (rnd() < .4) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null } }
+    },
+    on: {
+      look(e) { what = e },
+      hope(e) { what = e; if (!mood.eat) react(function* () { mood.react = { up: .96, low: -.90, pupil: .66, ear: 1, curve: .12, width: .30, y: .02, look }; B.sy.v += .9; yield 30; end() }) },
+      sigh() { if (!mood.eat) react(function* () { mood.react = { up: .30, low: -.62, pupil: .40, ear: -1, curve: -.05, width: .24, look: () => [me.home.x - 2, me.home.y - .4, 3] }; yield 1.3; end() }) },
+      eat(row, gone) {
+        what = row; const r = row.getBoundingClientRect(), x = r.left + r.width * .42 + scrollX - at.left, y = r.top + r.height / 2 + scrollY - at.top
+        react(function* () {
+          mood.eat = { up: .95, low: -.92, pupil: .6, curve: .05, width: .40, open: .06, ear: .9, y: .10, look: to(row, .42), hurry: 1.8 }; yield .22
+          mood.eat = { ...mood.eat, open: .34, width: .42, y: .24, nod: -.12, hurry: 2.4, sy: 1.06 }; yield .12
+          // The tongue sticks to the row, and the row comes along.
+          const tongue = me.tongue = { k: 0, point: () => me.toWorld(x, y, me.WALL + .12), wave: rnd(-.6, .6) }; sound.slurp(); yield* over(.13, k => tongue.k = ease.out(k)); tongue.k = 1; yield .06; row.classList.add('caught'); yield .05
+          const turn = pick([-1, 1]) * rnd(6, 14), hold = () => { const m = me.place(0, -.33 - B.open.x * .4, .95), c = tongue.point(), p = me.toPx(...m.map((v, i) => mix(v, c[i], tongue.k))), small = me.smooth(.62, .04, tongue.k); row.style.transform = `translate(${p[0] - x}px,${p[1] - y}px) rotate(${turn * small}deg) scale(${mix(1, .08, small)})` }
+          // 940 MB don't come at the first pull.
+          for (let i = eaten ? 3 : 0; i < 3; i++) { mood.eat = { ...mood.eat, up: .2, low: -.25, arch: .2, y: .34, nod: -.2, sy: 1.08, hurry: 3 }; sound.tap(); yield* over(.13, k => { tongue.k = 1 - .09 * ease.out(k) * (1 + i * .5); hold() }); mood.eat = { ...mood.eat, up: .6, y: .16, nod: 0, sy: .98 }; yield* over(.15, k => { tongue.k = 1 - .09 * (1 - ease.both(k)) * (1 + i * .5); hold() }) }
+          mood.eat = { ...mood.eat, up: .95, low: -.92, arch: 0, y: .16, nod: -.06, sy: .98 }; yield* over(.30, k => { tongue.k = 1 - ease.in(k); hold() })
+          me.tongue = null; gone(); B.fat.v += .9; B.sy.v -= 2; crumbs(8); sound.munch(); mood.eat = { ...mood.eat, open: 0, y: -.02, hurry: 1.2 }
+          yield* me.chew(7); say(eaten++ ? 'Tastes like Tab.' : 'Mmm. 940 MB.', 2.4); yield* me.swallow(); if (eaten > 1) { yield .5; yield* me.burp(); mood.eat = null; yield .4; say('Two editors in me, and I still can’t edit.', 4.5); yield* joy(2); mood.react = { ...GLAD, y: -.02, look: you }; yield 2 }
+          mood.eat = null; end() })
+      },
+      keep() { react(function* () { say('Fine. I’ll be behind the window. Judging.', 4); mood.react = { up: .26, low: -.60, pupil: .36, ear: -1, curve: -.06, width: .24, y: -.3, look: you, hurry: .7 }; yield 2.2; mood.react = { ...mood.react, turn: .34, y: -.5, look: () => [me.home.x + 3, me.home.y, 2] }; yield 2.6; end() }) }
+    }
+  })
+}
+
+// ---------------------------------------------------------------- the questions: it knows the answers, and has feelings about some of them
+{
+  const nest = $('.asks .nest'), all = [...document.querySelectorAll('.asks details')]; let what = nest, hasMet = false
+  const look = () => what?.isConnected ? to(what, .25)() : you()
+  // Over its mouth
+  const hush = h => () => ({ x: me.home.x + B.x.x + h.side * .14, y: me.home.y + B.y.x - .36, z: 1.36, a: UP - h.side * .9, curl: .1, grip: 0 })
+  const FEELINGS = [
+    () => { say('No.', 1.6); return no(3, { y: -.3 }) },
+    function* () { const a = all[1].lastElementChild; for (let i = 0; i < 12; i++) { mood.react = { up: .56, low: -.7, pupil: .44, y: -.44, look: to(a, [.1, .35, .6, .85][i % 4]) }; yield i % 4 === 3 ? .22 : .3 } },
+    function* () { mood.react = { up: .12, low: -.56, pupil: .38, ear: -.1, curve: -.03, width: .28, y: -.4, look: you, hurry: .8 }; yield 2.2; blink(1.6); yield .8 },
+    function* () { hands.forEach(h => h.to = hush(h)); mood.react = { up: .9, low: -.8, pupil: .42, y: .04, ear: .6, look: you }; yield 2.6 },
+    function* () { const aside = s => () => [me.home.x + s * 2.4, me.home.y + .2, 3]; mood.react = { ...SHOCK, y: -.36, puff: .3, look: you }; yield .5; for (const s of [-1, 1, -1]) { mood.react = { up: .8, low: -.8, pupil: .28, y: -.5, ear: .4, look: aside(s) }; yield .42 } say('Who’s asking?', 2); mood.react = { up: .5, low: -.5, pupil: .34, blush: 1, y: -.46, look: you }; yield 1.4 },
+    function* () { say('One at a time.', 2.2); mood.react = { up: .40, low: -.56, pupil: .46, ear: -.9, curve: -.02, y: -.45, tilt: .06, look: you }; yield 2 },
+    function* () { say('I work for vowels.', 3); yield* joy(2); mood.react = { ...GLAD, y: -.12, look: you }; yield 1.4 }
+  ]
+  if (nest) ledge('questions', nest, {
+    rest() { mood.base = { ...PEEK, look: you } },
+    *come() {
+      yield* pop({ ...PEEK, y: -.44, look }); if (!hasMet) { hasMet = true; yield .4; say('Ask me anything. I know seven answers.', 3.4); mood.idle = { look: you, up: .6, low: -.55 }; yield 1.6; mood.idle = null }
+      for (;;) { yield rnd(2.4, 5); if (mood.react || mood.pet || mood.poke) continue; if (rnd() < .5) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null } }
+    },
+    on: { open(i) { what = all[i].firstElementChild; react(function* () { yield* FEELINGS[i]?.() ?? []; end() }) }, hover(e) { what = e } }
+  })
+  all.forEach((d, i) => { d.addEventListener('toggle', () => { if (d.open) me.tell('questions', 'open', i) }); d.firstElementChild.addEventListener('pointerenter', e => me.tell('questions', 'hover', e.target)) })
 }
 
 // ---------------------------------------------------------------- the door: the same creature once more, at the line that installs the app

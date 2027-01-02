@@ -14,11 +14,10 @@
    --s is half as wide as the creature. */
 .perch { position: relative }
 .nest { --s: clamp(74px, 8.4vw, 138px); position: absolute; z-index: 4; right: 0; bottom: calc(100% - var(--s) * .42); width: calc(var(--s) * 3.2); height: calc(var(--s) * 3.1); pointer-events: none }
-.nest canvas { position: absolute; inset: 0; width: 100%; height: 100% } .nest .say { left: auto; right: 83%; top: auto; bottom: calc(var(--s) * 1.3); width: max-content; max-width: 15em; min-height: 0; text-align: right; justify-content: flex-end; font-size: clamp(17px, 1.5vw, 26px) }
+.nest canvas { position: absolute; inset: 0; width: 100%; height: 100% } .nest .say { left: auto; right: 86%; top: auto; bottom: calc(var(--s) * 1.3); width: max-content; max-width: 15em; min-height: 0; text-align: right; justify-content: flex-end; font-size: clamp(17px, 1.5vw, 26px) }
 html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab } .furry:active .part, .furry:active .scene { cursor: grabbing }
 
 /* Catch Kevin */
-#questions { padding-top: clamp(40px, 6vh, 90px) }
 .catch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(32px, 6vw, 110px); align-items: center }
 .game, .result { min-height: 498px; display: flex; flex-direction: column }
 .says { display: inline-block; align-self: flex-start; max-width: 100%; padding: 12px 17px; border-radius: 18px 18px 18px 5px; background: #20252d; font-size: clamp(15px, 1.15vw, 18px); line-height: 1.4; margin-bottom: 14px } .says b { color: var(--dim); font-weight: 600; margin-right: 4px }
@@ -43,7 +42,6 @@ html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab
 .squares { display: flex; gap: 8px; margin: 22px 0 } .squares i { width: clamp(30px, 3vw, 46px); aspect-ratio: 1; border-radius: 8px } .squares .yes { background: var(--green) } .squares .no { background: var(--red) }
 .result > .small { margin-top: 24px } .result h3 { font-size: 24px; line-height: 1.2 } .result .word { margin: 6px 0 24px; color: #c9c6bd }
 
-@media (min-width: 1000px) { .scale { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end } .sizes { padding-right: clamp(110px, 12vw, 210px) } .scale .numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: clamp(28px, 4vw, 64px) 30px } }
 /* CodeLurk, small enough to play with. The colours are the app's own. */
 .app { margin-top: clamp(96px, 9vw, 150px) } .app .nest { right: 5% } .app > noscript img { display: block; width: 100%; height: auto }
 .win { position: relative; display: grid; grid-template: 44px 42px minmax(0, 1fr) 32px / clamp(210px, 20vw, 290px) minmax(0, 1fr); height: clamp(480px, 70svh, 680px); border-radius: 12px; overflow: hidden; background: #121314; color: #c8cacc; font-size: 14px; line-height: 1.3; box-shadow: 0 0 0 1px #333436, 0 50px 100px -40px #000; -webkit-user-select: none; user-select: none }
@@ -73,16 +71,22 @@ html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab
 .points h3 { font-size: clamp(21px, 2vw, 34px); line-height: 1.1 } .points p { margin-top: 9px; max-width: 32em; color: #c9c6bd; font-size: clamp(15.5px, 1.15vw, 19px) }
 
 /* The size. One side is the root of the size on disk, so the areas are to scale. */
-.scale { margin-top: clamp(34px, 4.4vw, 80px) }
-.sizes { --side: min(44vw, 52svh, 620px); display: flex; align-items: flex-end; gap: clamp(18px, 3vw, 54px) }
-.sizes div { flex: none; position: relative } .sizes .big { width: var(--side); height: var(--side); border-radius: 18px; background: #20252d; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(16px, 2.2vw, 36px) }
-.sizes .fat { font-size: clamp(34px, 6vw, 104px); line-height: .95; display: block } .sizes .little { width: calc(var(--side) * .0884); height: calc(var(--side) * .0884) } .sizes .little svg { display: block; width: 100%; height: 100% }
-.sizes .label { position: absolute; left: 0; bottom: calc(100% + 16px); white-space: nowrap }
-.sizes .label .fat { font-size: clamp(26px, 3.2vw, 56px) }
-.numbers { display: flex; flex-wrap: wrap; gap: 26px clamp(30px, 5vw, 90px); margin-top: clamp(36px, 4vw, 70px) } .numbers div { display: flex; flex-direction: column-reverse; justify-content: flex-end }
+.size { --side: min(37vw, 50svh, 580px); display: grid; grid-template: 'sizes words' 1fr 'sizes facts' auto / auto minmax(0, 1fr); column-gap: clamp(36px, 6vw, 120px); align-items: end } .words { grid-area: words } .facts { grid-area: facts } .part .words h2 { font-size: clamp(36px, 4.9vw, 92px) }
+.sizes { grid-area: sizes; display: flex; align-items: flex-start; gap: clamp(18px, 2.6vw, 48px); padding-top: clamp(130px, 14.5vw, 240px) } .sizes figure { position: relative } .sizes .nest { right: 50%; margin-right: calc(var(--s) * -1.6) } .sizes .nest .say { right: auto; left: 86%; text-align: left; justify-content: flex-start }
+.big { width: var(--side); height: var(--side); border-radius: 16px; background: #1a1e25; box-shadow: 0 0 0 1px #2a2f38; overflow: hidden; cursor: pointer } .big canvas { display: block; width: 100%; height: 100% }
+.sizes .little { align-self: flex-end } .little svg { display: block; width: calc(var(--side) * .0884); height: calc(var(--side) * .0884); animation: hop .5s 1 } .sizes figcaption { margin-top: 14px; white-space: nowrap } .sizes figcaption .fat { display: block; font-size: clamp(30px, 3.6vw, 66px); line-height: 1 } .sizes .small { display: block; margin-top: 5px } .or { color: var(--cream); font-variant-numeric: tabular-nums }
+.numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(22px, 2.6vw, 48px) 30px; margin: clamp(30px, 3vw, 56px) 0 24px } .numbers div { display: flex; flex-direction: column-reverse; justify-content: flex-end }
 .numbers dd { margin: 0; font-size: clamp(28px, 3vw, 52px); line-height: 1 } .numbers dt { margin-top: 7px; color: #c9c6bd; max-width: 15em; font-size: 15.5px; line-height: 1.35 }
 
-.door { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: clamp(32px, 6vw, 110px); align-items: center } .door img { width: 100%; height: auto; display: block }
+/* Them or me */
+.door { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 540px); gap: clamp(32px, 6vw, 110px); align-items: center } .rivals { margin-top: clamp(110px, 11vw, 190px) } .rivals img { display: block; width: 100%; height: auto }
+.rivals .nest { --deep: 330px; right: 50%; margin-right: calc(var(--s) * -1.6); bottom: auto; top: calc(var(--s) * -2.7); height: calc(var(--s) * 2.7 + var(--deep)) } .rivals .nest .say { bottom: calc(var(--deep) + var(--s) * 1.3) }
+.window { position: relative; display: flex; flex-direction: column; align-items: center; padding: 46px 32px 22px; border-radius: 12px; background: #262626; color: #b9b9b9; box-shadow: 0 0 0 1px #4a4a4a, 0 40px 90px -30px #000; font-size: 15.5px; line-height: 1.4; text-align: center; text-wrap: balance; animation: word .3s cubic-bezier(.2, 1.3, .4, 1) } .window > svg { width: 62px; height: 62px }
+.lights { position: absolute; left: 12px; top: 11px; display: flex; gap: 8px } .lights i { width: 13px; height: 13px; border-radius: 50%; background: #4d4d4d } .lights i:first-child { background: #EC6A5E }
+.window h3 { margin: 16px 0 10px; color: #fff; font-size: 24px; line-height: 1.2; letter-spacing: -.01em } .window ul { align-self: stretch; list-style: none; margin: 18px 0 6px; padding: 0 } .window [hidden] { display: none }
+.window li { display: flex; align-items: center; gap: 13px; padding: 7px 0; text-align: left; text-wrap: wrap; line-height: 1.3 } .window li i { flex: none; width: 36px; height: 36px; border-radius: 9px; background: url(rivals.webp) 0 0 / 200% 100% } .window li span { flex: 1; font-size: 13.5px } .window li b { display: block; color: #fff; font-size: 15.5px }
+.window button { font: inherit; border: 0; cursor: pointer } .window li button { min-height: 34px; padding: 0 14px; border-radius: 7px; background: #5b5b5b; color: #fff; white-space: nowrap } .window li button:hover { background: #757575 } .window li.caught { position: relative; z-index: 5; transform-origin: 42% 50%; pointer-events: none } .window li.caught button { opacity: 0 } .window li.shrinks { transition: transform .24s, opacity .24s; transform: scale(.6); opacity: 0 }
+.let { margin-top: 16px; padding: 10px 22px; border-radius: 8px; background: #3067BE; color: #fff !important; font-weight: 600; text-decoration: none } .let[aria-disabled] { background: #3a3a3a; color: #8a8a8a !important; cursor: default } .window .anyway { margin-top: 14px; padding: 4px; background: none; color: #c9c9c9; font-size: 13.5px; text-decoration: underline; text-underline-offset: 2px } .window .anyway:hover { color: #fff } .window .anyway:disabled { color: #999; text-decoration: none; cursor: default }
 
 /* Getting it */
 .line { container-type: inline-size; display: flex; align-items: center; gap: 9px; margin: clamp(26px, 2.6vw, 44px) 0 16px; padding: 10px 10px 10px 16px; border-radius: 14px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38 } .line code { flex: 1; overflow-wrap: anywhere; padding: 10px 0; font: clamp(11px, (100cqw - 104px) / 54.8, 16px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace } .line .button { min-width: 92px }
@@ -108,26 +112,23 @@ html:not(.js) .porch { display: none }
 .ajar .leaf { transform: rotateY(-56deg); filter: brightness(.82) } .wider .leaf { transform: rotateY(-70deg); filter: brightness(.72) } .open .leaf { transform: rotateY(-97deg); filter: brightness(.6) }
 .porch .say { left: -17px; right: -17px; top: auto; bottom: calc(100% + var(--w) * .25); width: auto; min-height: 0; justify-content: center; text-align: center; font-size: clamp(18px, 1.6vw, 27px) }
 details { border-top: 1px solid #262b33 } details:last-of-type { border-bottom: 1px solid #262b33 } summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0; font-size: clamp(17px, 1.5vw, 23px); font-weight: 650; line-height: 1.3; cursor: pointer; list-style: none } summary::-webkit-details-marker { display: none } summary::after { content: '+'; font-weight: 400; color: var(--dim); font-size: 1.3em; line-height: 1 } details[open] > summary::after { content: '−' } details p, details ol { max-width: 42em; margin: 0 0 14px; color: #c9c6bd } details ol { padding-left: 1.3em } details > :last-child { padding-bottom: 12px }
-.asks { max-width: 1060px; margin-top: clamp(26px, 3vw, 54px) }
+.asks { max-width: 1060px; margin-top: clamp(120px, 11vw, 190px) } .asks .nest { right: 3% }
 footer { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 10px 26px; padding: clamp(80px, 12vh, 150px) var(--m) 40px; background: var(--night); font-size: 14px; color: var(--dim) } footer p { flex: 1 1 24em } footer a { text-underline-offset: 3px }
 
 @media (max-width: 860px) {
-  .catch, .door, .points { grid-template-columns: minmax(0, 1fr) } .part h2 { font-size: clamp(38px, 11.4vw, 66px) }
+  .catch, .door, .points { grid-template-columns: minmax(0, 1fr) } .catch .box { margin-top: 84px } .part h2 { font-size: clamp(38px, 11.4vw, 66px) }
   .game, .result { min-height: 520px } .lines { font-size: min(12.4px, 3.05vw) } .lines .row { min-height: 40px } .lines .row > i { width: 2.4em }
   .app { margin-inline: -8px; margin-top: 104px } .app .nest { right: 0 } .win { grid-template: 40px auto 46px minmax(0, 1fr) 32px / minmax(0, 1fr); height: 560px } .top span { width: 46% }
   .side { grid-row: auto; padding: 7px 8px; border: 0; border-bottom: 1px solid #2A2B2C; overflow: auto hidden; scrollbar-width: none } .side p { display: none } .side ul { display: flex; gap: 6px } .side button { white-space: nowrap; min-height: 34px } .head { border-top-width: 1.5px; padding-left: 12px } .head .done { min-height: 34px }
   .text { font-size: min(12.4px, 3.05vw); padding-bottom: 90px } .text > li:not(.end) { padding-left: 3.4em; line-height: 2.05 } .text > li::before { width: 2.3em } .ask { inset: auto 8px 8px; width: auto } .chips button { min-height: 36px } .ask .blue { min-height: 40px } .foot .kind, .map { display: none } .nest .say { max-width: 150px; font-size: 16px }
   .get { grid-template-columns: minmax(0, 1fr) } .porch { --w: min(58vw, 300px); margin: 110px auto 0 }
-  .sizes { --side: 62vw } .line { flex-direction: column; align-items: stretch; padding: 12px } .line code { padding: 4px 6px 8px; font-size: 12px }
+  .size { --side: 62vw; display: flex; flex-direction: column; align-items: stretch } .part .words h2 { font-size: clamp(38px, 11.4vw, 66px) } .sizes { padding-top: 150px } .rivals { margin-top: 130px } .window { padding-inline: 16px } .window li { gap: 10px } .window li button { min-height: 42px; padding: 0 11px; font-size: 14px }
+  .line { flex-direction: column; align-items: stretch; padding: 12px } .line code { padding: 4px 6px 8px; font-size: 12px }
 }
 
 /* Things that move while they come into view, where the browser can do that by itself. Only for somebody who scrolls: in a picture
    of the whole page, or on paper, everything is in its place. */
 @supports (animation-timeline: view()) { @media screen and (prefers-reduced-motion: no-preference) {
   .rolls :is(.part h2, .points h3) { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 130% }
-  .rolls .sizes .big { transform-origin: 0 100%; animation: grow linear both; animation-timeline: view(); animation-range: entry 25% cover 50% }
-  .rolls .door img { animation: barge linear both; animation-timeline: view(); animation-range: entry 0% entry 110% }
 } }
 @keyframes rise { from { transform: translateY(60px) } }
-@keyframes grow { from { transform: scale(.0884) } }
-@keyframes barge { from { transform: perspective(1200px) translateX(120px) rotateY(-24deg) } }

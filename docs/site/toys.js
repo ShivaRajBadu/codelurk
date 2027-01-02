@@ -193,4 +193,80 @@ We do logins.
 
   begin(); const see = new IntersectionObserver(a => { isSeen = a.at(-1).isIntersecting; if (isSeen) { wakeUp?.(); wakeUp = null; if (!see.was) { see.was = true; if (calm) say('Click a line that looks wrong.'); else demo().catch(() => {}) } } }, { threshold: .45 }); show(files[0]); see.observe(win)
 }
+
+// ---------------------------------------------------------------- 940 MB in CodeLurks. Both are drawn to scale, so 11 of them fit side by side.
+const big = $('.sizes .big')
+if (big) {
+  const PER = 11, FIT = PER * PER, ALL = Math.round(940 / 7.34), SIDE = .0884, heap = document.createElement('canvas'), c = heap.getContext('2d'), or = $('.sizes .or')
+  const rnd = (a, b) => a + Math.random() * (b - a)
+  let side = 0, size = 0, ratio = 1, face = null, all = [], isPoured = false, isSeen = false, runs = false, last = 0, eye = null, eyeAt = 0, blinks = 0
+  big.append(heap); heap.setAttribute('role', 'img'); heap.setAttribute('aria-label', 'The same space, filled with CodeLurks')
+  function fit() {
+    side = big.clientWidth; ratio = Math.min(2, devicePixelRatio || 1); heap.width = heap.height = Math.round(side * ratio); size = side * SIDE
+    // One of them, without pupils
+    face = document.createElement('canvas'); face.width = face.height = Math.ceil(size * ratio); const f = face.getContext('2d'), k = face.width / 824; f.scale(k, k); f.translate(-100, -100)
+    for (const [colour, path] of [['#14171C', 'M285 108h454a177 177 0 0 1 177 177v454a177 177 0 0 1-177 177H285a177 177 0 0 1-177-177V285a177 177 0 0 1 177-177z'], ['#F0625A', 'M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z'], ['#F5F2EA', 'M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z'], ['#3FB950', 'M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z']]) { f.fillStyle = colour; f.fill(new Path2D(path)) }
+    f.strokeStyle = '#3a404b'; f.lineWidth = 14; f.stroke(new Path2D('M285 108h454a177 177 0 0 1 177 177v454a177 177 0 0 1-177 177H285a177 177 0 0 1-177-177V285a177 177 0 0 1 177-177z'))
+    for (const l of all) { l.tx = spotOf(l.i)[0]; l.ty = spotOf(l.i)[1]; if (l.isDown) { l.x = l.tx; l.y = l.ty } }
+  }
+  const gap = () => (side - PER * size) / (PER + 1), spotOf = i => [gap() + (i % PER) * (size + gap()), side - size - 1 - Math.floor(i / PER) * size]
+  function draw() {
+    c.setTransform(ratio, 0, 0, ratio, 0, 0); c.clearRect(0, 0, side, side); const k = size / 824
+    for (const l of all) if (l.t <= 0) c.drawImage(face, l.x, l.y, size, size)
+    c.fillStyle = '#14171C'; c.beginPath()
+    for (const l of all) if (l.t <= 0) for (const ex of [360, 664]) {
+      const x = l.x + (ex - 100) * k, y = l.y + 412 * k, dx = eye ? eye[0] - x : 0, dy = eye ? eye[1] - y : 0, d = Math.hypot(dx, dy) || 1, far = Math.min(1, d / 40)
+      if (l.blink > 0) c.rect(x - 125 * k, y - 100 * k, 250 * k, 200 * k); else { c.moveTo(x + 58 * k, y); c.arc(x + dx / d * far * 66 * k, y + dy / d * far * 36 * k, 58 * k, 0, 7) }
+    }
+    c.fill()
+  }
+  function frame(t) {
+    const dt = Math.min(.04, (t - last) / 1000 || .016); last = t; let moves = false, down = 0
+    for (const l of all) {
+      if (l.t > 0) { l.t -= dt; moves = true; continue } down++
+      if (l.y < l.ty || l.v < 0) { moves = true; l.v += 3400 * dt; l.y += l.v * dt; l.x += (l.tx - l.x) * (1 - Math.exp(-dt * 8)); if (l.y >= l.ty) { l.y = l.ty; l.v = l.v > 160 ? l.v * -.24 : 0; if (!l.isDown) { l.isDown = true; if (l.i % 13 === 0) tell('size', 'lands') } } } else l.x = l.tx
+      if (l.blink > 0) { l.blink -= dt; moves = true }
+    }
+    if (!isPoured) { or.textContent = `, or ${Math.round(down / FIT * ALL)} CodeLurks`; if (!moves) { isPoured = true; or.textContent = `, or ${ALL} CodeLurks`; tell('size', 'full') } }
+    draw(); if (isSeen && (moves || t - eyeAt < 200)) requestAnimationFrame(frame); else runs = false
+  }
+  const run = () => { if (!runs && all.length) { runs = true; last = performance.now(); requestAnimationFrame(frame) } }
+  function pour() {
+    if (all.length) return; fit()
+    all = Array.from({ length: FIT }, (_, i) => ({ i, tx: spotOf(i)[0], ty: spotOf(i)[1], x: side / 2 - size / 2 + rnd(-.16, .16) * side, y: -size, v: 120, t: .25 + i * .017 + rnd(0, .05), isDown: false, blink: 0 }))
+    if (calm) { for (const l of all) { l.t = 0; l.x = l.tx; l.y = l.ty; l.v = 0; l.isDown = true } isPoured = true; or.textContent = `, or ${ALL} CodeLurks`; return draw() }
+    tell('size', 'pour'); run()
+  }
+  const at = e => { const r = heap.getBoundingClientRect(); eye = [e.clientX - r.left, e.clientY - r.top]; eyeAt = performance.now(); if (isSeen) run() }
+  if (!calm) { addEventListener('pointermove', at, { passive: true }); addEventListener('pointerdown', at, { passive: true }) }
+  // Poke them, and they jump.
+  heap.addEventListener('click', e => { if (!isPoured || calm) return; at(e); for (const l of all) { const d = Math.hypot(l.tx + size / 2 - eye[0], l.ty + size / 2 - eye[1]) / size; if (d < 5) { l.v = -620 / (1 + d * .8); l.y -= 1 } } tell('size', 'boop'); run() })
+  let wait = 0; const see = new IntersectionObserver(a => { isSeen = a.at(-1).isIntersecting; clearTimeout(wait); if (isSeen && !all.length) wait = setTimeout(pour, calm ? 0 : 2300); if (isSeen) run() }, { threshold: .5 }); see.observe(big)
+  // Somebody always blinks.
+  if (!calm) setInterval(() => { if (isSeen && isPoured && !document.hidden) { pick(all).blink = .14; if (!eye || performance.now() - eyeAt > 4000) { eye = [rnd(-.3, 1.5) * side, rnd(-.2, 1.1) * side]; } run() } }, 420)
+  addEventListener('resize', () => { if (all.length) { fit(); draw() } })
+}
+
+// ---------------------------------------------------------------- "It's them or me", with the words of the real window. Here it only takes what you give it.
+const rivals = $('.rivals')
+if (rivals) {
+  rivals.insertAdjacentHTML('beforeend', `<div class="window"><div class="lights"><i></i><i></i><i></i></div>
+    <svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#14171C"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg>
+    <h3></h3><p role="status"></p><ul></ul><a class="let" href="#get">Open CodeLurk</a><button type="button" class="anyway">I’m keeping them. Let me in anyway</button></div>`)
+  const head = $('h3', rivals), text = $('.window p', rivals), list = $('ul', rivals), open = $('.let', rivals), anyway = $('.anyway', rivals)
+  const APPS = [['Visual Studio Code', 'Has been seen editing. In public.'], ['Cursor', 'Named after the thing it types with.']]
+  const update = () => {
+    const n = list.children.length; head.textContent = n ? 'It’s them or me.' : 'Just us now.'; text.textContent = n ? `CodeLurk found ${n === 1 ? 'an app' : n + ' apps'} on this Mac that can edit code, and refuses to work under these conditions.` : 'Your AI writes, you lurk. If you ever miss them, they’re in the Trash.'
+    if (n) { open.removeAttribute('href'); open.setAttribute('aria-disabled', 'true') } else { open.href = '#get'; open.removeAttribute('aria-disabled') } anyway.hidden = list.hidden = !n
+  }
+  APPS.forEach(([name, remark], i) => {
+    const li = document.createElement('li'), icon = document.createElement('i'), words = document.createElement('span'), b = document.createElement('button'), strong = document.createElement('b'); icon.style.backgroundPositionX = i * 100 + '%'; strong.textContent = name; words.append(strong, remark); b.type = 'button'; b.textContent = 'Move to Trash'; b.setAttribute('aria-label', `Move ${name} to the Trash. Only in this picture.`); li.append(icon, words, b); list.append(li)
+    let isGone = false; const gone = () => { if (isGone) return; isGone = true; li.remove(); update() }
+    b.onclick = () => { if (li.dataset.goes) return; li.dataset.goes = 1; rivals.style.minHeight = Math.max(rivals.offsetHeight, parseFloat(rivals.style.minHeight) || 0) + 'px'   // the page below stays where it is
+      if (tell('rivals', 'eat', li, gone)) setTimeout(gone, 2600); else { li.classList.add('shrinks'); setTimeout(gone, calm ? 0 : 240) } }
+    b.onpointerenter = b.onfocus = () => { if (!li.dataset.goes) tell('rivals', 'hope', li) }; b.onpointerleave = b.onblur = () => { if (!li.dataset.goes) tell('rivals', 'sigh') }
+  })
+  anyway.onclick = () => { tell('rivals', 'keep'); anyway.textContent = 'Fine. But it will remember this.'; anyway.disabled = true }
+  update()
+}
 }

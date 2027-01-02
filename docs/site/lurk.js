@@ -340,13 +340,16 @@ function* eat() {
     tongue = null; const last = catch1[catch1.length - 1]; for (const t of catch1) typed.splice(typed.indexOf(t), 1)
     full = Math.min(.16, full + .0045 * catch1.length); B.fat.v += .25; B.sy.v -= 1.3; mood.eat = { ...mood.eat, open: 0, width: .34, up: .55, low: -.5, pupil: .44, look: you, y: 0, sy: 1, hurry: 1.4 }; crumbs(2 + catch1.length); remark(last.c); sound.munch()
     // Chew, if there is time
-    for (let i = 0; i < 4 && !typed.length; i++) { const s = i % 2 ? 'cheekL' : 'cheekR', o = i % 2 ? 'cheekR' : 'cheekL'; B[s].to = .15; B[o].to = .03; mood.eat = { ...mood.eat, open: .0, width: .27, curve: .03, turn: i % 2 ? -.05 : .05, up: .46, low: -.42, look: i < 2 ? you : pointer }; yield .075; mood.eat.open = .045; yield .05; sound.munch(); if (i % 2) crumbs(1); yield .03 }
-    B.cheekL.to = B.cheekR.to = 0
-    if (!typed.length) { yield .05; gulp.y = -.45; sound.gulp(); mood.eat = { ...mood.eat, open: 0, width: .36, curve: .10, up: .30, low: -.34, turn: 0, nod: -.06 }; yield* over(.34, k => { gulp.y = mix(-.5, -1.25, k); gulp.a = Math.sin(k * Math.PI) * .10 }); gulp.a = 0
-      if (tries > 10 && rnd() < .12) { mood.eat = { ...mood.eat, open: .10, width: .15, curve: 0, up: .1, low: -.2, nod: .1 }; B.sy.v += 2.5; sound.burp(); yield .28; mood.eat = { ...mood.eat, open: 0, width: .3, up: .95, low: -.9, pupil: .3, blush: 1, look: you }; say('Excuse me.', 1.6); yield .8 } }
+    yield* chew(4, () => !typed.length); if (!typed.length) { yield* swallow(); if (tries > 10 && rnd() < .12) yield* burp() }
   }
   mood.eat = null; eater = null; busy = now
 }
+function* chew(times, goesOn = () => true) {
+  for (let i = 0; i < times && goesOn(); i++) { const s = i % 2 ? 'cheekL' : 'cheekR', o = i % 2 ? 'cheekR' : 'cheekL'; B[s].to = .15; B[o].to = .03; mood.eat = { ...mood.eat, open: .0, width: .27, curve: .03, turn: i % 2 ? -.05 : .05, up: .46, low: -.42, look: i < 2 ? you : pointer }; yield .075; mood.eat.open = .045; yield .05; sound.munch(); if (i % 2) crumbs(1); yield .03 }
+  B.cheekL.to = B.cheekR.to = 0
+}
+function* swallow() { yield .05; gulp.y = -.45; sound.gulp(); mood.eat = { ...mood.eat, open: 0, width: .36, curve: .10, up: .30, low: -.34, turn: 0, nod: -.06 }; yield* over(.34, k => { gulp.y = mix(-.5, -1.25, k); gulp.a = Math.sin(k * Math.PI) * .10 }); gulp.a = 0 }
+function* burp() { mood.eat = { ...mood.eat, open: .10, width: .15, curve: 0, up: .1, low: -.2, nod: .1 }; B.sy.v += 2.5; sound.burp(); yield .28; mood.eat = { ...mood.eat, open: 0, width: .3, up: .95, low: -.9, pupil: .3, blush: 1, look: you }; say('Excuse me.', 1.6); yield .8 }
 const gulp = { y: -.5, a: 0 }
 function crumbs(n) { const m = mouthAt(1.02); for (let i = 0; i < n && bits.length < Fur.BITS; i++) bits.push({ x: m[0] + rnd(-.14, .14), y: m[1] - .02, z: m[2] + .05, vx: rnd(-.7, .7), vy: rnd(.3, 1.3), vz: rnd(.1, .6), s: rnd(.010, .024), t: 1 }) }
 addEventListener('keydown', e => {
@@ -479,7 +482,7 @@ function pose(dt) {
   const openL = B.upL.x - B.lowL.x, openR = B.upR.x - B.lowR.x
   // Tongue, letters, crumbs
   u.tongue = !!tongue
-  if (tongue) { const a = place(0, Fur.MOUTH.y - .05 - B.open.x * .75, .62), b = place(0, Fur.MOUTH.y - B.open.x * .55, 1.12), c = tongue.point(), m = place(0, Fur.MOUTH.y - B.open.x * .4, .95), t = [0, 1, 2].map(i => mix(m[i], c[i], tongue.k)), l = Math.hypot(t[0] - a[0], t[1] - a[1]); tongue.tip = t
+  if (tongue) { const a = place(0, Fur.MOUTH.y - .05 - B.open.x * .75, .62), b = place(0, Fur.MOUTH.y - B.open.x * .55, 1.12), c = tongue.point(), m = place(0, Fur.MOUTH.y - B.open.x * .4, .95), t = [0, 1, 2].map(i => mix(m[i], c[i], tongue.k)), l = Math.hypot(t[0] - a[0], t[1] - a[1]); tongue.tip = t; if (!at.free) b[2] = mix(b[2], WALL + 1, smooth(0, .35, tongue.k))   // over the edge of the card, not through it
     u.uTongue = [...a, .095, ...b, mix(.085, .046, smooth(.3, 1.6, l)), mix(b[0], t[0], .6) + tongue.wave * .10 * tongue.k, mix(b[1], t[1], .6) + .12 * tongue.k, mix(b[2], t[2], .6) + .12, 0, ...t, mix(.07, .098, tongue.k)] }
   u.uBox.fill(0); u.uTurn.fill(0); u.typed = typed.length > 0
   const there = typed.filter(t => t.state === 'there'), sum = there.reduce((x, t) => x + t.w, 0); squeeze = there.length ? mix(Math.min(1, at.room / sum), there.length > 1 ? squeeze : 1, Math.exp(-dt * 20)) : 1
@@ -519,7 +522,7 @@ let stage = null, kept = null, going = null, wish = null, wishedAt = 0
 const opening = scene && { name: 'scene', box: scene, room: scene, before: trailer, words: sayBox, fit: fitScene, zone() { const r = scene.getBoundingClientRect(); return { top: r.top, bottom: r.top + r.height * (at.wide ? .62 : .45) } } }
 if (opening) places.push(opening)
 const seen = r => { const h = r.bottom - r.top; return h > 0 ? clamp((Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / Math.min(h, innerHeight)) : 0 }
-const tell = (name, what, ...about) => { places.find(p => p.name === name)?.note?.(what, ...about); if (stage?.name === name && !going && !calm) { lastSign = now; stage.on?.[what]?.(...about) } }
+const tell = (name, what, ...about) => { places.find(p => p.name === name)?.note?.(what, ...about); if (stage?.name !== name || going || calm || !stage.on?.[what]) return false; lastSign = now; stage.on[what](...about); return true }
 
 // Behind the upper edge of a card. The nest is an empty box over that edge, whose size comes from the style sheet.
 const plate = document.createElement('canvas'); plate.width = plate.height = 1; plate.getContext('2d').fillRect(0, 0, 1, 1)
@@ -634,7 +637,7 @@ window.lurk = {
   play, stop, acts, over, ease, clamp, smooth, mix, rnd, pick, mood, B, hands, at, lamp, cord, eyes, lids, sound, tune, scene, places, UP, DOWN, SHOCK, CALM, GONE, calm, finger, D, WALL,
   ledge, pop, under, above, tell, enter, say, blink, spot, you, pointer, place, toWorld, toPx, handHome, crumbs, attempt, pull, still, gulp, mouthAt,
   get now() { return now }, get home() { return home }, set home(h) { home = h }, get stage() { return stage }, get fur() { return fur }, get tongue() { return tongue }, set tongue(t) { tongue = t }, set caret(c) { caretAt = c }, get saidAt() { return saidAt }, get canvas() { return canvas },
-  resize, mouse, colour, hide: () => fur.title(plate, -9, -9, 1, 1), alone: s => lastSign = now - s, stats: () => ({ place: stage?.name, level: tune.level, fine: Math.round(tune.fine), size: [canvas.width, canvas.height], S: at.S })
+  resize, mouse, colour, chew, swallow, burp, hide: () => fur.title(plate, -9, -9, 1, 1), alone: s => lastSign = now - s, stats: () => ({ place: stage?.name, level: tune.level, fine: Math.round(tune.fine), size: [canvas.width, canvas.height], S: at.S })
 }
 start()
 })()

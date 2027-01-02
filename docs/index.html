@@ -178,21 +178,24 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     </div>
   </section>
 
-  <section class="part" id="size">
-    <h2 class="fat">Most of a code editor is the&nbsp;editing.</h2>
-    <p class="lead">So we took it out. Here’s what both take on your disk, drawn to scale.</p>
-    <div class="scale"><div class="sizes">
-      <div class="big perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><span class="fat">940 MB</span><span class="small">VS Code 1.151</span></div>
-      <div class="little"><p class="label"><span class="fat">7 MB</span><span class="small">CodeLurk</span></p><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#1c2027"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg></div>
+  <section class="part size" id="size">
+    <div class="words">
+      <h2 class="fat">Most of a code editor is the&nbsp;editing.</h2>
+      <p class="lead">So we took it out. Here’s what both take on your disk, drawn to scale.</p>
     </div>
+    <div class="sizes">
+      <figure><div class="perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><div class="big"></div></div><figcaption><span class="fat">940 MB</span><span class="small">VS Code 1.151<span class="or"></span></span></figcaption></figure>
+      <figure class="little"><svg viewBox="100 100 824 824" aria-hidden="true"><rect x="100" y="100" width="824" height="824" rx="185" fill="#1c2027"/><path fill="#F0625A" d="M228 324h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/><path fill="#F5F2EA" d="M266 414h188a136 136 0 0 1 0 196H266a136 136 0 0 1 0-196zm304 0h188a136 136 0 0 1 0 196H570a136 136 0 0 1 0-196z"/><path fill="#14171C" d="M342 518a58 58 0 1 1 116 0 58 58 0 1 1-116 0zm304 0a58 58 0 1 1 116 0 58 58 0 1 1-116 0z"/><path fill="#3FB950" d="M228 628h568a36 36 0 0 1 0 72H228a36 36 0 0 1 0-72z"/></svg><figcaption><span class="fat">7 MB</span><span class="small">CodeLurk</span></figcaption></figure>
+    </div>
+    <div class="facts">
     <dl class="numbers">
       <div><dt>to list a folder with 20,000 files</dt><dd class="fat">0.04 s</dd></div>
       <div><dt>to open a file of 60,000 lines</dt><dd class="fat">0.06 s</dd></div>
       <div><dt>to search all 20,000 files</dt><dd class="fat">0.5 s</dd></div>
       <div><dt>of memory, and no Electron</dt><dd class="fat">100 MB</dd></div>
     </dl>
+    <p class="small">Times measured on a Mac with an M5 chip. <a href="https://github.com/ShivaRajBadu/codelurk#fast-with-numbers">How we measured</a></p>
     </div>
-    <p class="small" style="margin-top:26px">Times measured on a Mac with an M5 chip. <a href="https://github.com/ShivaRajBadu/codelurk#fast-with-numbers">How we measured</a></p>
   </section>
 
   <section class="part door" id="door">
@@ -201,7 +204,20 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
       <p class="lead">If CodeLurk finds an app on your Mac that can edit code, it refuses to open until that’s gone. Or until you click the tiny link at the bottom. We know you will.</p>
       <p class="small" style="margin-top:16px">It’s a joke. Nothing is removed unless you click that app’s button, and then it’s only in the Trash.</p>
     </div>
-    <img src="images/door-dark.webp" width="1040" height="756" loading="lazy" alt="A window that says: It’s them or me. It lists Visual Studio Code, “Has been seen editing. In public.”, and Cursor, “Named after the thing it types with.”, each with a button Move to Trash. A small link says: I’m keeping them. Let me in anyway.">
+    <div class="rivals perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div><noscript><img src="images/door-dark.webp" width="1040" height="756" loading="lazy" alt="A window that says: It’s them or me. It lists Visual Studio Code, “Has been seen editing. In public.”, and Cursor, “Named after the thing it types with.”, each with a button Move to Trash. A small link says: I’m keeping them. Let me in anyway."></noscript></div>
+  </section>
+
+  <section class="part" id="questions">
+    <h2 class="fat">You have questions. It’s&nbsp;listening.</h2>
+    <div class="asks perch"><div class="nest" aria-hidden="true"><p class="say fat"></p></div>
+      <details><summary>Can I edit just one little thing?</summary><p>No. If you try, it says so, politely most of the time, and passes your words on to somebody who can.</p></details>
+      <details><summary>How do I see what Claude Code changed?</summary><p>Open the project in CodeLurk and press ⌘2. You get every file that changed since you last read it, with the lines added and removed. It’s the same with Codex, Cursor and all the others, because CodeLurk watches the files. It doesn’t matter who writes them. It could even be a colleague.</p></details>
+      <details><summary>I’m vibe coding. Do I really have to read it?</summary><p>No. But somebody will, and better you than a hacker.</p></details>
+      <details><summary>Does my code leave my Mac?</summary><p>Not through CodeLurk. What you tell your agent goes to that app on your Mac, when you press Return. CodeLurk goes online by itself only if you say yes, to ask GitHub once a day for a newer version.</p></details>
+      <details><summary>Did an AI write this app?</summary><p>Most of it, yes. Claude Code did, and <a href="https://github.com/ShivaRajBadu/codelurk/commits/main">the commits</a> say so. That’s how we know that you need something to read it with.</p></details>
+      <details><summary>Is there a version for Linux or Windows?</summary><p>No. For now we’d rather make one app very good than three of them okay.</p></details>
+      <details><summary>What does it cost?</summary><p>Nothing. It’s free and open source, under the Apache licence. Use it, change it, share it. Just don’t add editing.</p></details>
+    </div>
   </section>
 
   <section class="part get" id="get">
@@ -215,19 +231,6 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
       <ol><li>Download the DMG from <a href="https://github.com/ShivaRajBadu/codelurk/releases/latest">the newest release</a>, open it, and drag CodeLurk to Applications.</li><li>Open it there. macOS will say that it was not opened, because CodeLurk isn’t registered with Apple. That costs 99 dollars a year, and CodeLurk is free.</li><li>Choose Done, go to System Settings &gt; Privacy &amp; Security, scroll down to Security, and choose Open Anyway. You only do this once.</li></ol></details>
     </div>
     <div class="porch" aria-hidden="true"><div class="outside"></div><div class="leaf"><i></i><i></i><i></i><i></i><b></b></div><p class="say fat"></p></div>
-  </section>
-
-  <section class="part" id="questions">
-    <h2 class="fat">You have questions. It’s&nbsp;listening.</h2>
-    <div class="asks">
-      <details><summary>Can I edit just one little thing?</summary><p>No. If you try, it says so, politely most of the time, and passes your words on to somebody who can.</p></details>
-      <details><summary>How do I see what Claude Code changed?</summary><p>Open the project in CodeLurk and press ⌘2. You get every file that changed since you last read it, with the lines added and removed. It’s the same with Codex, Cursor and all the others, because CodeLurk watches the files. It doesn’t matter who writes them. It could even be a colleague.</p></details>
-      <details><summary>I’m vibe coding. Do I really have to read it?</summary><p>No. But somebody will, and better you than a hacker.</p></details>
-      <details><summary>Does my code leave my Mac?</summary><p>Not through CodeLurk. What you tell your agent goes to that app on your Mac, when you press Return. CodeLurk goes online by itself only if you say yes, to ask GitHub once a day for a newer version.</p></details>
-      <details><summary>Did an AI write this app?</summary><p>Most of it, yes. Claude Code did, and <a href="https://github.com/ShivaRajBadu/codelurk/commits/main">the commits</a> say so. That’s how we know that you need something to read it with.</p></details>
-      <details><summary>Is there a version for Linux or Windows?</summary><p>No. For now we’d rather make one app very good than three of them okay.</p></details>
-      <details><summary>What does it cost?</summary><p>Nothing. It’s free and open source, under the Apache licence. Use it, change it, share it. Just don’t add editing.</p></details>
-    </div>
   </section>
 </main>
 <footer><p>This page has no cookies and doesn’t track you. It’s just looking.<br>Not affiliated with Anthropic, OpenAI, Microsoft or Cursor.</p><a href="kevin/">Catch Kevin</a><a href="https://github.com/ShivaRajBadu/codelurk">GitHub</a><a href="https://github.com/ShivaRajBadu/codelurk/blob/main/LICENSE">Licence</a><a href="https://github.com/ShivaRajBadu/codelurk/issues">Tell us what broke</a></footer>
