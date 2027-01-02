@@ -12,7 +12,7 @@
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, mix = (a, b, t) => a + (b - a) * t
 const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a), pick = list => list[Math.floor(Math.random() * list.length)]
 const $ = s => document.querySelector(s), root = document.documentElement, LINK = 'https://shivarajbadu.github.io/codelurk/'
-let canvas = $('canvas.fur'), sayBox = $('.scene .say')
+let canvas = $('canvas.fur') || Object.assign(document.createElement('canvas'), { className: 'fur' }), sayBox = $('.scene .say')
 const scene = $('.scene'), title = $('h1'), kevin = $('.kevin'), code = $('.kevin pre'), knob = $('.knob'), rope = $('.rope'), trailer = $('.trailer'), countBox = $('.count'), input = $('.try input')   // the page of the game has none of these
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, finger = matchMedia('(pointer: coarse)').matches
 
@@ -546,7 +546,7 @@ const plate = document.createElement('canvas'); plate.width = plate.height = 1; 
 const edgeOf = nest => nest.parentElement.getBoundingClientRect().top
 function ledge(name, nest, acting) {
   const size = () => nest.clientWidth / (nest.dataset.span || 3.2)
-  const p = { name, box: nest, words: nest.querySelector('.say'), ...acting, get room() { return nest.closest('.part') },
+  const p = { name, box: nest, words: nest.querySelector('.say'), ...acting, get room() { return nest.closest('.part, .read') },
     zone: () => { const y = edgeOf(nest), s = size(); return s && nest.isConnected ? { top: y - s * 1.6, bottom: y + s * .3 } : { top: 0, bottom: 0 } },
     fit() {
       const r = nest.getBoundingClientRect(); at.left = r.left + scrollX; at.top = r.top + scrollY; at.W = nest.clientWidth; at.H = nest.clientHeight; at.wide = at.free = false; at.S = size(); at.k = at.S * D / (D - WALL)

@@ -1,0 +1,48 @@
+/* Pages to read: everything that isn't the opening scene or a game. Used together with more.css. */
+/* Schibsted Grotesk Black, © The Schibsted Grotesk Project Authors (github.com/schibsted/schibsted-grotesk), SIL Open Font License 1.1, see OFL.txt */
+@font-face { font-family: Schibsted; font-weight: 900; font-display: swap; src: url(schibsted.woff2) format('woff2') }
+:root { --night: #0b0d10; --cream: #F5F2EA; --dim: #a9a69e; --red: #F0625A; --green: #3FB950; --m: clamp(20px, 4.4vw, 88px) }
+* { box-sizing: border-box; margin: 0 }
+html { background: var(--night); color: var(--cream); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 24px }
+body { font: 18px/1.62 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: #8a8880 } a:hover { text-decoration-color: currentColor }
+:focus-visible { outline: 2px solid var(--cream); outline-offset: 4px; border-radius: 6px }
+.fat, .read h1, .read h2, .read h3 { font-family: Schibsted, -apple-system, system-ui, sans-serif; font-weight: 900; letter-spacing: -.025em }
+.top-bar { display: flex; align-items: center; gap: 26px; padding: 22px var(--m); font-size: 14px; color: var(--dim) }
+.top-bar a { text-decoration: none; padding: 6px 0 } .top-bar a:hover { color: var(--cream) } .top-bar .fat { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 20px; color: var(--cream) } .top-bar svg { width: 30px; height: 30px; display: block }
+
+/* One column of text. Cards with code are wider, so that lines fit. */
+.read { --s: clamp(66px, 7vw, 104px); max-width: calc(900px + 2 * var(--m)); margin: 0 auto; padding: clamp(28px, 7vh, 90px) var(--m) 0 }
+.read > :not(h1, .wide, .perch) { max-width: 660px }
+.read h1 { font-size: clamp(42px, 7.2vw, 92px); line-height: .95; letter-spacing: -.03em; text-wrap: balance }
+.read .lead { margin-top: clamp(18px, 2vw, 28px); font-size: clamp(18px, 1.6vw, 22px); line-height: 1.5; color: #dedbd2; text-wrap: pretty }
+.read .when { margin-top: 14px; font-size: 14px; color: var(--dim) }
+.read h2 { margin: clamp(56px, 6.4vw, 84px) 0 0; font-size: clamp(29px, 3.5vw, 44px); line-height: 1.02; text-wrap: balance } .read h3 { margin: 36px 0 0; font-size: 22px; line-height: 1.15; letter-spacing: -.02em }
+.read p, .read ul, .read ol { margin-top: 16px; color: #d3d0c7; text-wrap: pretty } .read li { margin-top: 7px } .read ul, .read ol { padding-left: 1.25em } .read strong { color: var(--cream) }
+.read kbd { font: 600 .84em/1 -apple-system, system-ui, sans-serif; white-space: nowrap; padding: 3px 7px; border-radius: 6px; background: #1f242c; box-shadow: inset 0 0 0 1px #343b46; color: var(--cream) }
+.read :not(.row) > code { font: .86em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 2px 6px; border-radius: 6px; background: #1a1e25; color: #e6e3da; overflow-wrap: anywhere }
+.read hr { border: 0; border-top: 1px solid #23272f; margin: 56px 0 0 }
+
+/* A command to copy */
+.term { position: relative; margin-top: 18px; border-radius: 12px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38; overflow: hidden }
+.term pre { padding: 15px 18px; overflow-x: auto; font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #e6e3da } .read .term pre code { all: unset } .term .c { color: #8b919c }
+.term button { position: absolute; right: 8px; top: 8px; min-height: 34px; padding: 0 13px; border: 0; border-radius: 8px; background: #262c35; color: var(--cream); font: 600 13px/1 -apple-system, system-ui, sans-serif; cursor: pointer } .term button:hover { background: #333a45 }
+
+/* A change, with the creature on top of it */
+.read .perch { margin-top: clamp(104px, 10vw, 140px) } .read .perch + p, .read .perch + h2, .read .term + p { margin-top: 26px } .read .nest { right: 3% }
+.read .code .row { padding-right: 18px } .read .code .lines { font-size: clamp(12px, 1.3vw, 15px); overflow-x: auto; margin: 0; padding-left: 0 } .read .code li { margin: 0; color: #c8ccd2; min-width: max-content }
+.k { color: #f58c83 } .s { color: #9fcdea } .c { color: #a3aab4 } .f { color: #d2a8ff } .n { color: #79c0ff }
+
+/* Tables */
+.table { margin-top: 24px; overflow-x: auto; border-radius: 12px; box-shadow: 0 0 0 1px #2a2f38; background: #101318 } .table table { border-collapse: collapse; width: 100%; font-size: 15.5px; line-height: 1.45 }
+.table th, .table td { padding: 12px 16px; text-align: left; vertical-align: top; border-top: 1px solid #23272f } .table thead th { border-top: 0; color: var(--dim); font-weight: 600; font-size: 13.5px; white-space: nowrap } .table tbody th { font-weight: 650; color: var(--cream) } .table td { color: #cfccc3 } .table code { white-space: nowrap }
+
+/* Questions, and where to go next */
+.read details { border-top: 1px solid #23272f } .read details:last-of-type { border-bottom: 1px solid #23272f } .read summary { padding: 17px 0; font-weight: 650; cursor: pointer } .read details p { margin: 0 0 18px }
+.more-to-read { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 24px; padding: 0 !important; list-style: none } .more-to-read li { margin: 0 } .more-to-read a { display: block; height: 100%; padding: 18px 20px; border-radius: 14px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38; text-decoration: none; color: var(--dim); font-size: 15px; line-height: 1.45 } .more-to-read a:hover { background: #181c23 } .more-to-read b { display: block; margin-bottom: 5px; color: var(--cream); font-size: 17px; line-height: 1.25 }
+.try-it { margin-top: clamp(60px, 7vw, 96px) !important; padding: clamp(24px, 3vw, 40px); border-radius: 18px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38 } .try-it h2 { margin: 0 } .try-it .ways { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px } .try-it .button { text-decoration: none }
+.foot-bar { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: flex-end; margin-top: clamp(70px, 9vw, 130px); padding: 26px var(--m) 34px; border-top: 1px solid #1d2128; font-size: 13.5px; line-height: 1.55; color: var(--dim) } .foot-bar p { margin-right: auto; max-width: 46em }
+
+@media (max-width: 860px) { body { font-size: 17px } .read { --s: 74px } .read .nest { right: 12px } .read .nest .say { font-size: 18px; max-width: calc(100vw - var(--s) * 3 - 30px) } .table th, .table td { padding: 11px 13px } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } * { animation: none !important; transition: none !important } }
+@media print { .nest, .term button, .top-bar a:not(.fat) { display: none } }

@@ -32,7 +32,7 @@ function* palm(what, line) {       // can't look, and then has to
 const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.now * 15) * .13, y: me.home.y + B.y.x + .06, z: 1.34, a: UP - Math.sin(me.now * 15) * .42, curl: 0, grip: 0 })
 
 // ---------------------------------------------------------------- the game: it can't tell you which line it is. But it can look.
-{
+if ($('.box .nest')) {
   let bad = null, since = 0, isAsking = true, misses = 0, hasMet = false, isSure = false, glances = 0
   ledge('quiz', $('.box .nest'), {
     rest() { mood.base = PEEK },
@@ -177,6 +177,27 @@ const finger1 = h => () => ({ x: me.home.x + B.x.x + h.side * .96 + Math.sin(me.
   })
   all.forEach((d, i) => { d.addEventListener('toggle', () => { if (d.open) me.tell('questions', 'open', i) }); d.firstElementChild.addEventListener('pointerenter', e => me.tell('questions', 'hover', e.target)) })
 }
+
+// ---------------------------------------------------------------- pages to read: it sits on the cards and reads along
+// The page says what it thinks of a card:   <div class="perch" data-say="He removed the lock." data-mood="palm">
+document.querySelectorAll('.read .perch').forEach((card, i) => {
+  const nest = card.querySelector('.nest'), lines = [...card.querySelectorAll('.added, .removed')], all = lines.length ? lines : [...card.querySelectorAll('li, tr, p')]; let what = all[0] || card, part = .2, hasMet = false
+  const look = () => to(what, part)(), line = card.dataset.say
+  const MOODS = { palm: () => palm(look), flat: () => flat(), no: function* () { yield* no(3, { y: -.45 }); end() }, glad: function* () { yield* joy(1); mood.react = { ...GLAD, y: -.3, look: you }; yield 1; end() }, doubt: function* () { mood.react = { up: .2, low: -.4, tilt: .1, lean: -.10, pupil: .32, y: -.45, look }; yield 1.3; yield* flat() } }
+  ledge('card' + i, nest, {
+    rest() { mood.base = { ...PEEK, look }; if (line) say(line, 1e9) },
+    *come() {
+      yield* pop({ ...PEEK, look })
+      // Reads a line from left to right, then the next. Then it looks at you: did you read that?
+      for (let n = 0; ; n++) {
+        for (const l of all.slice(0, 4)) { what = l; for (const x of [.08, .3, .55]) { part = x; yield rnd(.22, .34) } }
+        if (!hasMet) { hasMet = true; if (line) say(line, 4.5); const m = MOODS[card.dataset.mood]; if (m) react(m); else { mood.idle = { look: you, up: .5, low: -.55 }; yield 1.3; blink(); mood.idle = null } }
+        yield rnd(3, 6); while (mood.react || mood.pet || mood.poke) yield .5
+        if (rnd() < .6) twitch(); else { mood.idle = { look: you }; yield .9; blink(); mood.idle = null } yield rnd(2, 5)
+      }
+    }
+  })
+})
 
 // ---------------------------------------------------------------- the door: the same creature once more, at the line that installs the app
 const porch = $('.porch')
