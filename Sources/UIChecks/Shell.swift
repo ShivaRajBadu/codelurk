@@ -82,6 +82,10 @@ func checkShell() {
         if let other = keys[k] { clash.append("\(other) / \(i.title)") }; keys[k] = i.title
     } }
     check(clash.isEmpty, "no shortcut is used twice \(clash)")
+    // macOS takes some for itself, and then the app never hears of them: the Dock, Look Up, Lock Screen, Log Out, Force Quit, Spotlight, pictures of the screen, Help
+    let mac: [(String, NSEvent.ModifierFlags)] = [("d", [.command, .option]), ("d", [.command, .control]), ("q", [.command, .control]), ("q", [.command, .shift]), ("q", [.command, .option, .shift]), ("\u{1b}", [.command, .option]),
+        (" ", .command), (" ", [.command, .option]), (" ", [.command, .control]), (" ", .control), ("3", [.command, .shift]), ("4", [.command, .shift]), ("5", [.command, .shift]), ("6", [.command, .shift]), ("/", [.command, .shift]), ("?", .command), ("`", .command)]
+    let lost = mac.compactMap { keys["\($0.1.rawValue)-\($0.0)"] }; check(lost.isEmpty, "no shortcut belongs to macOS \(lost)")
     let actions = Set(app.mainMenu!.items.flatMap { $0.submenu!.items }.compactMap { $0.action.map(NSStringFromSelector) })
     // Hidden characters have a button instead, as long as there are any.
     let missing = Command.allCases.filter { !(actions.contains($0.rawValue) || $0 == .goToHidden) || !reader.responds(to: NSSelectorFromString($0.rawValue)) }

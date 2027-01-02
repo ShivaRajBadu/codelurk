@@ -155,7 +155,7 @@ enum MainMenu {
         item("Mark All as Read", #selector(ReaderWindow.markAllRead), "k", [.command, .shift]),
         line,
         item("Compare With…", #selector(ReaderWindow.showComparisons), "d", [.command, .shift]),
-        item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "d", [.command, .option]),
+        item("Compare with Last Commit", #selector(ReaderWindow.toggleCompare), "g", [.command, .option]),   // not ⌥⌘D: that hides the Dock
         item("Show Changes in Code", #selector(ReaderWindow.toggleChanges), "d"),
         item("Side by Side", #selector(ReaderWindow.toggleSideBySide), "s", [.command, .option]),
         item("Only Changed Parts", #selector(ReaderWindow.toggleOnlyChanges), "u", [.command, .option]),

@@ -75,7 +75,7 @@ Too easy? [Catch Kevin](https://shivarajbadu.github.io/codelurk/kevin/): five di
 
 Open your project before you let your agent work, and press ⌘2. Every file that changes from then on is in the list, with the lines
 added and removed. ⌥⌘↓ takes you from change to change and on to the next file. ⌘K marks a file as read. Your agent has already
-started? ⌥⌘D shows everything since the last commit.
+started? Press ⇧⌘D and choose “Since last commit”.
 
 Quit in the evening, let your agent work all night, and in the morning you’ll see every line that’s different. This works without git
 too. With git, CodeLurk is also a git diff viewer: compare with the last commit, the start of your branch, or any commit, and on
@@ -310,8 +310,7 @@ Six are enough to start:
 | ⌥⌘U | Show only the changed parts of a file; click a row of unchanged lines to open it |
 | ⌘D | Show or hide changes in the code |
 | ⌃⌘W | Ignore changes in spaces and tabs |
-| ⌥⌘D | Compare with the last commit, or the last read |
-| ⇧⌘D | Choose what to compare with |
+| ⇧⌘D | Choose what to compare with: your last read, the last commit, the start of your branch, or any commit |
 | ⌃⌘H | History of this file |
 | ⌃⌘B | Who changed this line |
 | ⌥⌘[ / ⌥⌘] | Collapse / expand the function at the cursor (or click the arrow beside its line number) |
@@ -335,7 +334,7 @@ Six are enough to start:
 ### How do I see what Claude Code changed?
 
 Open the project in CodeLurk before you let it work. From then on, ⌘2 lists every file that changed since you last read it, with added
-and removed lines. Too late? ⌥⌘D shows everything since the last commit. It’s the same with Codex, Cursor (now called Grok Build),
+and removed lines. Too late? Press ⇧⌘D and choose “Since last commit”. It’s the same with Codex, Cursor (now called Grok Build),
 Copilot, opencode and Antigravity. CodeLurk watches the files, so it doesn’t matter who writes them. It could even be a colleague.
 
 Here are [all the other ways](https://shivarajbadu.github.io/codelurk/see-what-claude-code-changed/), from `/diff` to git, and what each of them leaves out.
