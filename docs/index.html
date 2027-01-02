@@ -115,7 +115,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
   .trailer { top: 60%; letter-spacing: .22em; text-indent: .22em }
   .try input { inset: auto; left: 20px; top: calc(min(104vw, 47svh) + 1.2 * var(--big)); width: 50%; height: 30px; pointer-events: none }   /* next to the headline, so that the phone scrolls there and not away from it */
   .say { top: 62px; left: 20px; width: 62%; font-size: 21px; min-height: 0; align-items: flex-start }
-  .count { left: 20px; right: 20px; top: calc(min(104vw, 47svh) + 1.84 * var(--big) + 10px); display: flex; align-items: center; gap: 14px; height: 30px; font-size: 14px; white-space: nowrap } .share i, .known { display: none !important } .share { margin: 0 0 0 auto; padding: 4px 11px }
+  .count { left: 20px; right: 20px; top: calc(min(104vw, 47svh) + 1.84 * var(--big) + 10px); display: flex; align-items: center; gap: 14px; height: 30px; font-size: 14px; white-space: nowrap } .share i, .count:has(.known:not([hidden])) .none { display: none } .count:has(.known:not([hidden])) { gap: 9px; font-size: 13px } .share { margin: 0 0 0 auto; padding: 4px 9px }
   .about { transition: margin .35s cubic-bezier(.3, 1.3, .5, 1) } .counting .about { margin-top: 48px }
   .try { position: static; display: block; margin-top: 14px; padding: 12px 14px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px #4b515c; color: #c9c6bd; font-size: 15px; opacity: var(--light) }
 }
@@ -147,7 +147,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
     <svg class="rope" aria-hidden="true"><defs><linearGradient id="dim" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#cdb488" stop-opacity="0"/><stop offset="1" stop-color="#cdb488"/></linearGradient></defs><path/></svg>
     <button class="knob" tabindex="1" aria-label="Pull the cord to switch the lamp"></button>
     <p class="say fat" role="status"></p>
-    <p class="count" hidden><span>Edits attempted: <b class="fat tried">0</b></span> <span>Edits accepted: <b class="fat">0</b></span> <span class="known" hidden>Secret words: <b class="fat">0</b> of <span class="all"></span></span> <a class="share" hidden target="_blank" rel="noopener" aria-label="Share on X">Share<i> on X</i></a></p>
+    <p class="count" hidden><span>Edits attempted: <b class="fat tried">0</b></span> <span class="none">Edits accepted: <b class="fat">0</b></span> <span class="known" hidden>Secret words: <b class="fat">0</b> of <span class="all"></span></span> <a class="share" hidden target="_blank" rel="noopener" aria-label="Share on X">Share<i> on X</i></a></p>
     <a class="peek" href="#next">“All tests pass now!” says your agent</a>
   </section>
   <section class="part catch" id="next">

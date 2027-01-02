@@ -261,7 +261,7 @@ function* caught(by) {
   // "Hi."
   mood.story = { up: .62, low: -.50, pupil: .48, y: 0, blush: 1, ear: .2, curve: .12, lean: -.06, look: you }; yield .12
   const h = hands[1]; h.to = () => ({ x: home.x + B.x.x + (at.wide ? 1.06 : .92), y: home.y + B.y.x - .02, z: 1.28, a: UP + .1 + Math.sin(now * 11) * .36, curl: 0, grip: 0 })
-  yield .2; say('Hi. I’m just looking.', 3.4); yield 1.25; blink(); h.to = null
+  yield .2; if (!answers()) say('Hi. I’m just looking.', 3.4); yield 1.25; blink(); h.to = null
   mood.story = { up: .5, low: -.52, pupil: .44, blush: .8, ear: -.3, curve: .09, lean: .05, look: () => spot(at.cx + at.S * .8, at.cy - at.S * 1.4) }; yield .6
   mood.story = null; lids.next = now + 1.2; ready()
 }
@@ -323,9 +323,9 @@ const WORDS = [
   [/thanks$|thankyou$/, 'I didn’t do anything. I can’t.', 'glad'], [/sorry$/, 'It’s fine. I like the attention.', 'love'], [/boo$/, 'That’s my line.', 'flat'], [/react$/, 'I do. All the time.'], [/python$/, 'I’m more of a mammal.'], [/npm$|node_modules$/, 'No, thanks. I want to stay at 7 MB.', 'shock'], [/deploy$/, 'Is it Friday?', 'flat']
 ], known = new Set()
 const FACES = { glad: { up: .62, low: -.5, curve: .15, width: .42, blush: .7, pupil: .5 }, love: { up: .7, low: -.6, curve: .17, width: .44, blush: 1.2, pupil: .68, ear: -.3, lean: .07 }, flat: { up: .12, low: -.56, pupil: .38, curve: -.03, width: .28, hurry: .8 }, shock: { ...SHOCK, puff: .6 }, blink: { up: .9, low: -.8, pupil: .3 } }
-let word = '', heardAt = -9
+let word = '', wordAt = 0, heardAt = -9e9; const answers = () => performance.now() - heardAt < 3000
 function hear(c) {
-  word = (now - typedAt > 2.5 ? '' : word).concat(c.toLowerCase()).slice(-14); const found = WORDS.find(w => w[0].test(word)); if (!found) return; word = ''; heardAt = now; say(found[1], 3.2)
+  const t = performance.now(); word = (t - wordAt > 2500 ? '' : word).concat(c.toLowerCase()).slice(-14); wordAt = t; const found = WORDS.find(w => w[0].test(word)); if (!found) return; word = ''; heardAt = t; say(found[1], 3.2)
   if (!known.has(found)) { known.add(found); $('.known').hidden = false; $('.known b').textContent = known.size; $('.all').textContent = WORDS.length; if (known.size === WORDS.length) play(function* () { yield 4; say(`You found all ${WORDS.length}. Now go and read your code.`, 6) }) }
   if (calm || !found[2]) return
   play(function* () { yield .1; while (eater) yield .05; if (found[2] === 'blink') blink(1, 2); mood.react = { ...FACES[found[2]], look: you }; yield 1.9; mood.react = null })
@@ -341,7 +341,7 @@ function attempt(c) {
   typed.push({ c, slot, w, px: at.pen[0], py: at.pen[1], state: 'there', born: now, turn: rnd(-.05, .05), size: 1, at: [0, 0, 0], squash: 0 }); slot = (slot + 1) % Fur.LETTERS
   if (!eater) eater = play(eat)
 }
-const remark = c => { if (now - heardAt < 3) return; if (LINES[tries]) say(LINES[tries], 3); else if (tries === 1) say(pick(TASTE.find(t => t[0].test(c))[1])); else if (now - saidAt > 3.2 && rnd() < .5) say(pick(TASTE.find(t => t[0].test(c))[1]), 1.6) }
+const remark = c => { if (answers()) return; if (LINES[tries]) say(LINES[tries], 3); else if (tries === 1) say(pick(TASTE.find(t => t[0].test(c))[1])); else if (now - saidAt > 3.2 && rnd() < .5) say(pick(TASTE.find(t => t[0].test(c))[1]), 1.6) }
 const mouthAt = (d = .9) => place(0, Fur.MOUTH.y + lipY(0) - B.open.x * .25, d), lipY = x => B.curve.x * (x * x / B.width.x ** 2 - .35)
 function* eat() {
   while (typed.some(t => t.state === 'there')) {

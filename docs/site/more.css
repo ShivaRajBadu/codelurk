@@ -22,6 +22,7 @@ html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab
 /* Catch Kevin */
 .catch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: clamp(32px, 6vw, 110px); align-items: center }
 .game, .result { min-height: 560px; display: flex; flex-direction: column } .game { justify-content: flex-end }
+@media (min-width: 861px) { .box .nest .say { bottom: max(calc(var(--s) * 1.3), calc(var(--s) * .42 + 98px)) } }
 .says { display: inline-block; align-self: flex-start; max-width: calc(100% - var(--s) * 3.05); padding: 12px 17px; border-radius: 18px 18px 18px 5px; background: #20252d; font-size: clamp(15px, 1.15vw, 18px); line-height: 1.4; margin-bottom: 14px } .says b { color: var(--dim); font-weight: 600; margin-right: 4px }
 .code { border-radius: 12px; background: #12151a; box-shadow: 0 0 0 1px #2a2f38, 0 30px 60px -20px #000c; overflow: hidden }
 .bar { display: flex; gap: 12px; padding: 10px 16px; font-size: 13px; color: var(--dim); border-bottom: 1px solid #23272f } .bar :first-child { color: var(--cream); font-weight: 600 }
