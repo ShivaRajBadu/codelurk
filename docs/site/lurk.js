@@ -315,22 +315,24 @@ const TASTE = [[/[aeiouyäöü]/i, ['Soft.', 'A vowel. Juicy.', 'Mmm. Chewy.']],
 const LINES = { 4: 'Was that an edit? It was delicious.', 9: 'You do know I can’t be edited?', 15: 'Keep going. I skipped lunch.', 22: 'You type like Kevin.', 30: 'That one went down the wrong way.', 37: 'Thirty-seven. I respect that.', 50: 'Fifty. Shall I get a bigger chair?', 64: 'I’m all ears. And letters.', 80: 'I have never been this full.', 100: 'One hundred. You win nothing.' }
 // Words it knows. Whoever finds one sees how many there are.
 const WORDS = [
-  [/n?vim$|:w?q!?$/, 'I can’t exit either.'], [/emacs$/, 'I only have eight fingers.'], [/sudo$/, 'Nice try. Still no.'], [/hello$|^hi$|^hey$/, 'Hello. I’d type back, but I can’t.', 'glad'], [/kevin$/, 'Where?!', 'shock'], [/claude$/, 'He wrote me. I read him.', 'glad'],
-  [/cursor$/, 'I don’t have one. That’s the point.'], [/copilot$/, 'I don’t fly. I lurk.'], [/codex$/, 'I read that one, too.'], [/lgtm$/, 'Did you read it, though?', 'flat'], [/rm-rf$/, 'I felt that.', 'shock'], [/exit$|quit$/, 'There’s no exit. I’m behind everything.'], [/please$/, 'So polite. Still no.', 'glad'],
+  [/n?vim$|:w?q!?$/, 'I can’t exit either.'], [/emacs$/, 'I only have eight fingers.'], [/sudo$/, 'Nice try. Still no.'], [/hello$|^hi$|^hey$/, 'Hello. I’d type back, but I can’t.', 'glad'], [/kevin$/, 'Where?!', 'shock'], [/claude$/, 'We’ve met. It wrote me.', 'glad'],
+  [/cursor$/, 'I don’t have one. That’s the point.'], [/copilot$/, 'I don’t fly. I lurk.'], [/codex$|gpt$/, 'I read that one, too.'], [/lgtm$/, 'Did you read it, though?', 'flat'], [/rm-rf$/, 'I felt that.', 'shock'], [/exit$|quit$/, 'There’s no exit. I’m behind everything.'], [/please$/, 'So polite. Still no.', 'glad'],
   [/help$/, 'Blink twice if it’s Kevin.', 'blink'], [/love$/, 'I like you, too. From back here.', 'love'], [/test$/, 'They all pass. Kevin said so.', 'flat'], [/todo$/, 'Later.'], [/hunter2$/, 'I only see *******.'], [/^42$/, 'The answer is to read it.'], [/blame$/, 'It was Kevin.', 'flat'], [/merge$/, 'Read it first.', 'flat'], [/undo$/, 'There’s nothing to undo. That’s the beauty of it.', 'glad'],
-  [/friday$/, 'Please don’t deploy.', 'shock'], [/cat$/, 'I’m not a cat.', 'flat'], [/edit$/, 'No.', 'flat'], [/bug$/, 'Where? Can I eat it?', 'shock'], [/^(cookie|pizza|banana)$/, 'Yes.', 'love'], [/who$/, 'Me.', 'glad']
+  [/friday$/, 'Please don’t deploy.', 'shock'], [/cat$/, 'I’m not a cat.', 'flat'], [/edit$/, 'No.', 'flat'], [/bug$/, 'Where? Can I eat it?', 'shock'], [/^(cookie|pizza|banana)$/, 'Yes.', 'love'], [/who$/, 'Me.', 'glad'],
+  [/admin$/, 'Everybody is. Ask Kevin.', 'flat'], [/password$/, 'Kevin removed that.', 'shock'], [/hack/, 'You’re in. Read-only.'], [/asdf$|jkl;?$/, 'The home row. A classic.'], [/wtf$|fuck$|shit$|damn$/, 'Long day?', 'love'], [/save$/, 'There’s nothing to save. Ever.', 'glad'], [/delete$/, 'I don’t delete. I digest.'],
+  [/thanks$|thankyou$/, 'I didn’t do anything. I can’t.', 'glad'], [/sorry$/, 'It’s fine. I like the attention.', 'love'], [/boo$/, 'That’s my line.', 'flat'], [/react$/, 'I do. All the time.'], [/python$/, 'I’m more of a mammal.'], [/npm$|node_modules$/, 'No, thanks. I want to stay at 7 MB.', 'shock'], [/deploy$/, 'Is it Friday?', 'flat']
 ], known = new Set()
 const FACES = { glad: { up: .62, low: -.5, curve: .15, width: .42, blush: .7, pupil: .5 }, love: { up: .7, low: -.6, curve: .17, width: .44, blush: 1.2, pupil: .68, ear: -.3, lean: .07 }, flat: { up: .12, low: -.56, pupil: .38, curve: -.03, width: .28, hurry: .8 }, shock: { ...SHOCK, puff: .6 }, blink: { up: .9, low: -.8, pupil: .3 } }
 let word = '', heardAt = -9
 function hear(c) {
   word = (now - typedAt > 2.5 ? '' : word).concat(c.toLowerCase()).slice(-14); const found = WORDS.find(w => w[0].test(word)); if (!found) return; word = ''; heardAt = now; say(found[1], 3.2)
-  if (!known.has(found)) { known.add(found); const box = $('.known'); box.hidden = false; $('.known b').textContent = known.size; $('.all').textContent = WORDS.length }
+  if (!known.has(found)) { known.add(found); $('.known').hidden = false; $('.known b').textContent = known.size; $('.all').textContent = WORDS.length; if (known.size === WORDS.length) play(function* () { yield 4; say(`You found all ${WORDS.length}. Now go and read your code.`, 6) }) }
   if (calm || !found[2]) return
   play(function* () { yield .1; while (eater) yield .05; if (found[2] === 'blink') blink(1, 2); mood.react = { ...FACES[found[2]], look: you }; yield 1.9; mood.react = null })
 }
 function attempt(c) {
   tries++; if (lamp.on) hear(c); typedAt = now; sign(); countBox.hidden = false; scene.classList.add('counting'); const n = $('.tried'); n.textContent = tries; n.classList.remove('hop'); void n.offsetWidth; n.classList.add('hop')
-  if (tries >= 12) { const a = $('.share'); a.hidden = false; a.href = 'https://x.com/intent/post?text=' + encodeURIComponent(`I tried to edit code in CodeLurk ${tries} times. Edits accepted: 0.\n\nThe code editor that can’t edit. Your AI writes. You lurk.\n${LINK}`) }
+  if (tries >= 12 || known.size > 1) { const a = $('.share'); a.hidden = false; a.href = 'https://x.com/intent/post?text=' + encodeURIComponent(`I tried to edit code in CodeLurk ${tries} times. Edits accepted: 0.${known.size ? `\nSecret words found: ${known.size} of ${WORDS.length}.` : ''}\n\nThe code editor that can’t edit. Your AI writes. You lurk.\n${LINK}`) }
   if (!lamp.on) lightsOn('key')
   if (calm || !fur) { if (calm) remark(c); still(); return }
   const waiting = typed.filter(t => t.state === 'there'); if (waiting.length > 9) return
