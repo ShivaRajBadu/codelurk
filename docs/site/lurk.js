@@ -41,7 +41,7 @@ let face = { ...CALM }
 
 // ---------------------------------------------------------------- where things are. Pixels are those of the scene, units those of the creature.
 const D = 7.4, WALL = 1.06, GAP = .088, cam = { x: 0, y: 0 }
-const at = { W: 0, H: 0, S: 240, cx: 0, cy: 0, edge: 0, left: 0, top: 0, k: 1, wide: true, big: 100, pen: [0, 0], line: [0, 0], grips: [], ink: null, kevin: [0, 0, 0, 0], ratio: 1 }
+const at = { W: 0, H: 0, S: 240, cx: 0, cy: 0, edge: 0, left: 0, top: 0, k: 1, wide: true, big: 100, pen: [0, 0], line: [0, 0], grips: [], ink: null, kevin: [0, 0, 0, 0], ratio: 1, free: true }
 const toPx = (x, y, z) => { const f = (D - WALL) / (D - z); return [at.W / 2 + at.k * (cam.x + (x - cam.x) * f), at.H / 2 - at.k * (cam.y + (y - cam.y) * f)] }
 const toWorld = (px, py, z) => { const f = (D - z) / (D - WALL); return [cam.x + ((px - at.W / 2) / at.k - cam.x) * f, cam.y + ((at.H / 2 - py) / at.k - cam.y) * f, z] }
 const matte = document.createElement('canvas'), strip = document.createElement('canvas')
@@ -59,7 +59,7 @@ function pace(ms) {
 
 const layout = () => { if (stage) { stage.fit(); fur?.reset() } }
 function fitScene() {
-  const box = scene.getBoundingClientRect(); at.left = box.left + scrollX; at.top = box.top + scrollY; at.W = scene.clientWidth; at.H = scene.clientHeight; at.wide = at.W > 760
+  const box = scene.getBoundingClientRect(); at.left = box.left + scrollX; at.top = box.top + scrollY; at.W = scene.clientWidth; at.H = scene.clientHeight; at.wide = at.W > 760; at.free = true
   // Read the headline letter by letter: where each one is, and on which line.
   const style = getComputedStyle(title), c = matte.getContext('2d'), font = `900 ${style.fontSize} ${style.fontFamily}`, range = document.createRange(), walk = document.createTreeWalker(title, NodeFilter.SHOW_TEXT), letters = []
   at.big = parseFloat(style.fontSize); at.font = font; c.font = font; const up = c.measureText('x').fontBoundingBoxAscent
@@ -423,7 +423,8 @@ function feelings(dt) {
   const to = f.look(); if (now > look.next) { look.next = now + rnd(.35, 1.4); look.jx = rnd(-.05, .05); look.jy = rnd(-.035, .035) }
   const q = 1 - Math.exp(-dt / (f.slow ? .5 : .038)); look.x += (to[0] + look.jx - look.x) * q; look.y += (to[1] + look.jy - look.y) * q; look.z += (to[2] - look.z) * q
   const hx = look.x - home.x - B.x.x, hy = look.y - home.y - B.y.x - .3, hz = Math.max(1.4, look.z - .8)
-  B.yaw.to = clamp(hx / hz * .34, -.40, .40) + f.turn; B.pitch.to = clamp(-hy / hz * .30, -.24, .26) + f.nod; B.roll.to = f.lean - clamp(hx / hz * .035, -.05, .05); B.x.to = f.x + clamp(hx / hz * .05, -.06, .06)
+  // Whoever looks over an edge can't turn and bow as they like: the eyes would be behind it.
+  B.yaw.to = clamp(hx / hz * .34, at.free ? -.40 : -.25, at.free ? .40 : .25) + f.turn; B.pitch.to = clamp(-hy / hz * .30, -.24, at.free ? .26 : .07) + f.nod; B.roll.to = f.lean - clamp(hx / hz * .035, -.05, .05); B.x.to = f.x + clamp(hx / hz * .05, -.06, .06)
   B.y.to = f.y; B.sy.to = f.sy; B.curve.to = f.curve; B.width.to = f.width; B.puff.to = f.puff; B.blush.to = f.blush; B.pupil.to = f.pupil * (lamp.on ? 1 : 1); B.tilt.to = f.tilt; B.arch.to = f.arch; B.fat.to = full; B.dent.to = 0
   talking = Math.max(0, talking - dt); B.open.to = Math.max(f.open, talking > 0 ? .035 + .075 * Math.max(0, Math.sin(now * 23) + .5 * Math.sin(now * 37)) : 0)
   if (now > lids.next) blink(1, rnd() < .18 ? 2 : 1)
@@ -440,8 +441,7 @@ function pose(dt) {
   // The camera moves a little with the pointer, so there is depth between the headline and the one behind it
   const ease1 = 1 - Math.exp(-dt * 3), mx = mouse.x > -900 && !finger ? (clamp(mouse.x / W, -.4, 1.4) - .5) * .55 : Math.sin(now * .31) * .10, my = mouse.x > -900 && !finger ? (.5 - clamp(mouse.y / H, -.4, 1.4)) * .30 : Math.sin(now * .23) * .06; cam.x += (mx - cam.x) * ease1; cam.y += (my - cam.y) * ease1
   const head = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(v => turn(B.yaw.x, B.pitch.x, B.roll.x, v)), E = Fur.EYE
-  // Behind a card the lower part of the eyes can't be seen, so the pupils stay further up.
-  const isHome = stage === opening, down = isHome ? .78 : mix(.30, .64, clamp((B.y.x + .62) / .5)), aside = isHome ? 1 : .72
+  const down = at.free ? .78 : mix(.40, .60, clamp((B.y.x + .62) / .5)), aside = at.free ? 1 : .52
   const rise = B.open.x * .10
   eyes.forEach((e, i) => {
     e.at = place((i ? 1 : -1) * E.x, E.y + rise, E.z); e.px = toPx(...e.at); e.r = E.r * at.S * D / (D - e.at[2]) * 1.02
@@ -529,7 +529,7 @@ function ledge(name, nest, acting) {
   const p = { name, box: nest, words: nest.querySelector('.say'), ...acting, get room() { return nest.closest('.part') },
     zone: () => { const y = edgeOf(nest), s = size(); return s && nest.isConnected ? { top: y - s * 1.6, bottom: y + s * .3 } : { top: 0, bottom: 0 } },
     fit() {
-      const r = nest.getBoundingClientRect(); at.left = r.left + scrollX; at.top = r.top + scrollY; at.W = nest.clientWidth; at.H = nest.clientHeight; at.wide = false; at.S = size(); at.k = at.S * D / (D - WALL)
+      const r = nest.getBoundingClientRect(); at.left = r.left + scrollX; at.top = r.top + scrollY; at.W = nest.clientWidth; at.H = nest.clientHeight; at.wide = at.free = false; at.S = size(); at.k = at.S * D / (D - WALL)
       at.edge = at.top1 = -nest.offsetTop; at.cx = at.W * (nest.dataset.x || .5); at.cy = at.edge - at.S * .72; at.hand = 1; at.kevin = [0, 0, 0, 0]; at.ink = null
       home = { x: (at.cx - at.W / 2) / at.S, y: (at.H / 2 - at.cy) / at.S }; lamp.at = [0, 60, .7]
       at.grips = [-1, 1].map(s => ({ x: at.cx + s * .94 * at.S, y: at.edge + 1, ys: [0, 0, 0, 0].map(() => at.edge + 1) }))
@@ -634,7 +634,7 @@ window.lurk = {
   play, stop, acts, over, ease, clamp, smooth, mix, rnd, pick, mood, B, hands, at, lamp, cord, eyes, lids, sound, tune, scene, places, UP, DOWN, SHOCK, CALM, GONE, calm, finger, D, WALL,
   ledge, pop, under, above, tell, enter, say, blink, spot, you, pointer, place, toWorld, toPx, handHome, crumbs, attempt, pull, still, gulp, mouthAt,
   get now() { return now }, get home() { return home }, set home(h) { home = h }, get stage() { return stage }, get fur() { return fur }, get tongue() { return tongue }, set tongue(t) { tongue = t }, set caret(c) { caretAt = c }, get saidAt() { return saidAt }, get canvas() { return canvas },
-  resize, mouse, hide: () => fur.title(plate, -9, -9, 1, 1), alone: s => lastSign = now - s, stats: () => ({ place: stage?.name, level: tune.level, fine: Math.round(tune.fine), size: [canvas.width, canvas.height], S: at.S })
+  resize, mouse, colour, hide: () => fur.title(plate, -9, -9, 1, 1), alone: s => lastSign = now - s, stats: () => ({ place: stage?.name, level: tune.level, fine: Math.round(tune.fine), size: [canvas.width, canvas.height], S: at.S })
 }
 start()
 })()

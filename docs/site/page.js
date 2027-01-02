@@ -1,4 +1,4 @@
-// The parts below the opening scene: the game with its eyes, the film, and the line to copy. Also used by the page of the game.
+// The parts below the opening scene: the game, and the line to copy. Also used by the page of the game.
 {
   const $ = s => document.querySelector(s), calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -10,13 +10,6 @@
     // Somebody shared how it went for them.
     const before = ['Somebody merged all five. It can’t get worse.', 'Somebody caught Kevin once. Kevin likes that person.', 'Somebody caught Kevin twice. Three got through.', 'Somebody caught Kevin 3 out of 5 times.', 'Somebody caught Kevin 4 out of 5 times.', 'Somebody caught Kevin every single time.'][location.pathname.includes('/kevin') ? location.hash.slice(1) : '']
     if (before) $('.lead').textContent = before + ' Your turn: five of his edits, and one bad change in each.'
-  }
-
-  const film = $('.film'), play = film?.querySelector('button')
-  if (film) {
-    play.hidden = false
-    // It is bigger than the whole page, so it only comes when somebody wants it.
-    play.onclick = () => { const still = film.querySelector('img'), moving = new Image(); play.textContent = 'One moment'; play.disabled = true; moving.onload = () => { film.querySelector('source').remove(); still.src = moving.src; film.classList.add('plays') }; moving.onerror = () => { play.textContent = 'It didn’t come. Again?'; play.disabled = false }; moving.src = 'images/film-dark.webp' }
   }
 
   const copy = $('.copy')

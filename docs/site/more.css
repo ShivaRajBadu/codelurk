@@ -14,7 +14,7 @@
    --s is half as wide as the creature. */
 .perch { position: relative }
 .nest { --s: clamp(74px, 8.4vw, 138px); position: absolute; z-index: 4; right: 0; bottom: calc(100% - var(--s) * .42); width: calc(var(--s) * 3.2); height: calc(var(--s) * 3.1); pointer-events: none }
-.nest canvas { position: absolute; inset: 0; width: 100%; height: 100% } .nest .say { left: auto; right: 92%; top: 20%; width: max-content; max-width: 15em; min-height: 0; text-align: right; justify-content: flex-end; font-size: clamp(17px, 1.5vw, 26px) }
+.nest canvas { position: absolute; inset: 0; width: 100%; height: 100% } .nest .say { left: auto; right: 83%; top: auto; bottom: calc(var(--s) * 1.3); width: max-content; max-width: 15em; min-height: 0; text-align: right; justify-content: flex-end; font-size: clamp(17px, 1.5vw, 26px) }
 html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab } .furry:active .part, .furry:active .scene { cursor: grabbing }
 
 /* Catch Kevin */
@@ -43,13 +43,32 @@ html:not(.js) .nest { display: none } .furry .part, .furry .scene { cursor: grab
 .squares { display: flex; gap: 8px; margin: 22px 0 } .squares i { width: clamp(30px, 3vw, 46px); aspect-ratio: 1; border-radius: 8px } .squares .yes { background: var(--green) } .squares .no { background: var(--red) }
 .result > .small { margin-top: 24px } .result h3 { font-size: 24px; line-height: 1.2 } .result .word { margin: 6px 0 24px; color: #c9c6bd }
 
-/* The film */
 @media (min-width: 1000px) { .scale { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end } .sizes { padding-right: clamp(110px, 12vw, 210px) } .scale .numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; gap: clamp(28px, 4vw, 64px) 30px } }
-.film { position: relative; margin-top: clamp(30px, 4vw, 70px) }
-.film img { display: block; width: 100%; height: auto; border-radius: clamp(8px, .9vw, 14px) }
-.film button { position: absolute; left: 18.4%; top: 62%; translate: -50% -50%; gap: 11px; min-height: 58px; padding: 0 28px; box-shadow: 0 12px 44px #000a }
-.film button::before { content: ''; border: solid transparent; border-width: 7.5px 0 7.5px 13px; border-left-color: #14171C }
-.film.plays button { display: none }
+/* CodeLurk, small enough to play with. The colours are the app's own. */
+.app { margin-top: clamp(96px, 9vw, 150px) } .app .nest { right: 5% } .app > noscript img { display: block; width: 100%; height: auto }
+.win { position: relative; display: grid; grid-template: 44px 42px minmax(0, 1fr) 32px / clamp(210px, 20vw, 290px) minmax(0, 1fr); height: clamp(480px, 70svh, 680px); border-radius: 12px; overflow: hidden; background: #121314; color: #c8cacc; font-size: 14px; line-height: 1.3; box-shadow: 0 0 0 1px #333436, 0 50px 100px -40px #000; -webkit-user-select: none; user-select: none }
+.win [hidden] { display: none !important } .win button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer }
+.win .blue { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 14px; border-radius: 6px; background: #3067BE; color: #fff; font-weight: 600; text-decoration: none } .win .blue:hover { background: #3c77d4 }
+.win .grey { min-height: 30px; padding: 0 14px; border-radius: 6px; background: #2c2d2f; font-weight: 600 } .win .grey:hover { background: #3a3b3e }
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; padding: 0 15px; background: #191A1B; border-bottom: 1px solid #2A2B2C } .top i { width: 13px; height: 13px; border-radius: 50%; background: #EC6A5E } .top i + i { background: #F4BF4F } .top i + i + i { background: #61C554 }
+.top span { position: absolute; left: 50%; width: min(36%, 420px); translate: -50%; padding: 5px 0; text-align: center; border-radius: 7px; background: #121314; box-shadow: 0 0 0 1px #2A2B2C; color: #9d9fa3 }
+.side { grid-row: 2 / 4; padding: 14px 10px; background: #191A1B; border-right: 1px solid #2A2B2C; min-height: 0; overflow: auto } .side p { padding: 0 8px; font-weight: 600 } .side .since { margin: 10px 0 12px; padding: 7px 10px; border-radius: 6px; background: #121314; box-shadow: 0 0 0 1px #2A2B2C; font-weight: 400 }
+.side ul { list-style: none; padding: 0 } .side button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 9px; border-radius: 5px; color: #D9AE5F; text-align: left } .side button:hover { background: #232426 } .side button.on { background: #2C2D2F } .side .sum { margin-left: auto; font-size: 12.5px; white-space: nowrap } .side .sum b { font-weight: 500 } .side .M { color: #D9AE5F; margin-left: 3px }
+.side i { flex: none; width: 17px; height: 17px; border-radius: 3.5px; background: #E5B94E; color: #1b1c1d; font: 700 9.5px/18px -apple-system, system-ui, sans-serif; text-align: center } .side i.md { border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.5px #5392E9; color: #5392E9; font-size: 11px }
+.win .plus { color: #74C076; font-weight: 500 } .win .minus { color: #E4786C; font-weight: 500 }
+.head { display: flex; align-items: center; gap: 12px; padding: 0 10px 0 18px; white-space: nowrap; border-top: 2px solid #5392E9; color: #9d9fa3 } .head b.name { color: #e3e4e5; font-weight: 500 } .head .done { margin-left: auto }
+.text { list-style: none; margin: 0; padding: 8px 0 130px; overflow: auto; overscroll-behavior: auto; scrollbar-width: none; font: clamp(12.5px, 1.2vw, 18px)/1.72 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace } .text > li:not(.end) { position: relative; padding-left: 4.4em; min-height: 1.72em; white-space: pre; cursor: pointer }
+.text > li::before { content: attr(data-n); position: absolute; left: 0; width: 2.9em; text-align: right; color: #6f7378 } .text > li:hover { background: #ffffff0a } .text .add { background: #74c07622; box-shadow: inset 4px 0 0 #74C076 } .text .add::before { color: #74C076 } .text .del { background: #e4786c26; box-shadow: inset 4px 0 0 #E4786C } .text .del::before { color: #E4786C } .text .add:hover { background: #74c07636 } .text .del:hover { background: #e4786c3b } .text > li.on { background: #54585e80 } .text > li:focus-visible { outline-offset: -2px }
+.win .k { color: #F2776D } .win .s { color: #A5D0F7 } .win .f { color: #CFA6F5 } .win .c { color: #8d949e } .win .n { color: #78B9F5 } .pen { display: inline-block; width: 2px; height: 1.2em; margin: 0 -2px -.25em 0; background: #e3e4e5 }
+.text .end { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 340px; padding: 0 20px; font: 16px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; text-align: center; text-wrap: balance } .end .fat { font-size: clamp(34px, 4vw, 60px); line-height: 1; color: var(--cream) } .end .ways { justify-content: center; margin-top: 8px } .end .ways > * { min-height: 44px; padding: 0 20px }
+.foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: #191A1B; border-top: 1px solid #2A2B2C; color: #9d9fa3; font-size: 13px } .foot button { padding: 3px 9px; border-radius: 5px } .foot button::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor } .foot button:hover { background: #2C2D2F; color: #e3e4e5 } .foot button[aria-pressed=true] { background: #2C2D2F; color: #74C076 } .foot button[aria-pressed=true]::before { background: currentColor } .foot .kind { margin-left: auto }
+.ask { position: absolute; z-index: 2; right: 16px; width: min(440px, calc(100% - 32px)); display: grid; grid-template-columns: 34px 1fr auto; gap: 11px 11px; align-items: center; padding: 14px; border-radius: 12px; background: #1d1e20; box-shadow: 0 0 0 1px #3a3b3d, 0 24px 60px #000c; animation: word .2s cubic-bezier(.2, 1.3, .4, 1) }
+.ask svg { width: 34px; height: 34px } .ask p { min-width: 0 } .ask b { display: block; color: #ececed } .ask .where { font-size: 12.5px; color: #9d9fa3 } .ask .close { align-self: start; width: 26px; height: 26px; font-size: 20px; line-height: 1; color: #9d9fa3 }
+.ask input { grid-column: 1 / -1; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: #121314; box-shadow: 0 0 0 1.5px #4a80cf; outline: none; color: #ececed !important; font-size: 16px !important } .ask input::placeholder { color: #7f8287 }
+.chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px } .chips button { min-height: 29px; padding: 0 11px; border-radius: 6px; background: #2c2d2f; font-size: 13.5px; font-weight: 500 } .chips button:hover, .chips .on { background: #43464b } .ask .send { grid-column: 1 / -1; justify-self: end; opacity: .5 } .ask .send.on { opacity: 1 } .send i { font-style: normal; margin-left: 8px }
+.pill { position: absolute; z-index: 3; left: 50%; bottom: 50px; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 12px 22px; border-radius: 26px; background: #15171d; box-shadow: 0 0 0 1px #3a3c42, 0 14px 40px #000a; color: #fff; font-size: clamp(15px, 1.25vw, 18px); font-weight: 600; line-height: 1.3; text-align: center; text-wrap: balance; pointer-events: none } .pill b { color: #74C076; margin-right: 5px } .pill.pops { animation: word .26s cubic-bezier(.2, 1.5, .4, 1) }
+.map { position: absolute; right: 0; top: 100px; width: 108px; height: 300px; overflow: hidden; pointer-events: none; opacity: .75 } .map ol { list-style: none; width: 620px; padding: 0; transform: scale(.155); transform-origin: 0 0; font: 15px/2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700 } .map li { min-height: 2em; white-space: pre; padding-left: 40px } .map .add { background: #74c07640 } .map .del { background: #e4786c45 }
+.ghost { position: absolute; z-index: 4; left: -6px; top: -3px; width: 28px; height: 28px; transform: translate(64vw, 46vh); transition: transform .7s cubic-bezier(.4, .05, .2, 1); filter: drop-shadow(0 2px 3px #0009); pointer-events: none } .ghost svg { display: block; transition: transform .1s; transform-origin: 20% 10% } .ghost.down svg { transform: scale(.76) }
 .points { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 3.6vw, 64px) clamp(28px, 6vw, 110px); margin-top: clamp(40px, 5vw, 90px) }
 .points h3 { font-size: clamp(21px, 2vw, 34px); line-height: 1.1 } .points p { margin-top: 9px; max-width: 32em; color: #c9c6bd; font-size: clamp(15.5px, 1.15vw, 19px) }
 
@@ -95,8 +114,9 @@ footer { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 10
 @media (max-width: 860px) {
   .catch, .door, .points { grid-template-columns: minmax(0, 1fr) } .part h2 { font-size: clamp(38px, 11.4vw, 66px) }
   .game, .result { min-height: 520px } .lines { font-size: min(12.4px, 3.05vw) } .lines .row { min-height: 40px } .lines .row > i { width: 2.4em }
-  .film { margin-inline: calc(-1 * var(--m)) } .film img { border-radius: 0 } .film button { left: 50%; top: calc(100% + 38px) }
-  .points { margin-top: 104px } .film.plays + .points { margin-top: 40px }
+  .app { margin-inline: -8px; margin-top: 104px } .app .nest { right: 0 } .win { grid-template: 40px auto 46px minmax(0, 1fr) 32px / minmax(0, 1fr); height: 560px } .top span { width: 46% }
+  .side { grid-row: auto; padding: 7px 8px; border: 0; border-bottom: 1px solid #2A2B2C; overflow: auto hidden; scrollbar-width: none } .side p { display: none } .side ul { display: flex; gap: 6px } .side button { white-space: nowrap; min-height: 34px } .head { border-top-width: 1.5px; padding-left: 12px } .head .done { min-height: 34px }
+  .text { font-size: min(12.4px, 3.05vw); padding-bottom: 90px } .text > li:not(.end) { padding-left: 3.4em; line-height: 2.05 } .text > li::before { width: 2.3em } .ask { inset: auto 8px 8px; width: auto } .chips button { min-height: 36px } .ask .blue { min-height: 40px } .foot .kind, .map { display: none } .nest .say { max-width: 150px; font-size: 16px }
   .get { grid-template-columns: minmax(0, 1fr) } .porch { --w: min(58vw, 300px); margin: 110px auto 0 }
   .sizes { --side: 62vw } .line { flex-direction: column; align-items: stretch; padding: 12px } .line code { padding: 4px 6px 8px; font-size: 12px }
 }
@@ -105,11 +125,9 @@ footer { position: relative; z-index: 3; display: flex; flex-wrap: wrap; gap: 10
    of the whole page, or on paper, everything is in its place. */
 @supports (animation-timeline: view()) { @media screen and (prefers-reduced-motion: no-preference) {
   .rolls :is(.part h2, .points h3) { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 130% }
-  .rolls .film { animation: lean linear both; animation-timeline: view(); animation-range: entry 0% entry 75% }
   .rolls .sizes .big { transform-origin: 0 100%; animation: grow linear both; animation-timeline: view(); animation-range: entry 25% cover 50% }
   .rolls .door img { animation: barge linear both; animation-timeline: view(); animation-range: entry 0% entry 110% }
 } }
 @keyframes rise { from { transform: translateY(60px) } }
-@keyframes lean { from { transform: perspective(1500px) rotateX(16deg) scale(.93) } }
 @keyframes grow { from { transform: scale(.0884) } }
 @keyframes barge { from { transform: perspective(1200px) translateX(120px) rotateY(-24deg) } }

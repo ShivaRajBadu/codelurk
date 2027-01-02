@@ -166,10 +166,10 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
   <section class="part" id="what">
     <h2 class="fat">You don’t need an editor to&nbsp;read.</h2>
     <p class="lead">Your agent writes the code now. Somebody still has to read it, and that’s you. CodeLurk is what’s left of a code editor when you take the editing out.</p>
-    <figure class="film">
-      <picture><source media="(max-width: 860px)" srcset="site/still-small.webp" width="1004" height="430"><img src="site/still.webp" width="2000" height="1280" loading="lazy" alt="CodeLurk on a Mac. On the left are the files that an AI agent changed. On the right is one of them, with removed lines in red and added lines in green. The code “isAdmin: true” is selected, and a box over it says: Tell Claude Code. Everybody is an admin now? Please check the password again."></picture>
-      <button class="button" type="button" hidden>Watch It Lurk</button>
-    </figure>
+    <div class="app perch" role="group" aria-label="A small copy of CodeLurk to play with. Kevin, a pretend AI, changes the code, and you can tell him what’s wrong.">
+      <div class="nest" aria-hidden="true"><p class="say fat"></p></div>
+      <noscript><img src="site/still.webp" width="2000" height="1280" loading="lazy" alt="CodeLurk on a Mac. On the left are the files that an AI agent changed. On the right is one of them, with removed lines in red and added lines in green. The code “isAdmin: true” is selected, and a box over it says: Tell Claude Code. Everybody is an admin now? Please check the password again."></noscript>
+    </div>
     <div class="points">
       <div><h3 class="fat">It knows what you’ve read.</h3><p>Git compares with the last commit. CodeLurk compares with the last time you looked. Let your agent work all night, and see in the morning what it did.</p></div>
       <div><h3 class="fat">It’s live.</h3><p>Edits show up while your agent is still typing. Press <kbd>⌘L</kbd>, and it follows along from file to file.</p></div>
@@ -235,6 +235,7 @@ html:not(.js) .trailer, html:not(.js) .knob, html:not(.js) .sound, html:not(.js)
 <script src="site/lurk.js" defer></script>
 <script src="site/places.js" defer></script>
 <script src="site/kevin.js" defer></script>
+<script src="site/toys.js" defer></script>
 <script src="site/page.js" defer></script>
 </body>
 </html>
