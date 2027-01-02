@@ -70,7 +70,7 @@
 .porch { --w: clamp(190px, 23vw, 380px); position: relative; width: var(--w); height: calc(var(--w) * 1.74); margin: 120px 18px 0 0; perspective: 1500px }
 html:not(.js) .porch { display: none }
 .porch::before { content: ''; position: absolute; inset: -17px -17px 0; border: 17px solid; border-bottom: 0; border-image: linear-gradient(#d9d2c3, #a39c8e 55%, #6d685f) 1; box-shadow: 0 0 0 1px #0009, inset 0 0 0 1px #0009 }
-.porch::after { content: ''; position: absolute; inset: 100% -60px auto; height: 70px; background: radial-gradient(50% 100% at 50% 0, #8da0bd3d, transparent) }
+.porch::after { content: ''; position: absolute; inset: 100% -60px auto; height: 70px; background: radial-gradient(50% 100% at 50% 0, #8da0bd3d, transparent); pointer-events: none }
 .outside { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#070c16, #101a2b 62%, #2c3a50 88%, #a9b9cf 97%) }
 .outside canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none }
 .outside::before, .outside::after { content: ''; position: absolute; inset: -320px 0 0; animation: snow 14s linear infinite; opacity: .55
@@ -82,6 +82,7 @@ html:not(.js) .porch { display: none }
 .leaf i { box-shadow: inset 0 0 0 1px #0005, inset 3px 3px 5px #0007, inset -2px -2px 3px #ffffff2b, 0 1px 0 #ffffff1c; background: linear-gradient(160deg, #a5393566, #c9504a55) }
 .leaf b { position: absolute; right: 5.5%; top: 52%; width: 9%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff3d8 0 6%, #e0bd82 20%, #a87942 55%, #55371a 100%); box-shadow: 2px 5px 7px #0008 }
 .leaf::after { content: ''; position: absolute; left: 100%; top: 0; bottom: 0; width: 9px; transform-origin: 0 50%; transform: rotateY(90deg); background: #6f2220 }
+.knocks .leaf { animation: knock .17s 2, knock .17s .52s 1 } @keyframes knock { 20% { transform: rotateY(-3.2deg) translateZ(3px) } 55% { transform: rotateY(.6deg) } }
 .ajar .leaf { transform: rotateY(-56deg); filter: brightness(.82) } .wider .leaf { transform: rotateY(-70deg); filter: brightness(.72) } .open .leaf { transform: rotateY(-97deg); filter: brightness(.6) }
 .porch .say { left: -17px; right: -17px; top: auto; bottom: calc(100% + var(--w) * .25); width: auto; min-height: 0; justify-content: center; text-align: center; font-size: clamp(18px, 1.6vw, 27px) }
 details { border-top: 1px solid #262b33 } details:last-of-type { border-bottom: 1px solid #262b33 } summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0; font-size: clamp(17px, 1.5vw, 23px); font-weight: 650; line-height: 1.3; cursor: pointer; list-style: none } summary::-webkit-details-marker { display: none } summary::after { content: '+'; font-weight: 400; color: var(--dim); font-size: 1.3em; line-height: 1 } details[open] > summary::after { content: '−' } details p, details ol { max-width: 42em; margin: 0 0 14px; color: #c9c6bd } details ol { padding-left: 1.3em } details > :last-child { padding-bottom: 12px }

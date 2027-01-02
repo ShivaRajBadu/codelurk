@@ -199,6 +199,7 @@ const sound = {
   gulp() { if (!this.on) return; this.tone(0, .16, 210, 70, .24) },
   gasp() { if (!this.on) return; this.hiss(0, .28, 1900, .9, .09) },
   burp() { if (!this.on) return; this.tone(0, .34, 110, 62, .20, 'sawtooth') },
+  knock() { if (this.on) for (const d of [0, .17, .52]) this.tone(d, .09, 150, 62, .5) },
   creak() { if (!this.on) return; for (let i = 0; i < 9; i++) this.tone(i * .07 + rnd(.03), .05, 190 + i * 22, 150 + i * 25, .05, 'sawtooth') },
   purr() { if (!this.on) return; for (let i = 0; i < 5; i++) this.hiss(i * .045, .035, 130, 1.5, .5, 'lowpass') }
 }
@@ -522,17 +523,21 @@ function enter(where) {
 const GLAD = { up: .62, low: -.50, pupil: .52, curve: .13, width: .38, blush: .9, ear: .5 }
 const folded = h => () => ({ x: home.x + B.x.x + h.side * .30, y: home.y + B.y.x - .98, z: 1.12, a: DOWN - h.side * .5, curl: .55, grip: 0 })
 const wave = () => ({ x: home.x + B.x.x + .84, y: home.y + B.y.x - .12, z: 1.3, a: UP + .1 + (calm ? .1 : Math.sin(now * 11) * .36), curl: 0, grip: 0 })
+// In the gap there is only room in front of its belly. And this is how it asks nicely.
+const peeping = () => ({ ...wave(), x: home.x + B.x.x + .34, y: home.y + B.y.x - .74 })
+const please = h => () => ({ x: home.x + B.x.x + h.side * .15, y: home.y + B.y.x - .80 + Math.sin(now * 9) * .025, z: 1.3, a: UP - h.side * .22, curl: .12, grip: 0 })
 const WAITS = ['It’s cold out here.', 'I won’t touch anything. I can’t.', 'I’m only 7 MB.', 'Take your time. I like watching.', 'I can see your other editor from here.', 'I brought my own eyes.']
 function* visit() {
   if (isIn) { mood.base = GLAD; yield .4; hands[1].to = wave; yield 1.4; hands[1].to = folded(hands[1]); return }
   // From the side into the gap, one eye first
   mood.base = { x: .36, lean: -.13, up: .56, low: -.56, pupil: .48, ear: -.3, blush: .5, curve: .03, width: .28 }
-  yield .25; porch.classList.add('ajar'); sound.creak(); yield 1.5; blink(1, 2); yield .7; hands[1].to = wave; say('Hi. It’s me again.'); yield 1.5; hands[1].to = folded(hands[1])
+  if (!porch.matches('.ajar')) { yield .5; porch.classList.add('knocks'); sound.knock(); say('Knock knock.', 1.3); yield 1.5; porch.classList.add('ajar'); sound.creak(); yield 1.5 }
+  blink(1, 2); yield .7; hands[1].to = peeping; say('Hi. It’s me again.'); yield 1.7; if (hands[1].to === peeping) hands[1].to = folded(hands[1])
   for (let i = 0; ; i++) { yield rnd(6, 9); if (!mood.story && !mood.pet && !mood.poke) { say(WAITS[i % WAITS.length], 3); if (i % 2) B[pick(['earL', 'earR'])].v += rnd(-9, 9); else play(function* () { mood.idle = { look: you, up: .4, low: -.44, ear: -.7 }; yield 1.2; blink(); mood.idle = null }) } }
 }
 // Somebody is about to copy the line ... and doesn't ... or does.
-const hope = () => { if (stage !== porch || isIn || calm) return; porch.classList.add('wider'); mood.story = { up: .96, low: -.90, pupil: .66, ear: 1, curve: .12, width: .30, x: .26, y: .05, lean: -.05, look: pointer }; B.sy.v += .8 }
-const sigh = () => { if (stage !== porch || isIn || calm || !mood.story) return; porch.classList.remove('wider'); play(function* () { mood.story = { up: .30, low: -.62, pupil: .40, ear: -1, curve: -.05, width: .24, x: .34, lean: -.15, look: () => spot(at.cx - at.S, at.H * .95) }; if (!sighs++) say('Oh. OK.', 1.6); yield 1.5; if (!isIn && !porch.classList.contains('wider')) mood.story = null }) }
+const hope = () => { if (stage !== porch || isIn || calm) return; porch.classList.add('wider'); hands.forEach(h => h.to = please(h)); mood.story = { up: .96, low: -.90, pupil: .66, ear: 1, curve: .12, width: .30, x: .26, y: .05, lean: -.05, look: pointer }; B.sy.v += .8 }
+const sigh = () => { if (stage !== porch || isIn || calm || !mood.story) return; porch.classList.remove('wider'); hands.forEach(h => h.to = folded(h)); play(function* () { mood.story = { up: .30, low: -.62, pupil: .40, ear: -1, curve: -.05, width: .24, x: .34, lean: -.15, look: () => spot(at.cx - at.S, at.H * .95) }; if (!sighs++) say('Oh. OK.', 1.6); yield 1.5; if (!isIn && !porch.classList.contains('wider')) mood.story = null }) }
 function welcome(text) {
   if (stage !== porch) return; porch.classList.add('open'); say(text, 4); if (calm || isIn) return; isIn = true; acts.clear(); sound.creak()
   play(function* () {
